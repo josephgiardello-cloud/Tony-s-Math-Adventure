@@ -36,7 +36,7 @@ class AnswerTests(unittest.TestCase):
     def test_integer_and_fraction_equivalence(self):
         self.assertTrue(answers_match(" 2 ", "2"))
         self.assertTrue(answers_match("2/4", "1/2"))
-        self.assertFalse(answers_match("0.5", "1/2"))  # exact rational parser currently accepts fractions only
+        self.assertTrue(answers_match("0.5", "1/2"))
 
     def test_symbolic_circle_answer(self):
         self.assertTrue(answers_match("6pi", "6pi"))
