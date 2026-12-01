@@ -3,12 +3,12 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
-import math
 
 import pygame
 
 from interaction_ui import Action, INK, Point, ToolButton, ToolText, WHITE
 from manipulatives import FractionStrip, FractionStripBoard, ManipulationError
+from representations import FractionStripRepresentation
 
 
 @dataclass
@@ -31,6 +31,10 @@ class FractionStripTool(ToolText):
         self.close_requested = False
         self.message = "Build equal lengths using different partitions. Parts buttons keep the amount; clear a row to build a different fraction."
         self.error = False
+
+    @property
+    def representation(self) -> FractionStripRepresentation:
+        return FractionStripRepresentation(self.board)
 
     def display_strip(self, row: int) -> FractionStrip:
         strip = self.board.strip(row)
@@ -61,9 +65,7 @@ class FractionStripTool(ToolText):
 
     def snapped_numerator(self, row: int, x: float) -> int:
         rect = self.strips[row]
-        denominator = self.board.strip(row).denominator
-        amount = math.floor((x - rect.x) * denominator / rect.w + .5)
-        return max(0, min(denominator, amount))
+        return self.representation.partition_index(row, x, rect.x, rect.right)
 
     def pointer_down(self, pos: Point) -> None:
         self.cancel_pointer()
@@ -166,11 +168,11 @@ class FractionStripTool(ToolText):
             color = self.COLORS[row]
             self.text(surface, f"{'AB'[row]}: {strip.label}", pygame.Rect(70, rect.y, 270, 96), 48, center=True)
             pygame.draw.rect(surface, WHITE, rect)
-            filled = round(rect.w * strip.numerator / strip.denominator)
+            filled = self.representation.partition_pixel(row, strip.numerator, rect.x, rect.right) - rect.x
             if filled:
                 pygame.draw.rect(surface, color, (rect.x, rect.y, filled, rect.h))
             for tick in range(1, strip.denominator):
-                x = rect.x + round(rect.w * tick / strip.denominator)
+                x = self.representation.partition_pixel(row, tick, rect.x, rect.right)
                 pygame.draw.line(surface, INK, (x, rect.y), (x, rect.bottom), 2)
             pygame.draw.rect(surface, color if row == self.focus else INK, rect, 5 if row == self.focus else 2)
             handle = (rect.x + filled, rect.centery)

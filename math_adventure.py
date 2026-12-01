@@ -338,6 +338,7 @@ class MathSession:
     wall_clock: Callable[[], float] = field(default=time.time, repr=False)
     timer: Callable[[], float] = field(default=time.monotonic, repr=False)
     location_id: str | None = None
+    selector: Callable[[int, random.Random, float, list[str]], Selection] | None = field(default=None, repr=False)
     rng: random.Random = field(init=False, repr=False)
     question: MathQuestion = field(init=False)
 
@@ -412,7 +413,8 @@ class MathSession:
     def next_question(self) -> None:
         """Balance new skills, support and due reviews using persisted evidence."""
         now = self.wall_clock()
-        selection = self.learner.select(self.grade, self.rng, now, self.recent_skills)
+        choose = self.learner.select if self.selector is None else self.selector
+        selection = choose(self.grade, self.rng, now, self.recent_skills)
         self._new_question(selection, now)
 
     def start_independent_practice(self, excluded_numbers: tuple[int, ...]) -> None:
@@ -423,6 +425,11 @@ class MathSession:
         excluded = (*excluded_numbers, BaseTenBoard(q.interaction).total)
         self._new_question(Selection(CATALOG[skill_key(q.grade, q.skill)], "After lesson"),
                            self.wall_clock(), excluded_numbers=excluded)
+
+    def practise_skill(self, key: str, reason: str) -> None:
+        if key not in CATALOG or CATALOG[key].grade > self.grade:
+            raise ValueError("Recommended practice must use an available grade or foundation")
+        self._new_question(Selection(CATALOG[key], reason), self.wall_clock())
 
     def start_arithmetic_practice(self, examples: tuple[ArithmeticSpec, ...],
                                   excluded_results: tuple[int, ...]) -> None:
@@ -443,7 +450,9 @@ class MathSession:
         progress = self.learner.progress(spec.key)
         recent = progress.recent[-6:]
         representation = None
-        if spec.representations:
+        if selection.representation in spec.representations:
+            representation = selection.representation
+        elif spec.representations:
             previous = recent[-1].representation if recent else None
             alternatives = [r for r in spec.representations if r != previous]
             representation = self.rng.choice(alternatives or list(spec.representations))

@@ -30,7 +30,7 @@ import math_adventure as ma
 import visuals
 from fraction_ui import FractionStripTool
 from interaction_ui import BaseTenTool, MathTool, Point
-from learning import MISCONCEPTIONS, LearnerProfile
+from learning import CATALOG, MISCONCEPTIONS, LearnerProfile, Selection
 from lesson_ui import PlaceValueLessonTool
 from lessons import ArithmeticLesson, arithmetic_lesson, place_value_lesson
 from expeditions import LOCATIONS, LOCATION_BY_KEY, ExpeditionProgress, Location
@@ -38,7 +38,8 @@ from manipulatives import BaseTenBoard, FractionStripBoard
 from storage import SaveError, SaveStore, new_save
 from course_progress import CourseProgress
 from course_ui import CourseTool
-from curriculum.course import load_course
+from curriculum.course import STAGES, load_course
+from learner_intelligence import LearnerIntelligence
 
 W, H = 1920, 1080
 FPS = 60
@@ -765,6 +766,7 @@ class Game:
         self.learner = LearnerProfile.from_data(self.save["learning"])
         self.expeditions = ExpeditionProgress.from_data(self.save["expeditions"])
         self.course_progress = CourseProgress.from_data(self.save["course"])
+        self.course_lessons = load_course()
         self.recent_unlocks: tuple[Location, ...] = ()
         self.expedition_grade = 0
         self.expedition_focus = 0
@@ -805,7 +807,9 @@ class Game:
         self.report_page = 0
         self.report_index = 0
         self.go("select")
-        if self.expeditions.refresh(self.learner):
+        previous_marks = self.expeditions.to_data()
+        self.expeditions.refresh(self.intelligence().reward_targets())
+        if self.expeditions.to_data() != previous_marks:
             self.persist()
 
     # ---- layout helpers --------------------------------------------------
@@ -836,6 +840,7 @@ class Game:
                 "parent": Button((1560, 28, 320, 72), "Parent report", WHITE, INK, size=34),
                 "expeditions": Button((50, 154, 340, 64), "Expeditions", GOLD, INK, size=32),
                 "academy": Button((415, 154, 340, 64), "Math Academy", GREEN, WHITE, size=32),
+                "recommend": Button((780, 154, 410, 64), "Next learning step", WHITE, INK, size=30),
             }
         elif state == "expeditions":
             self.speaker.stop()
@@ -852,7 +857,7 @@ class Game:
                 self.buttons[f"visit:{location.key}"] = Button(
                     (rect.x + 30, rect.y + 550, 500, 66),
                     "Visit location" if self.expeditions.unlocked(location) else
-                    f"{needed} more skill {'mark' if needed == 1 else 'marks'}",
+                    f"{needed} more learning {'mark' if needed == 1 else 'marks'}",
                     GREEN if self.expeditions.unlocked(location) else (225, 222, 237),
                     WHITE if self.expeditions.unlocked(location) else INK, size=32)
         elif state == "parent":
@@ -864,6 +869,8 @@ class Game:
                 "report_grade_next": Button((440, 258, 70, 64), ">", WHITE, INK, size=38),
                 "report_page_prev": Button((740, 258, 70, 64), "<", WHITE, INK, size=38),
                 "report_page_next": Button((1060, 258, 70, 64), ">", WHITE, INK, size=38),
+                "recommend": Button((70, 1000, 1060, 60), "Grade plan: start next learning step", GREEN, WHITE, size=29),
+                "recommend_skill": Button((1170, 1015, 700, 48), "Selected skill's next step", WHITE, INK, size=26),
             }
         elif state == "intro":
             world = self.session.world
@@ -911,7 +918,8 @@ class Game:
         self.persist()
 
     def persist(self):
-        self.recent_unlocks = self.expeditions.refresh(self.learner)
+        unlocked = self.expeditions.refresh(self.intelligence().reward_targets())
+        self.recent_unlocks = tuple(dict.fromkeys((*self.recent_unlocks, *unlocked)))
         self.save["learning"] = self.learner.to_data()
         self.save["expeditions"] = self.expeditions.to_data()
         self.save["course"] = self.course_progress.to_data()
@@ -1018,6 +1026,38 @@ class Game:
         self.lesson_tool.close_requested = False
         self.interaction = self.lesson_tool
 
+    def intelligence(self) -> LearnerIntelligence:
+        return LearnerIntelligence(self.learner, self.course_progress, self.course_lessons)
+
+    def select_story(self, grade: int, rng: random.Random, now: float, recent: list[str]) -> Selection:
+        return self.intelligence().select_story(grade, rng, now, recent)
+
+    def recommend_learning(self, selected_skill: bool = False) -> None:
+        engine, now = self.intelligence(), time.time()
+        if isinstance(self.interaction, CourseTool):
+            grade = 9 if self.interaction.track == "algebra" else self.interaction.grade
+            action = engine.next_action(grade, now, self.interaction.track)
+        elif self.state == "parent" and selected_skill:
+            keys = [key for key, spec in CATALOG.items() if spec.grade == self.report_grade]
+            action = engine.for_skill(keys[self.report_index], now)
+        elif self.state == "parent":
+            action = engine.next_action(self.report_grade, now)
+        else:
+            action = engine.next_action(self.focus, now)
+        self.close_interaction()
+        if action.source == "story":
+            self.open_world(action.grade)
+            assert self.session is not None
+            self.session.practise_skill(action.skill_key, action.reason)
+        else:
+            self.open_academy()
+            if isinstance(self.interaction, CourseTool):
+                lesson = engine.lessons[action.lesson_id]
+                self.interaction.open(lesson, STAGES.index(action.stage))
+                self.interaction.focus = next(i for i, item in enumerate(self.interaction.available) if item.id == lesson.id)
+                self.interaction.page = self.interaction.focus // 8
+                self.interaction.message = action.reason
+
     def open_academy(self) -> None:
         if self.interaction is not None:
             return
@@ -1028,9 +1068,11 @@ class Game:
             logging.error("Cannot open authored curriculum: %s", error)
             self.save_notice = f"The curriculum could not be opened: {error}"
             return
+        self.course_lessons = lessons
         grade = self.report_grade if self.state == "parent" else self.focus
         self.interaction = CourseTool(
-            lessons, self.course_progress, lambda size: TEXT.font(size, symbol=True), self.persist, grade)
+            lessons, self.course_progress, lambda size: TEXT.font(size, symbol=True), self.persist, grade,
+            next_learning=self.recommend_learning)
 
     def close_interaction(self) -> None:
         if self.interaction is not None:
@@ -1095,7 +1137,7 @@ class Game:
 
     def open_world(self, index):
         self.sound.play("whoosh")
-        self.session = ma.MathSession(grade=index, learner=self.learner)
+        self.session = ma.MathSession(grade=index, learner=self.learner, selector=self.select_story)
         self.session.pause_timing()
         self.go("intro")
 
@@ -1111,11 +1153,12 @@ class Game:
         self.expedition_focus = location.required - 1
         if not self.expeditions.unlocked(location):
             needed = location.required - self.expeditions.count(location.grade)
-            self.expedition_notice = (f"Earn {needed} more skill {'mark' if needed == 1 else 'marks'} "
+            self.expedition_notice = (f"Earn {needed} more learning {'mark' if needed == 1 else 'marks'} "
                                       "in this grade. Ordinary practice is always open!")
             return
         self.sound.play("whoosh")
-        self.session = ma.MathSession(grade=location.grade, learner=self.learner, location_id=location.key)
+        self.session = ma.MathSession(grade=location.grade, learner=self.learner, location_id=location.key,
+                                     selector=self.select_story)
         self.session.pause_timing()
         self.go("intro")
 
@@ -1157,6 +1200,10 @@ class Game:
             self.go("parent")
         elif name == "academy":
             self.open_academy()
+        elif name == "recommend":
+            self.recommend_learning()
+        elif name == "recommend_skill":
+            self.recommend_learning(selected_skill=True)
         elif name == "expeditions":
             self.expedition_grade = self.focus if self.state == "select" else self.session.grade
             self.expedition_focus = 0
@@ -1294,6 +1341,8 @@ class Game:
         elif self.state == "select":
             if key == pygame.K_c:
                 self.on_button("academy")
+            elif key == pygame.K_n:
+                self.on_button("recommend")
             elif key == pygame.K_p:
                 self.on_button("parent")
             elif key == pygame.K_e:
@@ -1318,7 +1367,11 @@ class Game:
             elif key == pygame.K_p:
                 self.on_button("practice")
         elif self.state == "parent":
-            if key in (pygame.K_LEFT, pygame.K_RIGHT):
+            if key == pygame.K_n:
+                self.on_button("recommend")
+            elif key == pygame.K_s:
+                self.on_button("recommend_skill")
+            elif key in (pygame.K_LEFT, pygame.K_RIGHT):
                 self.on_button("report_page_prev" if key == pygame.K_LEFT else "report_page_next")
             elif key in (pygame.K_PAGEUP, pygame.K_PAGEDOWN):
                 self.on_button("report_grade_prev" if key == pygame.K_PAGEUP else "report_grade_next")
@@ -1443,7 +1496,7 @@ class Game:
             twinkle = (math.sin(self.t * 3 + i) + 1) / 2
             draw_star(surface, (sx, sy + 10), 4 + 6 * twinkle, (255, 255, 230), None)
         blit_text(surface, ma.GAME_TITLE, 104, GOLD, (W / 2, 100), outline=8)
-        blit_text(surface, "Pick a world to explore!", 44, WHITE, (W / 2, 190), outline=4)
+        blit_text(surface, "Pick a world below!", 34, WHITE, (1250, 186), anchor="midleft", outline=3)
 
         order = sorted(range(len(ma.WORLDS)), key=lambda k: self.card_hover[k])
         for i in order:
@@ -1490,7 +1543,7 @@ class Game:
         blit_text(surface, "Expeditions", 70, GOLD, (70, 38), anchor="topleft", outline=4)
         collected = sum(self.expeditions.unlocked(location) for location in LOCATIONS)
         blit_text(surface, f"Souvenirs: {collected} / {len(LOCATIONS)}", 36, WHITE, (1080, 68), anchor="midleft")
-        blit_text(surface, "Skill marks stay earned. Reviews and ordinary practice continue as usual.",
+        blit_text(surface, "Learning marks stay earned. All ordinary lessons and worlds stay open.",
                   28, WHITE, (70, 132), anchor="midleft")
         grade_label = f"{ma.GRADE_NAMES[self.expedition_grade]} - {world['name']}"
         size, lines = TEXT.fit(grade_label, (34, 30, 26), 510, 64)
@@ -1498,7 +1551,7 @@ class Game:
             blit_text(surface, line, size, WHITE, (415, 190 + i * int(size * 1.15)))
         count = self.expeditions.count(self.expedition_grade)
         opened = sum(self.expeditions.unlocked(location) for location in self.expedition_locations())
-        blit_text(surface, f"{count} skill {'mark' if count == 1 else 'marks'}  |  {opened} / 3 locations open",
+        blit_text(surface, f"{count} learning {'mark' if count == 1 else 'marks'}  |  {opened} / 3 locations open",
                   30, WHITE, (800, 205), anchor="midleft")
         thumb = pygame.transform.smoothscale(self.cards[world["grade"]], (496, 229))
         thumb = round_corners(thumb.subsurface((0, 29, 496, 170)), 24)
@@ -1509,7 +1562,7 @@ class Game:
             panel(surface, rect, WHITE if unlocked else (235, 233, 244), 32)
             pygame.draw.rect(surface, GOLD if index == self.expedition_focus else world["accent"],
                              rect, 7 if index == self.expedition_focus else 3, border_radius=32)
-            blit_text(surface, f"{location.required} skill {'mark' if location.required == 1 else 'marks'}",
+            blit_text(surface, f"{location.required} learning {'mark' if location.required == 1 else 'marks'}",
                       28, INK, (rect.x + 32, rect.y + 38), anchor="midleft")
             surface.blit(thumb, (rect.x + 32, rect.y + 64))
             if not unlocked:
@@ -1535,8 +1588,8 @@ class Game:
                 blit_text(surface, line, size, darken(world["accent"], .5),
                           (rect.x + 32, rect.y + 476 + i * int(size * 1.15)), anchor="topleft")
         note = self.expedition_notice or (
-            "Earn each mark through unaided first responses at the highest authored skill level. "
-            "Readiness is an estimate, not certified mastery.")
+            "Apply an idea unaided in Academy, plus demonstrate story readiness or pass its independent check. "
+            "Help and retries need a delayed recovery check; old rewards stay earned. Not certified mastery.")
         size, lines = TEXT.fit(note, (28, 26, 24), 1780, 70)
         for i, line in enumerate(lines):
             blit_text(surface, line, size, WHITE, (70, 958 + i * int(size * 1.15)), anchor="topleft")
@@ -1550,16 +1603,19 @@ class Game:
         blit_text(surface, "Parent learning report", 62, INK, (70, 42), anchor="topleft")
         blit_text(surface, "Local evidence, not a standardized assessment. No response-time penalties.",
                   28, INK, (70, 116), anchor="topleft")
-        rows = self.learner.report(self.report_grade, time.time())
+        now = time.time()
+        engine = self.intelligence()
+        rows = self.learner.report(self.report_grade, now)
+        course_attempts, course_independent, course_applications = engine.course_summary(self.report_grade)
         questions = sum(row["progress"].questions for row in rows)
         first = sum(row["progress"].first_correct for row in rows)
         attempts = sum(row["progress"].attempts for row in rows)
         seconds = sum(row["progress"].seconds for row in rows)
         chips = (
-            (f"{sum(row['progress'].questions > 0 for row in rows)} / {len(rows)}", "skills practised"),
-            (f"{100 * first / questions:.0f}%" if questions else "--", "first-attempt accuracy"),
-            (str(attempts), f"attempts across {questions} questions"),
-            (f"{seconds / 60:.1f} min", "recorded response time"),
+            (f"{sum(row['progress'].questions > 0 for row in rows)} / {len(rows)}", "story skills practised"),
+            (f"{100 * first / questions:.0f}%" if questions else "--", "story first-response accuracy"),
+            (f"{course_independent} indep / {course_applications} apply", f"Academy: {course_attempts} fixed-task attempts"),
+            (f"{seconds / 60:.1f} min", "story response time (not Academy)"),
         )
         for i, (value, label) in enumerate(chips):
             rect = pygame.Rect(70 + 450 * i, 166, 420, 78)
@@ -1586,11 +1642,18 @@ class Game:
         panel(surface, (1170, 266, 700, 742), WHITE, 26)
         row = rows[self.report_index]
         spec, progress = row["spec"], row["progress"]
+        action = engine.for_skill(spec.key, now)
+        checks, independent, applications = engine.course_summary(self.report_grade, spec.key)
+        related = len(engine.linked(spec.key))
         details = [
             spec.name, f"{spec.standard}  |  {row['status']}",
-            f"Unaided first responses: {progress.independent_correct} / {progress.questions}",
-            f"Difficulty: {progress.level} / {spec.max_difficulty} authored levels",
-            f"Delayed checks: {progress.retention_passes} / {progress.retention_checks} passed",
+            f"Story unaided first responses: {progress.independent_correct} / {progress.questions}; {progress.attempts} attempts",
+            f"Story level {progress.level}/{spec.max_difficulty}; delayed checks {progress.retention_passes}/{progress.retention_checks}",
+            f"Related Academy leaves: {related}; {checks} fixed-task attempts",
+            f"Academy latest unaided: {independent} independent, {applications} application checks",
+            "Next: " + (f"Academy {action.stage} ({action.lesson_id})" if action.source == "academy"
+                        else "Story " + CATALOG[action.skill_key].name),
+            action.reason,
         ]
         if progress.attempts:
             details.append(f"Average response: {progress.seconds / progress.attempts:.1f}s (not scored)")
@@ -1601,15 +1664,14 @@ class Game:
         repeated = [MISCONCEPTIONS[key] for key, count in progress.errors.items()
                     if count >= 2 and key != "unclassified"]
         if repeated:
-            details.append("Repeated tagged errors: " + "; ".join(repeated))
-        else:
-            details.append("No repeated authored error tag; other wrong answers remain unclassified.")
-        details.append(row["recommendation"])
+            details.append("Repeated story error tags: " + "; ".join(repeated[:2]))
         if spec.max_difficulty == 1:
             details.append("Single-level generator. Harder variants and prerequisites are not yet authored.")
         details.append("Recent mistakes:")
         mistakes = [(e, r) for e in reversed(progress.recent) for r in e.responses if not r.correct][:2]
-        details.extend(f"Chose {r.answer}; correct: {e.solution}. {e.explanation}" for e, r in mistakes)
+        for evidence, response in mistakes:
+            text = f"Chose {response.answer}; correct: {evidence.solution}. {evidence.explanation}"
+            details.append(text if len(text) <= 220 else text[:217] + "...")
         if not mistakes:
             details.append("No recorded mistakes for this skill.")
         for body_size in (25, 23, 21, 19, 17):
@@ -1626,10 +1688,9 @@ class Game:
                 y += int(size * 1.15)
             y += 10
         notes = [
-            "*Readiness estimates recent unaided first-response success; guided help and retries do not prove mastery.",
-            "Retention needs a successful unaided check at least one day after demonstrated readiness.",
-            "Time counts focused time before responses, not unanswered attempts or verified attention.",
-            "Click a skill or use Up/Down. Left/Right: pages. Page Up/Down: grades. Esc: worlds.",
+            "*Readiness uses story first responses only. Academy fixed checks never inflate this percentage.",
+            "Related practice and fixed checks do not certify standards mastery. Academy evidence includes unmapped leaves.",
+            "Arrows: skill/page. Page Up/Down: grade. N: grade plan. S: selected skill. Esc: worlds.",
         ]
         for i, text in enumerate(notes):
             size, lines = TEXT.fit(text, (24, 22, 20), 1060, 40)

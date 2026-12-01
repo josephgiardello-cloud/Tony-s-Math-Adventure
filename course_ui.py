@@ -14,6 +14,7 @@ from course_progress import CourseProgress
 from curriculum.course import CourseLesson, Response, STAGES, TASK_STAGES, Task, check, curve_coefficients
 from curriculum.extension_scope import ALGEBRA_I
 from interaction_ui import Point, ToolText
+from representations import CartesianGraph, GridConstruction, NumberAxis, PixelRect
 
 
 INK = (46, 36, 88)
@@ -27,10 +28,12 @@ STAGE_NAMES = ("Discover", "Learn", "Worked example", "Guided", "Independent", "
 
 class CourseTool(ToolText):
     def __init__(self, lessons: tuple[CourseLesson, ...], profile: CourseProgress,
-                 font: Callable[[int], pygame.font.Font], changed: Callable[[], None], grade: int = 0):
+                 font: Callable[[int], pygame.font.Font], changed: Callable[[], None], grade: int = 0,
+                 next_learning: Callable[[], None] | None = None):
         self.lessons, self.profile, self.font, self.changed = lessons, profile, font, changed
         self.grade, self.track, self.page, self.focus = grade, "core", 0, 0
         self.unit = 0
+        self.next_learning = next_learning
         self.lesson: CourseLesson | None = None
         self.evidence_view = False
         self.stage = 0
@@ -83,6 +86,9 @@ class CourseTool(ToolText):
         self.last_cell = None
 
     def open(self, lesson: CourseLesson, stage: int = 0) -> None:
+        self.grade, self.track = lesson.grade, lesson.track
+        if self.track == "algebra" and lesson.id[4:] not in ALGEBRA_I[self.unit].standards:
+            self.unit = next(i for i, unit in enumerate(ALGEBRA_I) if lesson.id[4:] in unit.standards)
         self.lesson, self.stage = lesson, stage
         self.evidence_view = False
         self.assisted.clear()
@@ -131,7 +137,9 @@ class CourseTool(ToolText):
             self.message, self.error = str(error), True
 
     def perform(self, command: str) -> None:
-        if command == "close":
+        if command == "recommend" and self.next_learning is not None:
+            self.next_learning()
+        elif command == "close":
             pygame.key.stop_text_input()
             self.close_requested = True
         elif command == "catalog":
@@ -294,30 +302,35 @@ class CourseTool(ToolText):
     def work_area() -> pygame.Rect:
         return pygame.Rect(90, 405, 1170, 440)
 
+    @staticmethod
+    def _pixel_rect(rect: pygame.Rect) -> PixelRect:
+        return PixelRect(rect.x, rect.y, rect.w, rect.h)
+
+    def graph_transform(self, task: Task) -> CartesianGraph:
+        bounds = task.bounds
+        return CartesianGraph((bounds[0], bounds[1], bounds[2], bounds[3]),
+                             self._pixel_rect(self.work_area()))
+
     def graph(self, task: Task) -> tuple[pygame.Rect, float]:
-        area = self.work_area()
-        x0, x1, y0, y1 = task.bounds
-        unit = min(area.w / (x1 - x0), area.h / (y1 - y0))
-        rect = pygame.Rect(0, 0, round((x1 - x0) * unit), round((y1 - y0) * unit))
-        rect.center = area.center
-        return rect, unit
+        graph = self.graph_transform(task)
+        plot = graph.plot
+        return pygame.Rect(plot.x, plot.y, plot.width, plot.height), float(graph.scale)
 
     def graph_position(self, task: Task, point: tuple[int, int]) -> tuple[int, int]:
-        rect, unit = self.graph(task)
-        return round(rect.x + (point[0] - task.bounds[0]) * unit), round(rect.bottom - (point[1] - task.bounds[2]) * unit)
+        return self.graph_transform(task).to_screen(point)
 
     def graph_point(self, task: Task, pos: Point) -> tuple[int, int]:
-        rect, unit = self.graph(task)
-        return (max(task.bounds[0], min(task.bounds[1], round((pos[0] - rect.x) / unit) + task.bounds[0])),
-                max(task.bounds[2], min(task.bounds[3], round((rect.bottom - pos[1]) / unit) + task.bounds[2])))
+        return self.graph_transform(task).to_math(pos)
+
+    def grid_representation(self, task: Task) -> GridConstruction:
+        return GridConstruction(task.columns, task.rows, self.response.cells)
 
     def tile_rect(self, task: Task) -> tuple[pygame.Rect, int]:
         task = self.board_task or task
-        area = self.work_area()
-        cell = int(min(area.w / task.columns, area.h / task.rows))
-        rect = pygame.Rect(0, 0, cell * task.columns, cell * task.rows)
-        rect.center = area.center
-        return rect, cell
+        area = self._pixel_rect(self.work_area())
+        grid = self.grid_representation(task).transform(area)
+        bounds = grid.bounds
+        return pygame.Rect(bounds.x, bounds.y, bounds.width, bounds.height), int(grid.cell_width)
 
     def circles(self, task: Task) -> list[tuple[tuple[int, int], int]]:
         area = self.work_area()
@@ -333,6 +346,7 @@ class CourseTool(ToolText):
 
     def paint(self, task: Task, pos: Point) -> None:
         task = self.board_task or task
+        construction = self.grid_representation(task)
         if task.layout == "circle":
             cell = None
             for index, (center, radius) in enumerate(self.circles(task)):
@@ -343,16 +357,18 @@ class CourseTool(ToolText):
             if cell is None:
                 return
         else:
-            rect, size = self.tile_rect(task)
+            rect, _ = self.tile_rect(task)
             if not rect.collidepoint(pos):
                 return
-            cell = (int((pos[0] - rect.x) // size), int((pos[1] - rect.y) // size))
+            cell = construction.transform(self._pixel_rect(rect)).cell_at(pos)
+            if cell is None:
+                return
         if cell == self.last_cell:
             return
         if self.color == 0:
-            self.response.cells.pop(cell, None)
+            construction.clear(cell)
         else:
-            self.response.cells[cell] = self.color
+            construction.place(cell, self.color)
         self.last_cell = cell
 
     def set_bar(self, task: Task, pos: Point) -> None:
@@ -366,13 +382,15 @@ class CourseTool(ToolText):
     def line_value(self, task: Task, pos: Point) -> Fraction:
         task = self.board_task or task
         rect = self.work_area().inflate(-50, 0)
-        tick = round((pos[0] - rect.x) / rect.w * (task.maximum - task.minimum) * task.denominator)
-        return max(Fraction(task.minimum), min(Fraction(task.maximum),
-                   Fraction(task.minimum) + Fraction(tick, task.denominator)))
+        axis = NumberAxis.horizontal(task.minimum, task.maximum, Fraction(1, task.denominator),
+                                     rect.x, rect.right)
+        return axis.value_at(pos[0])
 
     def line_x(self, task: Task, value: Fraction) -> int:
         rect = self.work_area().inflate(-50, 0)
-        return round(rect.x + float(value - task.minimum) / (task.maximum - task.minimum) * rect.w)
+        axis = NumberAxis.horizontal(task.minimum, task.maximum, Fraction(1, task.denominator),
+                                     rect.x, rect.right)
+        return axis.pixel_at(value)
 
     def pointer_down(self, pos: Point) -> None:
         self.cancel_pointer()
@@ -635,6 +653,8 @@ class CourseTool(ToolText):
         self.button(surface, "page_next", "Next page", (340, 920, 280, 62))
         self.label(surface, f"{len(available)} lessons. All grades and advanced routes are open.",
                    (50, 1000, 1600, 45), 25)
+        if self.next_learning is not None:
+            self.button(surface, "recommend", "Next learning step", (1500, 987, 350, 50), GREEN)
         self.label(surface, "Left/Right: routes. Page Up/Down: grades. Home/End: Algebra units. Up/Down: lessons. Enter: start.",
                    (50, 1045, 1820, 30), 21)
         if not available:
@@ -718,7 +738,7 @@ class CourseTool(ToolText):
             content = (lesson.discover if self.stage == 0 else
                        "\n".join(f"{i + 1}. {step}" for i, step in enumerate(lesson.teaching)) +
                        "\nWatch out: " + lesson.misconception if self.stage == 1 else lesson.worked)
-            self.reading(surface, content)
+            self.reading(surface, (self.message + "\n\n" if self.message else "") + content)
         else:
             self.label(surface, task.prompt, (70, 265, 1780, 88), 32)
             pygame.draw.rect(surface, WHITE, (65, 355, 1230, 550), border_radius=24)
@@ -766,23 +786,29 @@ class CourseTool(ToolText):
             if task.layout == "circle":
                 self.draw_circles(surface, task)
                 return
-            rect, cell = self.tile_rect(task)
+            rect, _ = self.tile_rect(task)
+            construction = self.grid_representation(task)
+            grid = construction.transform(self._pixel_rect(rect))
             for y in range(task.rows):
                 for x in range(task.columns):
-                    color = self.response.cells.get((x, y), 0)
-                    square = pygame.Rect(rect.x + x * cell, rect.y + y * cell, cell, cell)
+                    color = construction.color_at((x, y))
+                    square_bounds = grid.cell_rect((x, y))
+                    square = pygame.Rect(square_bounds.x, square_bounds.y,
+                                         square_bounds.width, square_bounds.height)
                     pygame.draw.rect(surface, COLORS[color - 1] if color else (245, 247, 252), square)
                     pygame.draw.rect(surface, (145, 153, 183), square, 2)
                     if (x, y) == self.cursor:
                         pygame.draw.rect(surface, INK, square.inflate(-6, -6), 3)
         elif task.kind == "plot":
-            rect, unit = self.graph(task)
+            graph = self.graph_transform(task)
+            rect = pygame.Rect(graph.plot.x, graph.plot.y, graph.plot.width, graph.plot.height)
+            unit = float(graph.scale)
             for x in range(task.bounds[0], task.bounds[1] + 1):
-                px = round(rect.x + (x - task.bounds[0]) * unit)
+                px = graph.to_screen((x, task.bounds[2]))[0]
                 pygame.draw.line(surface, INK if x == 0 else (215, 220, 235), (px, rect.y), (px, rect.bottom), 2 if x == 0 else 1)
                 self.label(surface, str(x), (px - 16, rect.bottom + 5, 40, 25), 18)
             for y in range(task.bounds[2], task.bounds[3] + 1):
-                py = round(rect.bottom - (y - task.bounds[2]) * unit)
+                py = graph.to_screen((task.bounds[0], y))[1]
                 pygame.draw.line(surface, INK if y == 0 else (215, 220, 235), (rect.x, py), (rect.right, py), 2 if y == 0 else 1)
                 self.label(surface, str(y), (rect.x - 35, py - 12, 35, 25), 18)
             points = [self.graph_position(task, point) for point in self.response.points]

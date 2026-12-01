@@ -206,7 +206,9 @@ def render_report(entries: tuple[AuditEntry, ...]) -> str:
                      f"{sum(l.grade == grade and l.track == 'core' for l in course)} | No |")
     lines += [
         "",
-        "The Academy is separate from the legacy story-practice deck and its earlier block lessons. "
+        "Academy checks and legacy story questions retain separate evidence denominators. "
+        "A shared instructional layer now uses both for next steps, related story selection and "
+        "application-based expedition rewards; this does not certify standards completion. "
         "It supports numeric/text entry, counting sequences, reasoning cards, tile and geometric "
         "construction, number lines, and data/function graphs. Scope still varies by expectation: "
         "finite argument cards are not unrestricted proofs, and a bounded grid is not arbitrary "

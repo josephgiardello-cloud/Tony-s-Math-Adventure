@@ -7,6 +7,8 @@ from unittest.mock import patch
 
 from learning import LearnerProfile
 from expeditions import ExpeditionProgress
+from course_progress import CourseProgress
+from curriculum.course import Response, load_course
 from storage import SCHEMA_VERSION, SaveError, SaveStore, SaveVersionError, new_save
 from test_learning import GENERIC, observe
 
@@ -50,16 +52,38 @@ class SaveStoreTests(unittest.TestCase):
         self.path.write_text(json.dumps(legacy), encoding="utf-8")
         migrated = self.store.load()
         self.assertEqual(migrated["schema_version"], SCHEMA_VERSION)
-        self.assertEqual(migrated["expeditions"], {"skills": []})
+        self.assertEqual(migrated["expeditions"], {"skills": [], "applications": []})
         marks = ExpeditionProgress.from_data(migrated["expeditions"])
-        marks.refresh(LearnerProfile.from_data(migrated["learning"]))
+        marks.refresh(["3.OA.A.1"])
         migrated["expeditions"] = marks.to_data()
         self.store.write(migrated)
         loaded = SaveStore(self.path).load()
-        self.assertEqual(ExpeditionProgress.from_data(loaded["expeditions"]).skills, {GENERIC})
+        self.assertEqual(ExpeditionProgress.from_data(loaded["expeditions"]).applications, {"3.OA.A.1"})
         self.assertEqual(loaded["learning"], legacy["learning"])
         self.assertEqual(loaded["worlds"], legacy["worlds"])
         self.assertEqual(loaded["stars"], 36)
+
+    def test_version_four_preserves_rewards_and_evidence_with_conservative_assistance_migration(self):
+        lesson = next(item for item in load_course() if item.id == "3.OA.A.1")
+        course = CourseProgress()
+        course.record(lesson, "independent", True, Response(), now=1000)
+        course.record(lesson, "application", True, Response(), assisted=True, now=1001)
+        old_course = course.to_data()
+        for record in old_course["lessons"][lesson.id].values():
+            del record["last_assisted"]
+        old = dict(new_save(), schema_version=4, expeditions={"skills": [GENERIC]}, course=old_course)
+        self.path.write_text(json.dumps(old), encoding="utf-8")
+        migrated = self.store.load()
+        marks = ExpeditionProgress.from_data(migrated["expeditions"])
+        restored = CourseProgress.from_data(migrated["course"])
+        self.assertEqual(marks.skills, {GENERIC})
+        self.assertEqual(marks.count(3), 1)
+        self.assertEqual(marks.applications, set())
+        self.assertFalse(restored.evidence(lesson, "independent").last_assisted)
+        self.assertTrue(restored.evidence(lesson, "application").last_assisted)
+        self.assertEqual(restored.evidence(lesson, "application").attempts, 1)
+        self.store.write(migrated)
+        self.assertEqual(SaveStore(self.path).load(), migrated)
 
     def test_invalid_or_missing_current_expedition_progress_blocks_overwrite(self):
         key = GENERIC

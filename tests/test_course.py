@@ -1,9 +1,7 @@
 from dataclasses import replace
-import ast
 from fractions import Fraction
 import json
 import os
-import operator
 from pathlib import Path
 import re
 import tempfile
@@ -12,6 +10,7 @@ from unittest.mock import patch
 
 from course_progress import CourseProgress, DAY
 from curriculum.course import CourseLesson, Response, TASK_STAGES, Task, check, curve_coefficients, load_course
+from curriculum.quality import validate_lessons, witness
 from curriculum.extension_scope import ALGEBRA_I
 from curriculum.standards import LEAF_STANDARDS
 from storage import SaveError, SaveStore, new_save
@@ -35,31 +34,6 @@ def lesson():
         replace(example, prompt="Guided fraction"), replace(example, prompt="Independent fraction"),
         replace(example, prompt="Application fraction"), replace(example, prompt="Retention fraction"),
         "Count equal-sized parts.", "Finite examples do not establish full standards mastery.")
-
-
-def witness(question):
-    response = Response(entries=list(question.answers), indices=list(question.answer),
-                        points=list(question.points), positions=list(question.values),
-                        heights=list(question.heights), sequence=list(question.sequence),
-                        denominator=question.denominator, columns=question.columns, rows=question.rows)
-    if question.kind == "tiles":
-        if question.row_counts and question.column_counts:
-            remaining = list(question.column_counts)
-            cells = []
-            for y in sorted(range(question.rows), key=lambda row: question.row_counts[row], reverse=True):
-                selected = sorted(range(question.columns), key=lambda x: remaining[x], reverse=True)[:question.row_counts[y]]
-                for x in selected:
-                    remaining[x] -= 1
-                    cells.append((x, y))
-        elif question.row_counts:
-            cells = [(x, y) for y, count in enumerate(question.row_counts) for x in range(count)]
-        elif question.column_counts:
-            cells = [(x, y) for x, count in enumerate(question.column_counts) for y in range(count)]
-        else:
-            cells = [(x, y) for y in range(question.rows) for x in range(question.columns)][:sum(question.counts)]
-        colors = [color for color, count in enumerate(question.counts, 1) for _ in range(count)]
-        response.cells = dict(zip(cells, colors))
-    return response
 
 
 class CourseContentTests(unittest.TestCase):
@@ -111,30 +85,13 @@ class CourseContentTests(unittest.TestCase):
             self.assertNotRegex(" ".join((question.prompt, *question.cards)), r"thirds|three equal shares")
 
     def test_numeric_computations_have_mathematically_correct_authored_answers(self):
-        operations = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul, ast.Div: operator.truediv}
-
-        def calculate(node):
-            if isinstance(node, ast.Expression):
-                return calculate(node.body)
-            if isinstance(node, ast.Constant):
-                return Fraction(str(node.value))
-            if isinstance(node, ast.UnaryOp) and isinstance(node.op, (ast.UAdd, ast.USub)):
-                return calculate(node.operand) * (-1 if isinstance(node.op, ast.USub) else 1)
-            if isinstance(node, ast.BinOp):
-                return operations[type(node.op)](calculate(node.left), calculate(node.right))
-            self.fail(f"Unexpected arithmetic expression: {ast.dump(node)}")
-
+        report = validate_lessons(self.lessons)
+        self.assertGreater(report.counts["arithmetic_checked"], 0)
+        self.assertFalse([finding for finding in report.findings if finding.code.startswith("arithmetic_")
+                          and finding.severity == "error"])
         for current in self.lessons:
             for stage in TASK_STAGES:
                 question = current.task(stage)
-                if question.kind == "entry" and len(question.answers) == 1 and question.prompt.startswith("Compute "):
-                    expression = question.prompt[8:].rstrip(".").replace(",", "")
-                    if re.fullmatch(r"[0-9.\s*/()+-]+", expression):
-                        expression = re.sub(r"\)\s*\(", ")*(", expression)
-                        expression = re.sub(r"(?<=\d)\s*\(", "*(", expression)
-                        with self.subTest(lesson=current.id, stage=stage, expression=expression):
-                            self.assertEqual(calculate(ast.parse(expression, mode="eval")),
-                                             Fraction(question.answers[0].replace(",", "")))
                 content = " ".join((question.prompt, question.hint, question.explanation,
                                     *question.labels, *question.cards))
                 self.assertNotRegex(content, r"\d\?\d|\?\?|\d\?\(")

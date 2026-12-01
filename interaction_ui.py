@@ -8,6 +8,7 @@ from typing import Protocol
 import pygame
 
 from manipulatives import BaseTenBoard, ManipulationError, PLACE_NAMES
+from representations import BaseTenRepresentation, GridTransform
 
 Point = tuple[float, float]
 Action = tuple[str, int]
@@ -80,6 +81,7 @@ class BaseTenTool(ToolText):
 
     def __init__(self, board: BaseTenBoard, font: Callable[[int], pygame.font.Font], prompt: str):
         self.board = board
+        self.representation = BaseTenRepresentation(board)
         self.font = font
         self.prompt = prompt
         self.block_size = 10 if 100 in board.units else 20
@@ -109,31 +111,35 @@ class BaseTenTool(ToolText):
         return cols * rows
 
     def normalize_pages(self) -> None:
-        for unit in self.board.units:
-            last = max(0, self.board.count(unit) - 1) // self.page_size(unit)
+        for unit in self.representation.units:
+            last = max(0, self.representation.count(unit) - 1) // self.page_size(unit)
             self.pages[unit] = min(self.pages[unit], last)
 
     def blocks(self, unit: int) -> list[tuple[int, pygame.Rect]]:
         area, cell_w, cell_h, cols, _ = self.grid(unit)
         start = self.pages[unit] * self.page_size(unit)
-        stop = min(self.board.count(unit), start + self.page_size(unit))
-        return [(index, pygame.Rect(area.x + (index - start) % cols * cell_w,
-                                    area.y + (index - start) // cols * cell_h, cell_w - 4, cell_h - 4))
-                for index in range(start, stop)]
+        stop = min(self.representation.count(unit), start + self.page_size(unit))
+        transform = GridTransform.from_cell_size(
+            (area.x, area.y), cols, self.page_size(unit) // cols, cell_w, cell_h)
+        blocks: list[tuple[int, pygame.Rect]] = []
+        for index in range(start, stop):
+            cell = transform.cell_rect(((index - start) % cols, (index - start) // cols))
+            blocks.append((index, pygame.Rect(cell.x, cell.y, cell_w - 4, cell_h - 4)))
+        return blocks
 
     def controls(self) -> list[ToolButton]:
         controls = [
             ToolButton(pygame.Rect(1490, 60, 350, 76), "Back to puzzle", ("close", 0)),
-            ToolButton(self.remove_rect, "Remove a block", ("remove", 0), self.board.count(self.focus) > 0),
+            ToolButton(self.remove_rect, "Remove a block", ("remove", 0), self.representation.count(self.focus) > 0),
             ToolButton(pygame.Rect(420, 850, 250, 76), "Reset mat", ("reset", 0)),
             ToolButton(pygame.Rect(690, 850, 250, 76), "Clear mat", ("clear", 0)),
         ]
         for unit, column in self.columns.items():
-            actions = [("add", f"Add {unit}", self.board.total + unit <= self.board.spec.maximum)]
-            if unit * 10 in self.board.units:
-                actions.append(("group", "Group 10", self.board.count(unit) >= 10))
+            actions = [("add", f"Add {unit}", self.representation.total + unit <= self.representation.maximum)]
+            if unit * 10 in self.representation.units:
+                actions.append(("group", "Group 10", self.representation.count(unit) >= 10))
             if unit > 1:
-                actions.append(("split", "Split 1", self.board.count(unit) > 0))
+                actions.append(("split", "Split 1", self.representation.count(unit) > 0))
             width = (column.w - 48 - 12 * (len(actions) - 1)) // len(actions)
             for i, (command, label, enabled) in enumerate(actions):
                 controls.append(ToolButton(pygame.Rect(column.x + 24 + i * (width + 12), 392, width, 58),
@@ -141,7 +147,7 @@ class BaseTenTool(ToolText):
             controls.extend([
                 ToolButton(pygame.Rect(column.x + 24, 777, 54, 44), "<", ("previous", unit), self.pages[unit] > 0),
                 ToolButton(pygame.Rect(column.right - 78, 777, 54, 44), ">", ("next", unit),
-                           (self.pages[unit] + 1) * self.page_size(unit) < self.board.count(unit)),
+                           (self.pages[unit] + 1) * self.page_size(unit) < self.representation.count(unit)),
             ])
         return controls
 
@@ -209,31 +215,31 @@ class BaseTenTool(ToolText):
                 self.close_requested = True
             elif command == "add":
                 self.board.add(unit)
-                self.pages[unit] = (self.board.count(unit) - 1) // self.page_size(unit)
-                self.message = f"Added a {PLACE_NAMES[unit]}. Your mat shows {self.board.total}."
+                self.pages[unit] = (self.representation.count(unit) - 1) // self.page_size(unit)
+                self.message = f"Added a {PLACE_NAMES[unit]}. Your mat shows {self.representation.total}."
             elif command == "remove":
                 unit = unit or self.focus
                 self.board.remove(unit)
-                self.message = f"Removed a {PLACE_NAMES[unit]}. Your mat shows {self.board.total}."
+                self.message = f"Removed a {PLACE_NAMES[unit]}. Your mat shows {self.representation.total}."
             elif command == "group":
                 self.board.group(unit)
-                self.message = f"10 {PLACE_NAMES[unit]}s = 1 {PLACE_NAMES[unit * 10]}. Total is still {self.board.total}!"
-                self.pages[unit * 10] = (self.board.count(unit * 10) - 1) // self.page_size(unit * 10)
+                self.message = f"10 {PLACE_NAMES[unit]}s = 1 {PLACE_NAMES[unit * 10]}. Total is still {self.representation.total}!"
+                self.pages[unit * 10] = (self.representation.count(unit * 10) - 1) // self.page_size(unit * 10)
             elif command == "split":
                 self.board.split(unit)
-                self.message = f"1 {PLACE_NAMES[unit]} = 10 {PLACE_NAMES[unit // 10]}s. Total is still {self.board.total}!"
-                self.pages[unit // 10] = (self.board.count(unit // 10) - 1) // self.page_size(unit // 10)
+                self.message = f"1 {PLACE_NAMES[unit]} = 10 {PLACE_NAMES[unit // 10]}s. Total is still {self.representation.total}!"
+                self.pages[unit // 10] = (self.representation.count(unit // 10) - 1) // self.page_size(unit // 10)
             elif command == "reset":
                 self.board.reset()
-                self.pages = {place: 0 for place in self.board.units}
+                self.pages = {place: 0 for place in self.representation.units}
                 self.message = "The starting blocks are back. Your question has not changed."
             elif command == "clear":
                 self.board.clear()
-                self.pages = {place: 0 for place in self.board.units}
+                self.pages = {place: 0 for place in self.representation.units}
                 self.message = "An empty mat is zero. Add blocks to build a new number!"
             elif command in ("previous", "next"):
                 page = self.pages[unit] + (1 if command == "next" else -1)
-                if not 0 <= page <= max(0, self.board.count(unit) - 1) // self.page_size(unit):
+                if not 0 <= page <= max(0, self.representation.count(unit) - 1) // self.page_size(unit):
                     raise ManipulationError("There are no more blocks in that direction.")
                 self.pages[unit] = page
             else:
@@ -248,7 +254,8 @@ class BaseTenTool(ToolText):
             self.close_requested = True
         elif key in (pygame.K_LEFT, pygame.K_RIGHT, pygame.K_TAB):
             step = -1 if key == pygame.K_LEFT else 1
-            self.focus = self.board.units[(self.board.units.index(self.focus) + step) % len(self.board.units)]
+            self.focus = self.representation.units[
+                (self.representation.units.index(self.focus) + step) % len(self.representation.units)]
         else:
             actions = {
                 pygame.K_RETURN: ("add", self.focus), pygame.K_KP_ENTER: ("add", self.focus),
@@ -282,9 +289,11 @@ class BaseTenTool(ToolText):
         self.text(surface, self.prompt, pygame.Rect(70, 146, 1770, 66), 30)
         self.text(surface, self.caption,
                   pygame.Rect(70, 220, 1770, 40), 27)
-        expression = " + ".join(f"{self.board.count(unit)} {PLACE_NAMES[unit]}"
-                                f"{'' if self.board.count(unit) == 1 else 's'}" for unit in self.board.units)
-        self.text(surface, f"{expression} = {self.board.total}    (build up to {self.board.spec.maximum})",
+        expression = " + ".join(f"{self.representation.count(unit)} {PLACE_NAMES[unit]}"
+                                f"{'' if self.representation.count(unit) == 1 else 's'}"
+                                for unit in self.representation.units)
+        self.text(surface, f"{expression} = {self.representation.total}    "
+                           f"(build up to {self.representation.maximum})",
                   pygame.Rect(70, 266, 1770, 56), 38, center=True)
         for unit, column in self.columns.items():
             pygame.draw.rect(surface, WHITE, column, border_radius=24)
@@ -297,7 +306,7 @@ class BaseTenTool(ToolText):
                     continue
                 pygame.draw.rect(surface, (244, 246, 254), rect.inflate(-4, -4), border_radius=9)
                 self.draw_block(surface, unit, rect.center, self.block_size)
-            count = self.board.count(unit)
+            count = self.representation.count(unit)
             start = self.pages[unit] * self.page_size(unit) + 1 if count else 0
             stop = min(count, (self.pages[unit] + 1) * self.page_size(unit))
             self.text(surface, f"Showing {start}-{stop} of {count}",

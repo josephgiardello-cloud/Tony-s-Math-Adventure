@@ -1,4 +1,4 @@
-"""Local course evidence, separate from legacy skill readiness and star rewards."""
+"""Local fixed-task evidence, kept distinct from fresh story-question accuracy."""
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass
@@ -48,6 +48,7 @@ class StageEvidence:
     delayed_at: float = 0.0
     last_response: str = ""
     last_mistake: str = ""
+    last_assisted: bool = False
 
     @classmethod
     def from_data(cls, data: JSONValue) -> StageEvidence:
@@ -61,12 +62,13 @@ class StageEvidence:
             raise ValueError("Invalid course task fingerprint")
         attempts, successes, assisted = (_count(data[key]) for key in ("attempts", "successes", "assisted_attempts"))
         if (successes > attempts or assisted > attempts or type(data["first_unaided"]) is not bool
-                or type(data["last_correct"]) is not bool or type(data["pending_help"]) is not bool):
+                or type(data["last_correct"]) is not bool or type(data["pending_help"]) is not bool
+                or type(data["last_assisted"]) is not bool):
             raise ValueError("Inconsistent course evidence")
         last_at, unaided_at, delayed_at = (_time(data[key]) for key in ("last_at", "unaided_at", "delayed_at"))
         if unaided_at > last_at or delayed_at > last_at or (
             (unaided_at or delayed_at or data["first_unaided"]) and not successes
-        ):
+        ) or (data["last_assisted"] and not assisted):
             raise ValueError("Inconsistent course timestamps")
         last_response, last_mistake = data["last_response"], data["last_mistake"]
         if not isinstance(last_response, str) or not isinstance(last_mistake, str) or any(
@@ -74,7 +76,7 @@ class StageEvidence:
         ):
             raise ValueError("Invalid course response summary")
         return cls(fingerprint, attempts, successes, assisted, data["first_unaided"], data["last_correct"], data["pending_help"],
-                   last_at, unaided_at, delayed_at, last_response, last_mistake)
+                   last_at, unaided_at, delayed_at, last_response, last_mistake, data["last_assisted"])
 
 
 class CourseProgress:
@@ -154,6 +156,7 @@ class CourseProgress:
         record.pending_help = False
         record.last_at = now
         record.last_correct = correct
+        record.last_assisted = assisted
         record.last_response = response.summary()
         if not correct:
             record.last_mistake = record.last_response

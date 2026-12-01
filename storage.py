@@ -10,7 +10,7 @@ from learning import JSONValue, LearnerProfile
 from expeditions import ExpeditionProgress
 from course_progress import CourseProgress
 
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 
 
 class SaveError(Exception):
@@ -46,8 +46,24 @@ def validate_save(data: JSONValue) -> dict[str, JSONValue]:
     learning = data.get("learning", {})
     LearnerProfile.from_data(learning)
     expeditions = data.get("expeditions", {"skills": []}) if version < 3 else data.get("expeditions")
-    ExpeditionProgress.from_data(expeditions)
+    if version < 5 and isinstance(expeditions, dict):
+        expeditions = dict(expeditions, applications=[])
     course = data.get("course", {}) if version < 4 else data.get("course")
+    legacy_lessons = course.get("lessons") if isinstance(course, dict) else None
+    if version < 5 and isinstance(course, dict) and isinstance(legacy_lessons, dict):
+        course = dict(course)
+        migrated_lessons: dict[str, JSONValue] = {}
+        for key, stages in legacy_lessons.items():
+            if not isinstance(stages, dict):
+                raise ValueError("Invalid legacy course stages")
+            migrated: dict[str, JSONValue] = {}
+            for stage, record in stages.items():
+                if not isinstance(record, dict):
+                    raise ValueError("Invalid legacy course record")
+                migrated[stage] = dict(record, last_assisted=bool(record.get("assisted_attempts")))
+            migrated_lessons[key] = migrated
+        course["lessons"] = migrated_lessons
+    ExpeditionProgress.from_data(expeditions)
     CourseProgress.from_data(course)
     return dict(data, schema_version=SCHEMA_VERSION, stars=stars, worlds=worlds, learning=learning,
                 expeditions=expeditions, course=course)

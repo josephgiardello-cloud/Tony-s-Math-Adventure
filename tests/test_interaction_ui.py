@@ -229,6 +229,8 @@ class GuidedGameIntegrationTests(unittest.TestCase):
     def setUp(self):
         self.game.learner = LearnerProfile()
         self.game.expeditions = ExpeditionProgress()
+        self.game.course_progress = CourseProgress()
+        self.game.recent_unlocks = ()
         self.game.focus = 0
         self.game.save = new_save()
         self.game.save_notice = ""
@@ -281,7 +283,7 @@ class GuidedGameIntegrationTests(unittest.TestCase):
         self.assertEqual(game.state, "expeditions")
         game.handle_key(pygame.K_RETURN)
         self.assertEqual(game.state, "expeditions")
-        self.assertIn("more skill mark", game.expedition_notice)
+        self.assertIn("more learning mark", game.expedition_notice)
         self.assertEqual(game.learner.to_data(), before)
         game.handle_key(pygame.K_PAGEDOWN)
         self.assertEqual(game.expedition_grade, 1)
@@ -293,8 +295,11 @@ class GuidedGameIntegrationTests(unittest.TestCase):
 
     def test_answer_unlock_persists_and_optional_mission_returns_to_routes(self):
         from test_learning import observe
+        from curriculum.quality import witness
         game = self.game
         key = skill_key(3, ma.GRADE_SKILLS[3][0])
+        lesson = game.intelligence().linked(key)[0]
+        game.course_progress.record(lesson, "application", True, witness(lesson.application), now=999)
         for i in range(7):
             observe(game.learner, key, now=1000 + i)
         with patch.object(LearnerProfile, "select", return_value=Selection(CATALOG[key], "Practice")):
@@ -305,7 +310,7 @@ class GuidedGameIntegrationTests(unittest.TestCase):
         self.assertIn("New expedition", game.bubble_text)
         self.assertEqual(game.session.total_stars, 3)
         restored = SaveStore(game_ui.SAVE_PATH).load()
-        self.assertEqual(ExpeditionProgress.from_data(restored["expeditions"]).skills, {key})
+        self.assertEqual(ExpeditionProgress.from_data(restored["expeditions"]).applications, {lesson.id})
         before = game.learner.to_data()
         game.go("select")
         game.focus = 3
@@ -328,6 +333,66 @@ class GuidedGameIntegrationTests(unittest.TestCase):
         self.assertEqual((game.state, game.expedition_grade), ("expeditions", 3))
         self.assertTrue(game.expeditions.unlocked(LOCATION_BY_KEY["3:1"]))
         self.assertFalse(game.expeditions.unlocked(LOCATION_BY_KEY["3:2"]))
+
+    def test_recommended_actions_launch_from_worlds_academy_and_parent_with_source_specific_evidence(self):
+        import time
+        from curriculum.quality import witness
+        from test_learning import GENERIC
+        game = self.game
+        now = time.time()
+        lesson = game.intelligence().linked(GENERIC)[0]
+        game.course_progress.record(lesson, "independent", True, witness(lesson.independent), now=now)
+        game.go("select")
+        game.focus = 3
+        before = game.learner.to_data()
+        game.handle_key(pygame.K_n)
+        tool = game.interaction
+        self.assertIsInstance(tool, CourseTool)
+        self.assertEqual((tool.lesson.id, game_ui.STAGES[tool.stage]), (lesson.id, "application"))
+        self.assertIn("unaided Academy check", tool.message)
+        self.assertEqual(game.learner.to_data(), before)
+        game.draw()
+        tool.response = witness(lesson.application)
+        tool.submit()
+        self.assertTrue(tool.solved)
+        restored = SaveStore(game_ui.SAVE_PATH).load()
+        self.assertIn(lesson.id, ExpeditionProgress.from_data(restored["expeditions"]).applications)
+        self.assertEqual(game.learner.to_data(), before)
+        self.assertEqual(game.session.total_stars, 0)
+        tool.perform("catalog")
+        expected = game.intelligence().next_action(3, time.time())
+        tool.perform("recommend")
+        self.assertEqual((game.interaction.lesson.id, game_ui.STAGES[game.interaction.stage]),
+                         (expected.lesson_id, expected.stage))
+        game.close_interaction()
+        for linked in game.intelligence().linked(GENERIC):
+            for stage in ("independent", "application"):
+                game.course_progress.record(linked, stage, True, witness(linked.task(stage)), now=time.time())
+        game.go("parent")
+        game.report_grade = 3
+        game.report_index = [key for key, spec in CATALOG.items() if spec.grade == 3].index(GENERIC)
+        game.report_page = game.report_index // 8
+        game.draw()
+        game.handle_key(pygame.K_s)
+        self.assertIsNone(game.interaction)
+        self.assertEqual(game.state, "intro")
+        self.assertEqual(skill_key(game.session.question.grade, game.session.question.skill), GENERIC)
+
+    def test_startup_persists_additional_qualified_marks_even_after_all_three_locations_are_unlocked(self):
+        from curriculum.quality import witness
+        game = self.game
+        lessons = [lesson for lesson in game.course_lessons if lesson.grade == 3 and lesson.track == "core"][:4]
+        course = CourseProgress()
+        for stage in ("independent", "application"):
+            course.record(lessons[-1], stage, True, witness(lessons[-1].task(stage)), now=1000)
+        seed = new_save()
+        seed["course"] = course.to_data()
+        seed["expeditions"] = ExpeditionProgress(applications={lesson.id for lesson in lessons[:3]}).to_data()
+        game.store.write(seed)
+        restored = game_ui.Game()
+        self.assertEqual(restored.expeditions.count(3), 4)
+        persisted = ExpeditionProgress.from_data(SaveStore(game_ui.SAVE_PATH).load()["expeditions"])
+        self.assertEqual(persisted.applications, {lesson.id for lesson in lessons})
 
     def test_arithmetic_retry_uses_the_authored_clue_and_preserves_first_miss(self):
         game = self.game

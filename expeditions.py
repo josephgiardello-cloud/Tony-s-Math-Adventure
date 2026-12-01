@@ -2,8 +2,10 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from collections.abc import Iterable
 
-from learning import CATALOG, JSONValue, LearnerProfile
+from learning import CATALOG, JSONValue
+from curriculum.standards import LEAF_STANDARDS, STANDARD_BY_ID
 
 
 @dataclass(frozen=True)
@@ -159,29 +161,38 @@ LOCATION_BY_KEY = {location.key: location for location in LOCATIONS}
 @dataclass
 class ExpeditionProgress:
     skills: set[str] = field(default_factory=set[str])
+    applications: set[str] = field(default_factory=set[str])
+
+    def _legacy_targets(self) -> set[str]:
+        standards = {CATALOG[key].standard for key in self.skills}
+        return {leaf.id for leaf in LEAF_STANDARDS if leaf.id in standards or leaf.parent in standards}
 
     def count(self, grade: int) -> int:
         if type(grade) is not int or not 0 <= grade < len(MISSIONS):
             raise ValueError("unknown expedition grade")
-        return sum(CATALOG[key].grade == grade for key in self.skills)
+        return (sum(CATALOG[key].grade == grade for key in self.skills)
+                + sum(STANDARD_BY_ID[key].grade == grade for key in self.applications - self._legacy_targets()))
 
     def unlocked(self, location: Location) -> bool:
         return self.count(location.grade) >= location.required
 
-    def refresh(self, learner: LearnerProfile) -> tuple[Location, ...]:
+    def refresh(self, targets: Iterable[str]) -> tuple[Location, ...]:
+        earned = set(targets)
+        if not earned <= {leaf.id for leaf in LEAF_STANDARDS}:
+            raise ValueError("Invalid qualified expedition targets")
         before = {location.key for location in LOCATIONS if self.unlocked(location)}
-        self.skills.update(key for key, progress in learner.skills.items()
-                           if progress.demonstrated(CATALOG[key]))
+        self.applications.update(earned - self._legacy_targets())
         return tuple(location for location in LOCATIONS
                      if location.key not in before and self.unlocked(location))
 
     def to_data(self) -> dict[str, JSONValue]:
         skills: list[JSONValue] = [key for key in sorted(self.skills)]
-        return {"skills": skills}
+        applications: list[JSONValue] = [key for key in sorted(self.applications)]
+        return {"skills": skills, "applications": applications}
 
     @classmethod
     def from_data(cls, data: JSONValue) -> ExpeditionProgress:
-        if not isinstance(data, dict) or set(data) != {"skills"}:
+        if not isinstance(data, dict) or set(data) != {"skills", "applications"}:
             raise ValueError("invalid expedition progress")
         skills = data["skills"]
         if (not isinstance(skills, list) or
@@ -190,4 +201,13 @@ class ExpeditionProgress:
         marks = {key for key in skills if isinstance(key, str)}
         if len(marks) != len(skills):
             raise ValueError("duplicate expedition skill marks")
-        return cls(marks)
+        applications = data["applications"]
+        allowed = {leaf.id for leaf in LEAF_STANDARDS}
+        if (not isinstance(applications, list) or any(
+            not isinstance(key, str) or key not in allowed for key in applications
+        )):
+            raise ValueError("invalid application marks")
+        targets = {key for key in applications if isinstance(key, str)}
+        if len(targets) != len(applications):
+            raise ValueError("duplicate application marks")
+        return cls(marks, targets)

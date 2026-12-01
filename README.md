@@ -24,6 +24,8 @@ A story-driven K–8 math game and the math counterpart to Tony's Typing Tutor. 
 
 - **Adaptive practice.** Persistent evidence replaces the shuffled skill deck. The scheduler balances new skills, concepts needing support, and due reviews, and avoids the last three selected skills. It samples fresh examples to avoid recent identical questions and, where available, alternate question structures. The card explains the selection and shows the authored difficulty level.
 
+- **Unified next steps.** Story and Academy evidence now jointly select instruction, guided support, unaided checks, application, review or varied story practice. **Next learning step** launches the recommendation; ordinary story scheduling also responds to related Academy difficulties and due reviews. Source scores remain separate rather than becoming an invented combined mastery percentage.
+
 - **Adaptive arithmetic foundations.** Nine K–2 addition/subtraction skills now have three authored levels, picture/block and equation representations, prerequisite links and targeted retry clues. Difficulty changes the mathematics, including missing parts, crossing ten and regrouping, rather than only changing the random numbers.
 
 - **Interactive base-ten blocks.** The K–2 adaptive place-value pilot includes a **Blocks** workmat. Add, remove, drag, split and regroup ones, tens and hundreds, with keyboard alternatives. Trading preserves the number; building is capped at 19, 99 or 999 for the question's grade. Opening the workmat counts as guided help, not unaided evidence.
@@ -33,7 +35,7 @@ A story-driven K–8 math game and the math counterpart to Tony's Typing Tutor. 
 - **Optional guided lessons.** The K–2 place-value pilot and matching Grade 1–2 arithmetic questions have a **Learn** button: watch a worked delivery example, build the steps yourself, then try a fresh independent problem. Arithmetic covers making ten, subtracting through ten, and regrouping to add/subtract. Lessons can be read aloud, paused and replayed; they never award mastery or stars just for clicking through.
 
 - **Story chapters.** Every correct answer moves the story forward one beat. Six beats finish a chapter, which ends with a finale and a 1–3 star rating.
-- **Optional expeditions and collectibles.** Each world has three named mission locations, unlocked after 1, 2 and 3 distinct skill marks in that grade. A mark requires demonstrated readiness, not stars or chapter completion. Each unlocked route includes a collectible souvenir and a new six-beat story using the world's existing illustrated scenery. All grades and ordinary practice stay available.
+- **Optional expeditions and collectibles.** Each world has three named mission locations, unlocked after 1, 2 and 3 learning marks in that grade. New marks require understanding **and application**, not stars or chapter completion; existing marks remain permanent. Each unlocked route includes a collectible souvenir and a new six-beat story using the world's existing illustrated scenery. All grades and ordinary lessons stay available.
 - **Kid-friendly play.** Big multiple-choice buttons and two tries per question, with no timers or lives. Picture visuals cover counting, ten frames, base-ten blocks, coins, clocks, rulers, fractions, number lines, graphs, angles, shapes and coordinate grids. You earn 3 stars on the first try and 1 on the second. A friendly explanation appears when an answer is revealed.
 - **Hints and read-aloud.** The hint button asks the companion for a clue. Kindergarten and Grade 1 questions are read aloud automatically, and the speaker button reads any question on demand. The narrator is a natural-sounding neural female voice (Microsoft "Ava", via [edge-tts](https://github.com/rany2/edge-tts)), and math is spoken in words, so "3/4" is read as "3 fourths" and "x²" as "x squared".
   - The neural voice needs an internet connection the first time each line is spoken. The question text is sent to Microsoft's online speech service, and the audio is then cached in `~/.cache/tonys_math_adventure/tts/` so repeats play offline.
@@ -69,6 +71,7 @@ Everything can be played with the mouse or a touchscreen. Keyboard shortcuts:
 - **P** on world selection: parent report. In the report, **Up/Down** selects a skill, **Left/Right** changes pages, and **Page Up/Page Down** changes grades.
 - **E** on world selection: expeditions and the souvenir collection. **Left/Right** selects a location, **Page Up/Page Down** changes grades, **Enter** visits, **P** starts ordinary practice in that grade, and **Esc** returns to worlds. Mouse buttons provide the same actions.
 - **C** on world selection: Math Academy. It is also available from the parent report.
+- **N** on world selection or the parent report: launch the next learning step for that grade. In the parent report, **S** launches the selected story skill's next step. The Academy catalog also has a **Next learning step** button, respecting its selected core, enrichment or Algebra I route.
 
 ### Inside Math Academy
 
@@ -84,7 +87,7 @@ Choose **Core course**, **Enrichment**, or **Algebra I**. All grades, lessons an
 
 The **1,424 assessment tasks are fixed authored examples**, with different tasks across the four assessment stages; reopening does not generate a fresh question. Hints, checks, first-check unaided success, recent mistakes and delayed checks are saved separately from story readiness. A hint survives closing/restarting before submission, and retries cannot manufacture first-attempt success. **Evidence** displays those records and the lesson's scope note; unpracticed results are never invented.
 
-A delayed check requires unaided independent and application success, then at least a day since the latest lesson study, hint or task attempt. An early check is practice and resets that delay. Passing an example never certifies a standard, awards story stars, or unlocks an expedition. Unsubmitted constructions are not saved. Course response duration and separate learning-time totals are not currently measured.
+A delayed check requires unaided independent and application success, then at least a day since the latest lesson study, hint or task attempt. An early check is practice and resets that delay. Passing an example never certifies a standard or awards story stars. Combined independent/application evidence can earn a permanent expedition mark under the rules below. Unsubmitted constructions are not saved. Course response duration and separate learning-time totals are not currently measured.
 
 Academy tasks and responses stay local and do not invoke online narration. They work offline once the game dependencies are installed. Existing story narration still has the network behavior disclosed above.
 
@@ -163,9 +166,21 @@ The mat is retained on reopening the same question and discarded for a new quest
 
 There is one shared local learner profile, not separate student accounts. Lifetime totals are retained, alongside the latest 24 answered questions per skill; the report shows the two most recent wrong responses. Learning evidence is not uploaded. The existing neural narration still sends spoken question text to Microsoft as disclosed above; explicit offline speech controls are not part of this milestone.
 
+### Combining sources without inflating results
+
+The orchestration layer uses the audit's explicit **related-practice links**, not a blanket assumption that a parent standard tag fulfills every child expectation. Recent story support needs lead to authored foundations or guided instruction. Current failed, hinted or assisted Academy checks lead to guidance and then a retry; due delayed checks are revisited, and unaided independent checks lead to application. Completed fixed checks can lead back to varied story examples. Algebra I recommendations begin in the first Appendix A unit, not alphabetical standard-code order.
+
+The parent report shows story accuracy/readiness and Academy attempt, independent-check and application-check totals separately, including Academy-only expectations in grade totals. Its selected-skill panel explains the related evidence and actionable recommendation. Advanced Academy records remain available through its Evidence view. A fixed-task retry is never added to story accuracy or described as a new independent example. There is no calibrated cross-source mastery score, automatic misconception diagnosis, or new prerequisite graph for all 356 lessons.
+
+### Shared visual mathematics
+
+Blocks, fraction strips and Academy construction/graph workspaces now share display-independent representation adapters and exact rational axis/grid transforms. Number-line snapping, fraction partitions, cell placement and Cartesian input use the same coordinate machinery across lessons and grades. Existing grade limits, value-preserving trades and keyboard alternatives remain in force. This refactoring does not introduce freehand drawing, unrestricted geometric constructions or additional question formats.
+
 ## Save reliability
 
-The version-4 save schema preserves existing stars, world ratings, learning evidence and permanent expedition skill marks, and adds separate Academy evidence. Version-1 through version-3 saves migrate without inventing answered questions, marks or course results. On opening the game, existing story-practice evidence that demonstrates readiness can earn the corresponding expedition marks. Saves are written after answers and recorded course activity using a temporary file in the same directory, flushed and atomically replaced. The previous valid save is kept at `~/.tonys_math_adventure.json.bak`. Changed course tasks invalidate only the evidence tied to their old content fingerprints.
+The version-5 save schema preserves existing stars, world ratings, learning evidence, Academy records and permanent expedition marks. Version-1 through version-4 saves migrate without inventing answered questions, marks or course results. Existing marks are grandfathered; story readiness alone no longer creates new ones. Academy records now explicitly retain whether the latest response was assisted. Older records with any assisted attempts are conservatively treated as needing a new unaided check for current decisions, because the old format did not retain that flag. Their attempt/history totals are preserved.
+
+Saves are written after answers and recorded course activity using a temporary file in the same directory, flushed and atomically replaced. The previous valid save is kept at `~/.tonys_math_adventure.json.bak`. Changed course tasks invalidate only the evidence tied to their old content fingerprints, not already-earned rewards.
 
 If the main save is damaged, the game can recover the backup and shows a warning. If neither copy is valid, practice can continue in memory but saving is disabled so the damaged files are not silently replaced. Saves from a newer schema are also protected from overwrite. Write failures are logged and shown on screen; they are not reported as success.
 
@@ -173,8 +188,9 @@ If the main save is damaged, the game can recover the backup and shows a warning
 
 Click **Expeditions** on world selection or press **E**. Browse all nine grades, preview each mission and souvenir, and visit any unlocked location. **Play this grade** always starts ordinary practice, even with no marks. Locked routes explain how many more marks are needed.
 
-- A distinct skill earns one permanent mark when it meets the existing demonstrated-readiness rule: enough recent unaided first-response evidence, including successes at its highest authored difficulty. The twelve authored K–2 place-value/arithmetic skills require their third level; other skills currently have one authored level. Readiness remains a heuristic, not certified mastery or proof of a complete standard.
-- Marks count in the **skill's grade**, including lower-grade foundations practised inside another world's story. They accumulate across different skills and sessions; they do not have to remain simultaneously ready. A later mistake, support need or failed retention check does not revoke a mark, location or souvenir. Normal review scheduling continues.
+- A new mark represents a distinct **core leaf target** with an unaided Academy application check **and either** demonstrated readiness in explicitly related story practice **or** an unaided Academy independent check. Academy-only targets can therefore earn marks without a legacy generator. Story readiness retains its highest-authored-level requirements.
+- Because Academy examples are fixed, reward checks must be unaided on their first attempt, or recovered through a genuine unaided delayed-retention check after successful independent and application practice. Immediate retries, revealed help and early reviews cannot manufacture eligibility. Current failed, pending-help or assisted nonguided checks require support before a new mark.
+- New marks count in the **target's grade**. Multiple story skills related to the same target cannot farm it. Already-earned legacy skill marks remain permanent, and their tagged standards/children cannot also earn duplicate target marks. A later mistake or failed retention check does not revoke any earned mark, location or souvenir. Normal review scheduling continues.
 - The first, second and third distinct marks in a grade unlock that world's three locations and their souvenirs. Each souvenir is earned once at the unlock milestone, not for entering or replaying a mission. Stars, retries, assisted answers, lesson clicks and completed chapters alone cannot earn a mark.
 - Visiting starts a separate optional six-step story with normal adaptive questions, hints, stars and chapter-rating rules. The selected location appears in its introduction, play header and finale; completing it returns to the route browser. These are authored narrative missions, not new free-roaming environments or 27 new backgrounds.
 - Unlocks and the collection are saved locally with the learner profile. The active mission's position is not checkpointed, like ordinary in-progress chapters; re-entering starts that mission again. Existing world stars and ratings still include completed mission chapters. Save warnings also apply to expedition progress: if saving fails, new rewards remain temporary until a write succeeds.
@@ -194,6 +210,12 @@ python -m unittest discover -s tests -p test_curriculum_audit.py
 
 The audit rejects missing/duplicate/unknown leaf IDs, wrong-grade or nonexistent skill mappings, empty expectations or gaps, and stale source-symbol references. It also loads the exact Academy inventory and validates task schemas and authored geometry/curve exemplars. Tests construct and check responses for every task and exercise the workspaces. These checks do not establish mathematical correctness of every authored answer, expert curriculum approval, or student learning outcomes.
 
+### Automated lesson-quality checks
+
+Run `python -m curriculum.quality` or `python -m curriculum.quality --json`. The CLI checks the independent inventory, response modes and constructible accepted exemplars, missing hints/misconception text, repeated prompts/constructions, possible literal hint-answer leaks and a bounded exact-arithmetic grammar. Definite errors produce a nonzero exit; warnings and explicit human-review findings do not masquerade as proof.
+
+Currently all **1,424** assessment exemplars are constructible and accepted; **61** numeric `Compute` tasks have independently checked arithmetic. The other **1,363 tasks' mathematics** and all instructional prose remain unchecked by that arithmetic verifier. Human review is still required for standards-clause coverage, instructional correctness, hint usefulness, misconception handling, independent transfer, application/retention distinctness and Mathematical Practice rubrics. A successful CLI run is not curriculum certification.
+
 ## Project layout
 
 - `math_adventure.py`: game content and rules (worlds, story, `MathSession`). It has no display side effects, so it can be tested headlessly.
@@ -201,9 +223,11 @@ The audit rejects missing/duplicate/unknown leaf IDs, wrong-grade or nonexistent
 - `curriculum/place_value.py`: explicitly authored adaptive place-value variants.
 - `curriculum/arithmetic.py`: K–2 arithmetic levels, representations, prerequisites and conservative distractor tags.
 - `learning.py`: per-skill evidence, readiness, prerequisite metadata, difficulty and review scheduling.
-- `expeditions.py`: permanent skill marks, 27 optional location stories and their collectible souvenirs.
+- `learner_intelligence.py`: source-aware decisions, audited related-practice links and combined reward eligibility.
+- `expeditions.py`: grandfathered skill marks, qualified target marks and 27 optional collectible stories.
 - `storage.py`: schema validation, legacy migration, atomic saves and backup recovery.
 - `manipulatives.py`: display-independent block models and value-preserving trades.
+- `representations.py`: shared exact block/fraction adapters and axis, Cartesian and construction transforms.
 - `interaction_ui.py`: reusable modal-tool input contract and base-ten workmat.
 - `fraction_ui.py`: draggable, keyboard-accessible same-whole fraction workshop.
 - `lessons.py`: authored K–2 place-value and Grade 1–2 arithmetic frames and exact guided construction goals.
@@ -211,6 +235,7 @@ The audit rejects missing/duplicate/unknown leaf IDs, wrong-grade or nonexistent
 - `curriculum/course.py` and `course_*.json`: strict lesson/task definitions and the authored K–8, enrichment and Algebra I course.
 - `course_ui.py`: Academy catalog, instructional stages and constructed-response tools.
 - `course_progress.py`: separate local course evidence, content fingerprints and delayed checks.
+- `curriculum/quality.py`: bounded automated quality checks and explicit human-review findings.
 - `game_ui.py`: the Pygame front end (screens, animations, sound, speech).
 - `visuals.py`: draws the math diagrams (number lines, clocks, graphs, angles, and so on).
 - `assets/`: backgrounds, character cutouts and the Fredoka font.
@@ -227,7 +252,7 @@ The stable identifiers (`UNIVERSE_ID`, `GAME_ID`), the `MathQuestion` data model
 
 The game remains supplementary, not a complete or certified curriculum. Academy instruction and independent constructions extend beyond the earlier block lessons, but finite tasks do not fulfill every standard clause. Freehand numeral formation, spoken counting, unrestricted proofs, arbitrary models, full ruler/protractor interactions and some graph types remain unsupported; per-lesson notes disclose the narrower evidence. Exact text checks are not general mathematical-expression or free-prose graders. Mathematical Practices still lack comprehensive grade-specific performance rubrics.
 
-The Academy does not yet adapt its fixed examples or integrate its results into story readiness. Most legacy skills still need authored difficulty levels, prerequisites, alternate representations and misconception tags. Expeditions add stories and souvenirs, not character customization, boss assessments or free movement. Global offline speech controls and broader accessibility options remain future work.
+The Academy still uses fixed examples. Its evidence now influences recommendations, story selection and new expedition rewards, but it does not inflate story readiness. Most legacy skills still need authored difficulty levels, prerequisites, alternate representations and misconception tags. Expeditions add stories and souvenirs, not character customization, boss assessments or free movement. Global offline speech controls and broader accessibility options remain future work.
 
 ## Tests
 

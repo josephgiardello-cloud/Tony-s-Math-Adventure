@@ -172,6 +172,7 @@ class SkillProgress:
 class Selection:
     spec: SkillSpec
     reason: str
+    representation: str | None = None
 
 
 class SkillReport(TypedDict):

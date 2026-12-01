@@ -8,6 +8,7 @@ import pygame
 from interaction_ui import Action, BaseTenTool, Point, ToolButton
 from lessons import ArithmeticLesson, GuidedStep, PlaceValueLesson
 from manipulatives import BaseTenBoard
+from representations import BaseTenRepresentation
 
 
 class PlaceValueLessonTool(BaseTenTool):
@@ -67,6 +68,7 @@ class PlaceValueLessonTool(BaseTenTool):
             self.prompt = "Your bundles fit the cart! A fresh delivery puzzle is waiting for you to solve on your own."
             name, self.message = "Ready for independent practice", "The lesson is not a test. Only your next puzzle can earn stars."
         self.board = BaseTenBoard(spec)
+        self.representation = BaseTenRepresentation(self.board)
         self.pages = {unit: 0 for unit in self.board.units}
         self.focus = self.board.units[-1]
         self.caption = f"Step {self.stage + 1} of {self.ready_stage + 1}: {name}. No stars or mastery scores for lesson activity."
