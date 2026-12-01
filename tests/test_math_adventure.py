@@ -1,75 +1,220 @@
+import os
 import random
+import sys
 import unittest
 
-from math_adventure import (
-    GAME_ID, UNIVERSE_ID, WORLDS, MathSession, answers_match, generate_question,
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+import math_adventure as ma
+from curriculum import CURRICULUM
+from curriculum.core import VISUAL_KINDS, choice_key, numeric_value
+
+GRADE_PREFIXES = ("K.", "1.", "2.", "3.", "4.", "5.", "6.", "7.", "8.")
+REQUIRED_CLUSTERS = (
+    "CC.A CC.B CC.C OA.A NBT.A MD.A MD.B G.A G.B",
+    "OA.A OA.B OA.C OA.D NBT.A NBT.B NBT.C MD.A MD.B MD.C G.A",
+    "OA.A OA.B OA.C NBT.A NBT.B MD.A MD.B MD.C MD.D G.A",
+    "OA.A OA.B OA.C OA.D NBT.A NF.A MD.A MD.B MD.C MD.D G.A",
+    "OA.A OA.B OA.C NBT.A NBT.B NF.A NF.B NF.C MD.A MD.B MD.C G.A",
+    "OA.A OA.B NBT.A NBT.B NF.A NF.B MD.A MD.B MD.C G.A G.B",
+    "RP.A NS.A NS.B NS.C EE.A EE.B EE.C G.A SP.A SP.B",
+    "RP.A NS.A EE.A EE.B G.A G.B SP.A SP.B SP.C",
+    "NS.A EE.A EE.B EE.C F.A F.B G.A G.B G.C SP.A",
 )
+MAX_CHOICE = (100, 120, 1000, 1000, 1_000_000)
+SEEDS = 40
+
+
+def wrong_choice(session):
+    return next(c for c in session.question.choices if not ma.answers_match(c, session.question.answer))
+
+
+class IdentityTests(unittest.TestCase):
+    def test_shared_universe_ids_are_stable(self):
+        self.assertEqual(ma.UNIVERSE_ID, "tony-adventure-universe")
+        self.assertEqual(ma.GAME_ID, "math-adventure")
+
+
+class WorldContentTests(unittest.TestCase):
+    def test_one_world_per_grade_with_full_story(self):
+        self.assertEqual(len(ma.WORLDS), 9)
+        self.assertEqual(len({w["id"] for w in ma.WORLDS}), 9)
+        for grade, world in enumerate(ma.WORLDS):
+            self.assertEqual(world["grade"], grade)
+            self.assertIs(ma.world_for_grade(grade), world)
+            self.assertEqual(len(world["beats"]), ma.QUESTIONS_PER_CHAPTER)
+            for key in ("name", "companion", "intro", "finale"):
+                self.assertTrue(world[key], f"{world['id']} missing {key}")
+            self.assertTrue(world["cheers"] and world["encourages"])
+
+    def test_world_for_grade_rejects_out_of_range(self):
+        for grade in (-1, 9):
+            with self.assertRaises(ValueError):
+                ma.world_for_grade(grade)
+
+    def test_each_grade_has_its_own_skill_track(self):
+        self.assertEqual(len(ma.GRADE_SKILLS), 9)
+        self.assertEqual(len(set(ma.GRADE_SKILLS)), 9)
+
+
+class CurriculumStandardsTests(unittest.TestCase):
+    def test_every_grade_covers_all_common_core_clusters(self):
+        for grade, skills in enumerate(CURRICULUM):
+            covered = {".".join(s.standard.split(".")[1:3]) for s in skills}
+            for cluster in REQUIRED_CLUSTERS[grade].split():
+                self.assertIn(cluster, covered, f"{GRADE_PREFIXES[grade]}{cluster} has no skill")
+
+    def test_skills_are_tagged_with_their_own_grade(self):
+        for grade, skills in enumerate(CURRICULUM):
+            names = [s.name for s in skills]
+            self.assertEqual(len(names), len(set(names)), f"duplicate skill names in grade {grade}")
+            for s in skills:
+                self.assertTrue(s.standard.startswith(GRADE_PREFIXES[grade]), s)
+                self.assertLessEqual(len(s.name), 28, s.name)
+            self.assertEqual(ma.GRADE_STANDARDS[grade][names[0]], skills[0].standard)
 
 
 class QuestionGenerationTests(unittest.TestCase):
-    def test_every_grade_generates_tagged_question(self):
-        for grade in range(9):
-            question = generate_question(grade, random.Random(grade))
-            self.assertEqual(question.grade, grade)
-            self.assertTrue(question.prompt)
-            self.assertTrue(question.answer)
-            self.assertTrue(question.skill)
-            self.assertTrue(question.world_id)
+    def test_every_skill_gives_four_unique_choices_with_one_correct(self):
+        for grade, skills in enumerate(ma.GRADE_SKILLS):
+            for skill in skills:
+                for seed in range(SEEDS):
+                    q = ma.generate_question(grade, random.Random(seed), skill=skill)
+                    label = f"grade {grade} {skill} seed {seed}"
+                    self.assertEqual(q.skill, skill, label)
+                    self.assertEqual(q.world_id, ma.WORLDS[grade]["id"], label)
+                    self.assertEqual(len(q.choices), ma.CHOICE_COUNT, label)
+                    self.assertEqual(len({choice_key(c) for c in q.choices}), ma.CHOICE_COUNT, label)
+                    matches = [c for c in q.choices if ma.answers_match(c, q.answer)]
+                    self.assertEqual(len(matches), 1, label)
+                    self.assertTrue(q.prompt and q.explanation and q.hint and q.standard, label)
 
-    def test_invalid_grade_rejected(self):
-        for grade in (-1, 9):
-            with self.assertRaises(ValueError):
-                generate_question(grade)
+    def test_questions_fit_the_screen_and_use_known_visuals(self):
+        for grade, skills in enumerate(ma.GRADE_SKILLS):
+            for skill in skills:
+                for seed in range(SEEDS):
+                    q = ma.generate_question(grade, random.Random(seed), skill=skill)
+                    label = f"grade {grade} {skill} seed {seed}"
+                    self.assertLessEqual(len(q.prompt), 150, label)
+                    self.assertLessEqual(len(q.explanation), 110, label)
+                    self.assertLessEqual(len(q.hint), 90, label)
+                    for choice in q.choices:
+                        self.assertLessEqual(len(choice), 18, f"{label}: {choice!r}")
+                    if q.visual:
+                        self.assertIn(q.visual[0], VISUAL_KINDS, label)
 
-    def test_deterministic_seed(self):
-        self.assertEqual(
-            generate_question(6, random.Random(42)),
-            generate_question(6, random.Random(42)),
-        )
+    def test_choices_follow_grade_level_rules(self):
+        for grade, skills in enumerate(ma.GRADE_SKILLS):
+            for skill in skills:
+                for seed in range(SEEDS):
+                    q = ma.generate_question(grade, random.Random(seed), skill=skill)
+                    label = f"grade {grade} {skill} seed {seed}"
+                    if grade < 3:
+                        self.assertNotIn("/", q.prompt, label)
+                    for choice in q.choices:
+                        value = numeric_value(choice)
+                        if grade < 6:
+                            self.assertFalse(choice.lstrip().startswith(("-", "−")), f"{label}: {choice}")
+                        if grade < 3:
+                            self.assertNotIn("/", choice, f"{label}: {choice}")
+                        if grade < 4 and "$" not in choice:
+                            self.assertNotIn(".", choice, f"{label}: {choice}")
+                        if grade < len(MAX_CHOICE) and value is not None:
+                            self.assertLessEqual(abs(value), MAX_CHOICE[grade], f"{label}: {choice}")
 
-    def test_worlds_cover_k_through_grade_eight(self):
-        grades = [grade for world in WORLDS for grade in world["grades"]]
-        self.assertEqual(sorted(grades), list(range(9)))
+    def test_session_deals_every_skill_before_repeating(self):
+        s = ma.MathSession(grade=3, seed=9)
+        skills = ma.GRADE_SKILLS[3]
+        seen = []
+        for _ in range(len(skills)):
+            seen.append(s.question.skill)
+            s.next_question()
+        self.assertEqual(sorted(seen), sorted(skills))
+
+    def test_same_seed_gives_same_question(self):
+        a = ma.generate_question(5, random.Random(42))
+        b = ma.generate_question(5, random.Random(42))
+        self.assertEqual(a, b)
+
+    def test_invalid_grade_or_skill_raises(self):
+        with self.assertRaises(ValueError):
+            ma.generate_question(9)
+        with self.assertRaises(ValueError):
+            ma.generate_question(0, skill="Calculus")
 
 
-class AnswerTests(unittest.TestCase):
-    def test_integer_and_fraction_equivalence(self):
-        self.assertTrue(answers_match(" 2 ", "2"))
-        self.assertTrue(answers_match("2/4", "1/2"))
-        self.assertTrue(answers_match("0.5", "1/2"))
+class AnswerMatchingTests(unittest.TestCase):
+    def test_equivalent_forms_match(self):
+        self.assertTrue(ma.answers_match("2/4", "1/2"))
+        self.assertTrue(ma.answers_match("0.50", "1/2"))
+        self.assertTrue(ma.answers_match("−3", "-3"))
+        self.assertTrue(ma.answers_match("$1.25", "1.25"))
+        self.assertTrue(ma.answers_match("75¢", "75"))
+        self.assertTrue(ma.answers_match("16π", "16pi"))
+        self.assertTrue(ma.answers_match(" Circle ", "circle"))
 
-    def test_symbolic_circle_answer(self):
-        self.assertTrue(answers_match("6pi", "6pi"))
-        self.assertTrue(answers_match("6π", "6pi"))
+    def test_different_answers_do_not_match(self):
+        self.assertFalse(ma.answers_match("1/3", "1/2"))
+        self.assertFalse(ma.answers_match("16π", "8π"))
+        self.assertFalse(ma.answers_match("(1, 23)", "(12, 3)"))
+        self.assertFalse(ma.answers_match("2 1/3", "21/3"))
+
+    def test_mixed_numbers_and_thousands_separators(self):
+        self.assertTrue(ma.answers_match("2 1/3", "7/3"))
+        self.assertTrue(ma.answers_match("12,500", "12500"))
 
 
 class SessionTests(unittest.TestCase):
-    def test_score_streak_accuracy_and_duplicate_submission_guard(self):
-        session = MathSession(grade=1, seed=4)
-        expected = session.question.answer
-        self.assertTrue(session.submit(expected))
-        self.assertEqual(session.correct, 1)
-        self.assertEqual(session.attempts, 1)
-        self.assertEqual(session.accuracy, 100.0)
-        score = session.score
-        self.assertFalse(session.submit(expected))
-        self.assertEqual(session.score, score)
-        self.assertEqual(session.attempts, 1)
-        session.next_question()
-        self.assertFalse(session.solved)
+    def test_first_try_earns_three_stars_and_advances_story(self):
+        s = ma.MathSession(grade=2, seed=1)
+        self.assertEqual(s.submit(s.question.answer), "correct")
+        self.assertEqual((s.last_stars, s.total_stars, s.story_progress), (ma.STARS_FIRST_TRY, 3, 1))
+        self.assertEqual(s.story_line, s.world["beats"][0])
 
-    def test_wrong_answer_resets_streak(self):
-        session = MathSession(grade=1, seed=8)
-        session.streak = 3
-        self.assertFalse(session.submit("not the answer"))
-        self.assertEqual(session.streak, 0)
-        self.assertEqual(session.attempts, 1)
+    def test_second_try_earns_one_star(self):
+        s = ma.MathSession(grade=4, seed=2)
+        self.assertEqual(s.submit(wrong_choice(s)), "retry")
+        self.assertEqual(s.submit(s.question.answer), "correct")
+        self.assertEqual(s.last_stars, ma.STARS_SECOND_TRY)
+        self.assertEqual(s.streak, 1)
 
+    def test_two_misses_reveal_without_advancing_story(self):
+        s = ma.MathSession(grade=6, seed=3)
+        wrong = [c for c in s.question.choices if not ma.answers_match(c, s.question.answer)]
+        self.assertEqual(s.submit(wrong[0]), "retry")
+        self.assertEqual(s.submit(wrong[1]), "reveal")
+        self.assertTrue(s.revealed and s.solved)
+        self.assertEqual((s.story_progress, s.total_stars, s.streak), (0, 0, 0))
 
-class UniverseContractTests(unittest.TestCase):
-    def test_identifiers_are_stable_nonempty_strings(self):
-        self.assertEqual(GAME_ID, "math-adventure")
-        self.assertEqual(UNIVERSE_ID, "tony-adventure-universe")
+    def test_repeat_or_late_submissions_are_ignored(self):
+        s = ma.MathSession(grade=1, seed=4)
+        wrong = wrong_choice(s)
+        s.submit(wrong)
+        self.assertEqual(s.submit(wrong), "ignored")
+        self.assertEqual(s.attempts, 1)
+        s.submit(s.question.answer)
+        self.assertEqual(s.submit(s.question.answer), "ignored")
+
+    def test_chapter_completes_after_six_answers_then_resets(self):
+        s = ma.MathSession(grade=8, seed=5)
+        for _ in range(ma.QUESTIONS_PER_CHAPTER):
+            self.assertEqual(s.submit(s.question.answer), "correct")
+            s.next_question()
+        self.assertTrue(s.chapter_complete)
+        self.assertEqual(s.chapter_rating, 3)
+        self.assertEqual(s.submit(s.question.answer), "ignored")
+        s.start_next_chapter()
+        self.assertEqual((s.chapter, s.story_progress, s.chapter_stars), (2, 0, 0))
+        self.assertEqual(s.total_stars, ma.QUESTIONS_PER_CHAPTER * ma.STARS_FIRST_TRY)
+
+    def test_set_grade_resets_progress(self):
+        s = ma.MathSession(grade=3, seed=6)
+        s.submit(s.question.answer)
+        s.set_grade(7)
+        self.assertEqual((s.grade, s.total_stars, s.story_progress, s.chapter), (7, 0, 0, 1))
+        self.assertEqual(s.question.grade, 7)
+        with self.assertRaises(ValueError):
+            s.set_grade(12)
 
 
 if __name__ == "__main__":
