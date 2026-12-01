@@ -248,8 +248,8 @@ class MathQuestion:
     answer: str
     explanation: str
     hint: str = ""
-    choices: tuple = ()
-    visual: tuple = ()
+    choices: tuple[str, ...] = ()
+    visual: tuple[object, ...] = ()
     standard: str = ""
     difficulty: int = 1
     representation: str = "text"

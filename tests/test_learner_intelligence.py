@@ -37,7 +37,7 @@ class LearnerIntelligenceTests(unittest.TestCase):
             self.assertEqual((action.source, action.stage), ("academy", "teaching"))
             self.assertEqual(self.engine.lessons[action.lesson_id].grade, grade)
         self.assertEqual(self.story.skills, {})
-        self.assertEqual(self.course.to_data(), {"lessons": {}, "study": {}})
+        self.assertEqual(self.course.to_data(), {"lessons": {}, "study": {}, "forms": {}, "active": {}})
         self.assertEqual(self.engine.reward_targets(), ())
 
     def test_academy_failure_overrides_ready_story_and_guidance_then_recommends_the_failed_check(self):

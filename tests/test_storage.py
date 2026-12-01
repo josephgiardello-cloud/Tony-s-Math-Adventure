@@ -43,6 +43,19 @@ class SaveStoreTests(unittest.TestCase):
         self.assertEqual(restored.to_data(), profile.to_data())
         self.assertEqual(restored.progress(GENERIC).questions, 9)
 
+    def test_two_loaded_interfaces_cannot_overwrite_each_others_new_evidence(self):
+        first = self.store.load()
+        other = SaveStore(self.path)
+        second = other.load()
+        first["stars"] = 5
+        self.store.write(first)
+        second["stars"] = 9
+        with self.assertRaisesRegex(SaveError, "Another instance"):
+            other.write(second)
+        self.assertEqual(SaveStore(self.path).load()["stars"], 5)
+        with self.store._exclusive(), self.assertRaises(SaveError):
+            SaveStore(self.path).load()
+
     def test_version_two_migrates_without_fabricating_marks_and_new_marks_survive_restart(self):
         profile = LearnerProfile()
         for i in range(8):

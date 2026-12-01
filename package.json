@@ -1,0 +1,11 @@
+{
+  "name": "tonys-math-accessibility-tests",
+  "private": true,
+  "scripts": {
+    "test:accessibility": "node tests/browser_accessibility.cjs"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "playwright": "1.65.1"
+  }
+}

@@ -12,6 +12,7 @@ import pygame
 
 from course_progress import CourseProgress
 from curriculum.course import CourseLesson, Response, STAGES, TASK_STAGES, Task, check, curve_coefficients
+from curriculum.assessments import Assessment, PARAMETER_STAGES, binding_for
 from curriculum.extension_scope import ALGEBRA_I
 from interaction_ui import Point, ToolText
 from representations import CartesianGraph, GridConstruction, NumberAxis, PixelRect
@@ -42,7 +43,8 @@ class CourseTool(ToolText):
         self.field = 0
         self.input = ""
         self.keyboard_mode = 0
-        self.assisted: set[str] = set()
+        self.assessment: Assessment | None = None
+        self.authored = False
         self.solved = False
         self.message = ""
         self.error = False
@@ -70,7 +72,7 @@ class CourseTool(ToolText):
     def task(self) -> Task | None:
         if self.lesson is None or self.evidence_view or STAGES[self.stage] not in TASK_STAGES:
             return None
-        return self.lesson.task(STAGES[self.stage])
+        return self.assessment.task if self.assessment is not None else self.lesson.task(STAGES[self.stage])
 
     @property
     def board_task(self) -> Task | None:
@@ -91,8 +93,8 @@ class CourseTool(ToolText):
             self.unit = next(i for i, unit in enumerate(ALGEBRA_I) if lesson.id[4:] in unit.standards)
         self.lesson, self.stage = lesson, stage
         self.evidence_view = False
-        self.assisted.clear()
-        self.reset()
+        self.authored = False
+        self.prepare()
         if stage < 3:
             self.note_study()
 
@@ -122,9 +124,27 @@ class CourseTool(ToolText):
     def set_stage(self, stage: int) -> None:
         self.evidence_view = False
         self.stage = max(0, min(len(STAGES) - 1, stage))
-        self.reset()
+        self.prepare()
         if self.stage < 3:
             self.note_study()
+
+    def prepare(self, *, new: bool = False) -> None:
+        previous = self.assessment
+        self.assessment = None
+        notice = ""
+        if self.lesson is not None and not self.authored:
+            try:
+                self.assessment = self.profile.offer(self.lesson, STAGES[self.stage], new=new)
+                if self.assessment is not None:
+                    self.changed()
+                    if new and previous is not None and previous.id == self.assessment.id:
+                        notice = "No unseen forms remain. This is the same problem, not new evidence; authored practice remains open."
+            except ValueError as error:
+                logging.error("Cannot offer fresh Academy assessment: %s", error)
+                notice = f"Fresh assessment unavailable: {error} Showing fixed authored practice."
+        self.reset()
+        if notice:
+            self.message, self.error = notice, True
 
     def note_study(self) -> None:
         if self.lesson is None:
@@ -144,6 +164,7 @@ class CourseTool(ToolText):
             self.close_requested = True
         elif command == "catalog":
             self.lesson = None
+            self.assessment = None
             self.cancel_pointer()
             self.message = ""
         elif command.startswith("stage:"):
@@ -178,10 +199,13 @@ class CourseTool(ToolText):
                 self.open(available[self.focus], {"start": 0, "independent": 4, "review": 6}[command])
         elif command == "reset":
             self.reset()
+        elif command in ("new_problem", "toggle_authored") and self.lesson is not None:
+            if STAGES[self.stage] in PARAMETER_STAGES and binding_for(self.lesson) is not None:
+                self.authored = not self.authored if command == "toggle_authored" else False
+                self.prepare(new=command == "new_problem")
         elif command == "hint" and self.task is not None:
-            self.assisted.add(STAGES[self.stage])
             if self.lesson is not None:
-                self.profile.help_used(self.lesson, STAGES[self.stage])
+                self.profile.help_used(self.lesson, STAGES[self.stage], self.assessment)
             self.message, self.error = self.task.hint, False
             self.note_study()
         elif command == "check":
@@ -230,7 +254,7 @@ class CourseTool(ToolText):
         if self.lesson is None:
             return
         stage = STAGES[self.stage]
-        self.profile.record(self.lesson, stage, correct, self.response, stage in self.assisted)
+        self.profile.record(self.lesson, stage, correct, self.response, instance=self.assessment)
         self.changed()
 
     def submit(self) -> None:
@@ -582,6 +606,8 @@ class CourseTool(ToolText):
             self.set_stage(self.stage + (1 if key == pygame.K_F6 else -1))
         elif key == pygame.K_F4:
             self.perform("evidence")
+        elif key in (pygame.K_F7, pygame.K_F8):
+            self.perform("new_problem" if key == pygame.K_F7 else "toggle_authored")
         elif self.solved and key in (pygame.K_RETURN, pygame.K_KP_ENTER, pygame.K_SPACE):
             self.perform("next")
         elif self.task is None:
@@ -624,7 +650,20 @@ class CourseTool(ToolText):
         self.buttons.clear()
         surface.fill((236, 242, 255))
         pygame.draw.rect(surface, INK, (0, 0, 1920, 108))
-        self.label(surface, "Math Academy", (48, 20, 1250, 70), 48, WHITE)
+        self.label(surface, "Math Academy", (48, 20, 380, 70), 48, WHITE)
+        if self.task is not None:
+            if self.assessment is None:
+                status = "Fixed authored example"
+            else:
+                state = self.profile.forms[self.assessment.id]
+                status = ("Checked form: result recorded" if self.solved else
+                          "Repeated form: not new evidence" if state.attempts else
+                          "Fresh form: hint-assisted" if state.pending_help else "Fresh form: first response")
+            self.label(surface, status, (455, 25, 490, 65), 25, WHITE)
+            if self.lesson is not None and binding_for(self.lesson) is not None and STAGES[self.stage] in PARAMETER_STAGES:
+                self.button(surface, "new_problem", "New problem (F7)", (960, 22, 290, 66), BLUE)
+                self.button(surface, "toggle_authored", "Authored example (F8)" if not self.authored else "Use fresh (F8)",
+                            (1270, 22, 340, 66), GOLD)
         self.button(surface, "close", "Back to worlds", (1630, 22, 240, 66), GOLD)
         if self.lesson is None:
             self.draw_catalog(surface)
@@ -675,7 +714,7 @@ class CourseTool(ToolText):
     def evidence_text(self, lesson: CourseLesson) -> str:
         lines = [
             "LOCAL LESSON EVIDENCE",
-            "These are repeated checks of fixed authored examples, not a standardized test or certified mastery.",
+            "Fixed authored checks and new-form first responses are tracked separately. Neither certifies mastery.",
         ]
         for stage in TASK_STAGES:
             record = self.profile.evidence(lesson, stage)
@@ -686,6 +725,8 @@ class CourseTool(ToolText):
             first = ("yes" if record.first_unaided else "no") if record.attempts else "not checked"
             lines.append(f"Checks: {record.attempts}; successful: {record.successes}; "
                          f"assisted: {record.assisted_attempts}. First check unaided and correct: {first}.")
+            lines.append(f"Fresh-form first responses: {record.fresh_first_attempts}; "
+                         f"correct: {record.fresh_first_correct}; unaided and correct: {record.fresh_unaided}.")
             if record.pending_help:
                 lines.append("A hint was used before the next submission; assistance survives closing the lesson.")
             if stage == "retention":
@@ -693,7 +734,8 @@ class CourseTool(ToolText):
             if record.last_mistake:
                 lines.append("Most recent incorrect response: " + record.last_mistake)
         lines.extend(("Scope: " + lesson.support_note,
-                      "Course evidence stays separate from story skill readiness, stars and expedition unlocks."))
+                      "Academy and story totals remain separate. Unaided first-form application can support expedition marks; "
+                      "repeated immediate checks cannot manufacture eligibility. All ordinary lessons remain open."))
         return "\n".join(lines)
 
     def reading(self, surface: pygame.Surface, content: str) -> None:

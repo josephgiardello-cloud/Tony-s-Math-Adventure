@@ -22,6 +22,7 @@ from .core import normalize_answer, numeric_value  # pyright: ignore[reportUnkno
 from .course import CourseLesson, Response, TASK_STAGES, Task, check, load_course
 from .extension_scope import ALGEBRA_I
 from .standards import LEAF_STANDARDS
+from .assessments import BINDINGS, PARAMETER_STAGES, SCOPES, binding_for, build, parameter_pool
 
 
 @dataclass(frozen=True)
@@ -286,6 +287,43 @@ def validate_lessons(lessons: Iterable[CourseLesson], *, full_inventory: bool = 
     ))
 
 
+def validate_generated(lessons: Iterable[CourseLesson]) -> Report:
+    counts: Counter[str] = Counter(fresh_lessons=0, fresh_distinct_mathematics=0,
+                                   fresh_stage_forms_checked=0, fresh_constructible=0, authored_only_lessons=0)
+    findings: list[Finding] = []
+    for lesson in lessons:
+        binding = binding_for(lesson)
+        if binding is None:
+            counts["authored_only_lessons"] += 1
+            if lesson.id in BINDINGS:
+                findings.append(Finding("error", "stale_generator_binding",
+                    "Lesson content changed; fresh generation is disabled until explicit re-review.", lesson.id))
+            continue
+        pool = parameter_pool(lesson.id)
+        counts["fresh_lessons"] += 1
+        counts["fresh_distinct_mathematics"] += len(pool)
+        findings.append(Finding("review", "fresh_subset",
+            f"Finite fresh scope: {SCOPES[binding.family]}; {len(pool)} mathematical forms shared across three stages. "
+            "This is not full-lesson or instructional validation.", lesson.id))
+        for stage in PARAMETER_STAGES:
+            for parameters in pool:
+                try:
+                    instance = build(lesson, stage, parameters)
+                    counts["fresh_stage_forms_checked"] += 1
+                    if witness_is_constructible(instance.task, witness(instance.task)):
+                        counts["fresh_constructible"] += 1
+                    else:
+                        findings.append(Finding("error", "fresh_unconstructible",
+                            f"Generated parameters {parameters} have no verified constructible exemplar.", lesson.id, stage))
+                except (ValueError, ZeroDivisionError, IndexError) as error:
+                    findings.append(Finding("error", "fresh_invalid", f"{parameters}: {error}", lesson.id, stage))
+    return Report(dict(counts), tuple(findings), (
+        "Fresh answers are checked by a separate exact-arithmetic/property oracle over their finite reviewed domains; "
+        "this does not verify instructional prose, broad transfer or learning outcomes.",
+        "Stage/context changes and equivalent commutative expressions are not new mathematics; domains are shared across stages and can exhaust.",
+    ))
+
+
 def run_quality(directory: Path | None = None) -> Report:
     """Load both independent inventories and report structural errors without a traceback."""
     try:
@@ -294,6 +332,9 @@ def run_quality(directory: Path | None = None) -> Report:
         return Report({}, (Finding("error", "course_load", str(error)),),
                       ("Course validation did not run because the course could not be loaded.",))
     report = validate_lessons(lessons, full_inventory=True)
+    fresh = validate_generated(lessons)
+    report = Report(dict(report.counts, **fresh.counts), report.findings + fresh.findings,
+                    report.limitations + fresh.limitations)
     try:
         # The independent audit has its own files and source references.
         entries = load_audit(directory)

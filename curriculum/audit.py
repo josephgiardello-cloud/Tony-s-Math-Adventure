@@ -145,6 +145,8 @@ def _cell(value: str) -> str:
 
 
 def render_report(entries: tuple[AuditEntry, ...]) -> str:
+    from .assessments import SCOPES, binding_for, parameter_pool
+
     entries = validate_audit([
         {"id": e.id, "expectation": e.expectation, "practice_skills": list(e.practice_skills),
          "evidence": list(e.evidence), "gap": e.gap} for e in entries
@@ -186,6 +188,13 @@ def render_report(entries: tuple[AuditEntry, ...]) -> str:
         "a worked example, and distinct guided, independent, application and retention tasks. "
         "All assessment is in-game; no adult review or external worksheet is required. Each lesson "
         "retains an explicit scope note rather than treating an introductory example as full coverage.",
+        "",
+        f"A fresh-assessment pilot covers **{sum(binding_for(lesson) is not None for lesson in course)} lessons** "
+        "across K-8 and Algebra I. Independent, application and retention forms share finite per-lesson "
+        "exposure history; the other lessons remain authored-only. New parameters and first responses "
+        "are saved separately from repeats, with exact independent answer checks in `curriculum.quality`. "
+        "This does not establish full standards coverage, instructional quality or learning outcomes. "
+        "Authored examples remain accessible; the per-leaf notes distinguish their limits from fresh scope.",
         "",
         "A complete claim additionally requires accurate content across the required range, a discover/"
         "demonstrate/guided/independent/application/retention sequence, appropriate response modes, "
@@ -328,6 +337,10 @@ def render_report(entries: tuple[AuditEntry, ...]) -> str:
             lesson = course_by_id[entry.id]
             modes = ", ".join(sorted({lesson.task(stage).kind for stage in TASK_STAGES}))
             academy = f"{modes}. {lesson.support_note}"
+            binding = binding_for(lesson)
+            if binding is not None:
+                academy = (f"Authored: {academy} Fresh pilot: {SCOPES[binding.family]}; "
+                           f"{len(parameter_pool(lesson.id))} per-lesson mathematical forms shared across three stages.")
             lines.append(f"| [{entry.id}]({source}) | {_cell(entry.expectation)} | "
                          f"{_cell(practice)} | {_cell(entry.gap)} | {_cell(academy)} | {references} |")
         lines.append("")
@@ -340,8 +353,8 @@ def render_report(entries: tuple[AuditEntry, ...]) -> str:
         "",
         "1. Close the specific Academy scope limits listed above rather than assuming that a lesson "
         "for every ID fulfills every clause. Verify full mathematical ranges, representations and contexts.",
-        "2. Expand the finite authored task sets and verify independent transfer and retention with "
-        "more than one fixed example per stage. Extend unsupported constructions, measurement "
+        "2. Expand fresh assessment beyond its limited pilot and verify independent transfer and "
+        "retention, not just changed parameters. Extend unsupported constructions, measurement "
         "interactions and unrestricted reasoning without substituting a numeric proxy for the required behavior.",
         "3. Add explicit grade-level performance rubrics for all eight Mathematical Practices; do not "
         "award them automatically from tool use, attempts, or story participation.",

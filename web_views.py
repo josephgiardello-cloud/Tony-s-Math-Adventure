@@ -1,0 +1,530 @@
+"""Server-rendered controls: mathematical work does not require JavaScript or dragging."""
+from __future__ import annotations
+
+from html import escape as e
+from fractions import Fraction
+import math
+from typing import TYPE_CHECKING
+from urllib.parse import urlencode
+import time
+
+from accessible_math import describe_visual, math_markup as m
+from curriculum.assessments import binding_for, PARAMETER_STAGES
+from curriculum.course import STAGES, TASK_STAGES
+from expeditions import LOCATIONS
+import math_adventure as ma
+
+if TYPE_CHECKING:
+    from web_game import BrowserGame, CourseWorkspace, Fields
+
+STAGE_NAMES = {"discover":"Discover", "teaching":"Learn step by step", "worked":"Worked example",
+               "guided":"Guided practice", "independent":"Independent practice", "application":"Apply it",
+               "retention":"Revisit later"}
+
+
+def hidden(name: str, val: object) -> str:
+    return f'<input type="hidden" name="{e(name)}" value="{e(str(val),quote=True)}">'
+
+
+def button(label: str, action: str) -> str:
+    no_validation = ' formnovalidate' if action in ("course_hint","course_reset","course_new","course_authored") else ''
+    return f'<button name="action" value="{e(action)}"{no_validation}>{e(label)}</button>'
+
+
+def form(action: str, label: str, **fields: object) -> str:
+    return '<form method="post" action="/action">' + "".join(hidden(k,v) for k,v in fields.items()) + button(label,action) + "</form>"
+
+
+def input_field(name: str, label: str, val: object = "", kind: str = "text", extra: str = "") -> str:
+    return f'<label for="{e(name)}">{e(label)}</label><input id="{e(name)}" name="{e(name)}" type="{kind}" value="{e(str(val),quote=True)}" {extra}>'
+
+
+def grade_name(grade: int) -> str:
+    return "Kindergarten" if grade == 0 else "Algebra I" if grade == 9 else f"Grade {grade}"
+
+
+def lesson_url(key: str, stage: str = "discover", authored: bool = False) -> str:
+    return "/lesson?" + urlencode({"id":key,"stage":stage,"authored":int(authored)})
+
+
+def error_page(message: str, back: str = "/") -> str:
+    return ('<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">'
+            '<title>Action needs attention - Tony\'s Math Adventure</title><link rel="stylesheet" href="/web.css"><link rel="stylesheet" href="/preferences.css"><script defer src="/web.js"></script></head>'
+            f'<body><main><h1>Action needs attention</h1><p role="alert">{e(message)}</p>'
+            f'<p>Your previous answer has not been graded by this rejected action.</p><a href="{e(back,quote=True)}">Return to the game</a></main></body></html>')
+
+
+def render_page(game: BrowserGame, path: str, fields: Fields) -> str:
+    from web_game import number, value
+    title = "Choose your adventure"
+    if path == "/":
+        content = home(game)
+    elif path == "/settings":
+        title, content = "Accessibility preferences", settings(game)
+    elif path == "/help":
+        title, content = "Access and help", help_page()
+    elif path == "/academy":
+        title, content = "Academy", catalog(game,number(fields,"grade",0,9,"0"))
+    elif path == "/lesson":
+        key, stage = value(fields,"id"), value(fields,"stage","discover")
+        authored = value(fields,"authored","0") == "1"
+        ws = game.workspace
+        if ws is None or (ws.lesson.id,ws.stage,ws.authored) != (key,stage,authored):
+            ws = game.open_course(key,stage,authored)
+        title, content = f"{ws.lesson.title} - {STAGE_NAMES[stage]}", lesson(game,ws)
+    elif path == "/story":
+        title, content = "Story adventure", story(game)
+    elif path == "/tools":
+        title, content = "Explore the mathematics", workshop(game)
+    elif path == "/expeditions":
+        title, content = "Optional expeditions", expeditions(game)
+    elif path == "/parent":
+        title, content = "Learning report", parent(game,number(fields,"grade",0,9,"0"))
+    else:
+        raise ValueError("This page does not exist")
+    if game.story is not None:
+        if path == "/story" and not game.story.solved:
+            game.story.resume_timing()
+        else:
+            game.story.pause_timing()
+    prefs = game.settings
+    classes = " ".join(name for enabled,name in ((prefs.high_contrast,"contrast"),(prefs.reduce_motion,"reduce-motion"),
+                        (prefs.simple_layout,"simple"),(prefs.readable_font,"readable")) if enabled)
+    nav = "".join(f'<a href="{url}"'+(' aria-current="page"' if path==url else '')+f'>{label}</a>'
+                  for url,label in (("/","Worlds"),("/story","Current story"),("/academy","Academy"),
+                                    ("/expeditions","Expeditions"),("/parent","Learning report"),("/settings","Accessibility"),("/help","Help")))
+    notice = f'<aside role="alert" class="warning"><h2>Save notice</h2><p>{e(game.notice)}</p></aside>' if game.notice else ""
+    feedback = (f'<section id="feedback" tabindex="-1" class="feedback" role="{"alert" if game.error else "status"}" aria-atomic="true">'
+                f'<h2>{"Needs attention" if game.error else "Update"}</h2><p>{m(game.message)}</p></section>') if game.message else ""
+    speech = ('<section aria-label="Optional local read-aloud" class="speech"><button type="button" id="read-aloud">Read this page aloud</button>'
+              '<button type="button" id="stop-reading">Stop reading</button><p id="speech-status" role="status" aria-live="polite"></p>'
+              + ('<div role="region" aria-label="Read-aloud transcript"><p id="captions"></p></div>' if prefs.captions_enabled else '')+'</section>') if prefs.narration_enabled else ""
+    speech_data = f'data-speech-volume="{prefs.speech_volume}" data-speech-rate="{prefs.speech_rate}"'
+    question_data = f'data-question="{e(game.story.question_id)}"' if path=="/story" and game.story is not None else ""
+    document = (f'<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
+            f'<title>{e(title)} - Tony\'s Math Adventure</title><link rel="stylesheet" href="/web.css"><link rel="stylesheet" href="/preferences.css">'
+            '<script defer src="/web.js"></script></head>'
+            f'<body class="{classes}" {speech_data} {question_data}><a class="skip" href="#main">Skip to activity</a>'
+            f'<header><p class="brand">Tony\'s Math Adventure</p><nav aria-label="Main navigation">{nav}</nav></header>'
+            f'<main id="main" tabindex="-1"><h1>{e(title)}</h1>{notice}{feedback}{speech}<div id="activity">{content}</div></main>'
+            '<footer><p>No response deadlines. Take your time; mistakes are opportunities to learn. '
+            'Progress stays on the computer running this server.</p></footer></body></html>')
+    game.message, game.error = "", False
+    return document
+
+
+def home(game: BrowserGame) -> str:
+    cards: list[str] = []
+    for w in ma.WORLDS:
+        cards.append(f'<section class="world"><img class="world-art" src="/world/{w["id"]}.jpg" alt="" width="480" height="270">'
+                     f'<div><h2>{grade_name(w["grade"])}: {e(w["name"])}</h2><p>{e(w["tagline"])}</p>'
+                     + form("story_start",f'Start {grade_name(w["grade"])} story',grade=w["grade"])
+                     + form("recommend",f'Recommended next step for {grade_name(w["grade"])}',grade=w["grade"])
+                     + f'<a href="{e("/academy?"+urlencode({"grade":w["grade"]}))}">Browse {grade_name(w["grade"])} Academy</a></div></section>')
+    return ('<p class="intro">Help Tony and his friends rebuild their worlds with mathematics. Choose any grade; '
+            'curriculum access never depends on stars or rewards.</p><p><a href="/settings">Set up reading, contrast and motion preferences</a></p>'
+            '<div class="worlds">'+"".join(cards)+'</div><p><a href="/academy?grade=9">Explore Algebra I</a></p>')
+
+
+def settings(game: BrowserGame) -> str:
+    p = game.settings
+    output = '<p>These preferences apply to every page in this browser interface and are saved with this learner. Native Pygame screens do not yet apply them.</p>'
+    output += '<form method="post" action="/action"><fieldset><legend>Reading and display</legend>'
+    output += '<label for="text_scale">Text size</label><select name="text_scale" id="text_scale">'
+    output += "".join(f'<option value="{size}"'+(' selected' if p.text_scale==size else '')+f'>{int(size*100)}%</option>' for size in (1,1.25,1.5,1.75,2))
+    output += '</select><p>Browser zoom is also supported. No full-screen mode is required.</p>'
+    for key,label in (("high_contrast","High contrast"),("reduce_motion","Reduce motion"),("simple_layout","Simpler layout: hide decorative world pictures"),
+                      ("readable_font","Use a readable sans-serif font")):
+        output += f'<label class="check"><input type="checkbox" name="{key}"'+(" checked" if getattr(p,key) else "")+f'> {label}</label>'
+    output += '</fieldset><fieldset><legend>Optional local read-aloud</legend><p>Nothing speaks automatically. '
+    output += 'Read aloud uses only voices the browser reports as local; if none is available, a visible message explains why. '
+    output += 'Your screen reader works independently. There is no music or sound-effect track in this interface.</p>'
+    for key,label in (("narration_enabled","Show Read aloud and Stop controls"),("captions_enabled","Show the read-aloud transcript (activity text always stays visible)")):
+        output += f'<label class="check"><input type="checkbox" name="{key}"'+(" checked" if getattr(p,key) else "")+f'> {label}</label>'
+    output += input_field("speech_volume","Read-aloud volume (0 is silent, 1 is full)",p.speech_volume,"number",'min="0" max="1" step="0.1" required')
+    output += input_field("speech_rate","Read-aloud rate (0.5 slow to 1.5 fast)",p.speech_rate,"number",'min="0.5" max="1.5" step="0.1" required')
+    return output + '</fieldset>'+button("Save preferences","settings")+'</form>'
+
+
+def grade_filter(grade: int, path: str) -> str:
+    return (f'<form method="get" action="{path}"><label for="grade">Grade or course</label><select id="grade" name="grade">'
+            +"".join(f'<option value="{g}"'+(' selected' if g==grade else '')+f'>{grade_name(g)}</option>' for g in range(10))
+            +'</select><button>Show grade</button></form>')
+
+
+def catalog(game: BrowserGame, grade: int) -> str:
+    output = grade_filter(grade,"/academy")
+    output += '<p>All lessons are open. Stages follow a predictable path from discovery to delayed revisiting. '
+    output += 'Coverage is still incomplete: this is not a complete grade curriculum.</p>'
+    output += form("recommend",f"Choose a recommended {grade_name(grade)} activity",grade=grade)
+    for track,label in (("core","Grade expectations"),("enrichment","Enrichment investigation"),("algebra","Algebra I")):
+        lessons = [l for l in game.lessons.values() if l.grade==grade and l.track==track]
+        if lessons:
+            output += f'<section><h2>{label}</h2><ul class="lesson-list">'
+            for l in lessons:
+                status = game.course.status(l)
+                fresh = binding_for(l) is not None
+                output += f'<li><a href="{e(lesson_url(l.id),quote=True)}">{e(l.title)}</a> <span>{e(", ".join(l.standards))} · {e(status)} · {"Fresh assessment pilot" if fresh else "Fixed authored examples"}</span></li>'
+            output += '</ul></section>'
+    return output
+
+
+def lesson(game: BrowserGame, ws: CourseWorkspace) -> str:
+    l = ws.lesson
+    output = f'<p>{grade_name(l.grade)} · {e(", ".join(l.standards))}</p><nav aria-label="Lesson stages"><ol class="stages">'
+    for stage in STAGES:
+        output += f'<li><a href="{e(lesson_url(l.id,stage,ws.authored),quote=True)}"'+(' aria-current="step"' if stage==ws.stage else '')+f'>{STAGE_NAMES[stage]}</a></li>'
+    output += '</ol></nav>'
+    if ws.stage == "discover":
+        output += f'<h2>Discover</h2><p>{m(l.discover)}</p>'
+    elif ws.stage == "teaching":
+        output += '<h2>Learn step by step</h2>'
+        if game.settings.simple_layout:
+            output += '<p>Open one step at a time with Enter or Space on its heading.</p>'
+            for i,step in enumerate(l.teaching):
+                output += f'<details name="teaching-steps"'+(' open' if i==0 else '')+f'><summary>Step {i+1} of {len(l.teaching)}</summary><p>{m(step)}</p></details>'
+        else:
+            output += '<ol>'+"".join(f'<li>{m(step)}</li>' for step in l.teaching)+'</ol>'
+    elif ws.stage == "worked":
+        output += f'<h2>Worked example</h2><p>{m(l.worked)}</p>'
+    else:
+        output += f'<h2>{STAGE_NAMES[ws.stage]}</h2><p class="question">{m(ws.task.prompt)}</p>'
+        if ws.assessment is not None:
+            a = ws.assessment
+            output += f'<p>Fresh pilot form: {e(a.id)}. New mathematics is finite; reset never changes this form.</p>'
+            state = game.course.forms[a.id]
+            if state.attempts:
+                output += f'<p>Repeated mathematics: this form has {state.attempts} recorded responses. It cannot provide another new-form first response.</p>'
+            if state.pending_help:
+                output += '<p>Help has already been used on this pending form; reset does not remove that history.</p>'
+        else:
+            output += '<p>Fixed authored example: reopening this example is repeated practice, not a new problem.</p>'
+        if ws.stage == "retention" and not game.course.retention_due(l):
+            output += '<p class="warning">Delayed revisit is not due. You may practice now; it will not establish delayed retention.</p>'
+        output += '<form method="post" action="/action" id="response-form">'+hidden("workspace",ws.token)
+        output += response_controls(ws)
+        output += '<div class="actions">'+button("Check my response","course_check")+button("Update construction without grading","course_preview")
+        output += button("Give me a hint (counts as help)","course_hint")+button("Reset this same problem","course_reset")
+        if binding_for(l) is not None and ws.stage in PARAMETER_STAGES:
+            output += button("New problem","course_new")+button("Use fresh pilot" if ws.authored else "Use fixed authored example","course_authored")
+        output += '</div></form>'
+        if ws.stage == "guided":
+            output += f'<p>Guided support: {m(l.support_note)}</p>'
+    index = STAGES.index(ws.stage)
+    if index < len(STAGES)-1:
+        stage = STAGES[index+1]
+        output += f'<p><a class="next" href="{e(lesson_url(l.id,stage,ws.authored),quote=True)}">Next stage: {STAGE_NAMES[stage]}</a></p>'
+    output += '<p><a href="/academy?grade='+str(l.grade)+'">Return to this grade\'s lessons</a></p>'
+    return output
+
+
+def response_controls(ws: CourseWorkspace) -> str:
+    t,r = ws.task,ws.response
+    output = '<fieldset><legend>Your mathematical response</legend>'
+    if t.kind == "entry":
+        for i,label in enumerate(t.labels):
+            output += input_field(f"entry{i}",label,r.entries[i],"text",'maxlength="120" autocomplete="off" spellcheck="false"')
+        output += '<p>Fractions such as 3/4, negative numbers, and decimal notation are accepted where mathematically equivalent.</p>'
+    elif t.kind in ("order","select"):
+        output += '<p>Choose all that apply.</p>' if t.kind=="select" else '<p>Enter an order position for each card: 1 first, 2 second, and so on. Use 0 for an unused card.</p>'
+        for i,card in enumerate(t.cards):
+            if t.kind == "select":
+                output += f'<label class="check"><input type="checkbox" name="selected" value="{i}"'+(" checked" if i in r.indices else "")+f'> {m(card)}</label>'
+            else:
+                output += input_field(f"rank{i}",f"Order position for card: {card}",r.indices.index(i)+1 if i in r.indices else 0,
+                                      "number",f'min="0" max="{len(t.cards)}" step="1"')
+    elif t.kind == "tiles":
+        circle = t.layout == "circle"
+        if t.dynamic_grid:
+            output += input_field("columns","Equal parts per whole" if circle else "Number of columns",r.columns,"number",'min="1" max="12"')
+            output += input_field("rows","Number of wholes" if circle else "Number of rows",r.rows,"number",'min="1" max="10"')+button("Set grid size and clear paint","course_partition")
+        if circle:
+            output += '<p>Each table row is one circle whole; each column is one equal sector. The preview updates without grading.</p>'+circle_preview(ws)
+        output += '<p>Choose a named pattern for each cell. Pattern numbers do not depend on seeing colors. The table scrolls horizontally only when necessary.</p>'
+        output += '<div class="spatial" role="region" aria-label="Tile construction" tabindex="0"><table><caption>Your tile grid</caption><thead><tr><th scope="col">Row</th>'
+        output += "".join(f'<th scope="col">Column {x+1}</th>' for x in range(r.columns))+'</tr></thead><tbody>'
+        names = ("Empty","Blue / pattern 1","Gold / pattern 2","Green / pattern 3")
+        for y in range(r.rows):
+            output += f'<tr><th scope="row">{y+1}</th>'
+            for x in range(r.columns):
+                name = f"cell{x}_{y}"
+                output += f'<td><label class="sr-only" for="{name}">Row {y+1}, column {x+1}</label><select id="{name}" name="{name}">'
+                output += "".join(f'<option value="{c}"'+(" selected" if r.cells.get((x,y),0)==c else "")+f'>{names[c]}</option>' for c in range(len(t.counts)+1))
+                output += '</select></td>'
+            output += '</tr>'
+        output += '</tbody></table></div>'
+    elif t.kind == "plot":
+        output += f'<p>Coordinate grid: x from {t.bounds[0]} to {t.bounds[1]}; y from {t.bounds[2]} to {t.bounds[3]}. '
+        output += 'Add integer-coordinate points. Point order defines connected paths where required; editing coordinates replaces dragging.</p>'
+        if t.geometry:
+            g=t.geometry
+            output += f'<p>Construction requirements: {g.vertices} vertices, {e(g.shape)}'
+            output += (f', area {g.area}' if g.area else '')+(f', perimeter {g.perimeter}' if g.perimeter else '')+'.</p>'
+        output += plot_preview(ws)
+        for i,(x,y) in enumerate(r.points):
+            output += f'<fieldset><legend>Point {i+1}</legend>'+input_field(f"x{i}",f"Point {i+1} x",x,"number",f'min="{t.bounds[0]}" max="{t.bounds[1]}"')
+            output += input_field(f"y{i}",f"Point {i+1} y",y,"number",f'min="{t.bounds[2]}" max="{t.bounds[3]}"')+'</fieldset>'
+        output += input_field("new_x","New point x",max(t.bounds[0],min(0,t.bounds[1])),"number",f'min="{t.bounds[0]}" max="{t.bounds[1]}"')
+        output += input_field("new_y","New point y",max(t.bounds[2],min(0,t.bounds[3])),"number",f'min="{t.bounds[2]}" max="{t.bounds[3]}"')+button("Add point","course_add")
+        output += remove_control(len(r.points))
+        if t.curve:
+            output += '<p>Curve construction uses your point coordinates; this preview shows points, not a fitted curve.</p>'
+    elif t.kind in ("number_line","dot_plot","box_plot"):
+        output += f'<p>Number line: {t.minimum} to {t.maximum}; {r.denominator} equal intervals per unit. Enter exact fractions such as -3/4.</p>'
+        if t.partition:
+            output += input_field("parts","Intervals per unit",r.denominator,"number",'min="1" max="12"')+button("Set intervals and clear markers","course_partition")
+        output += line_preview(ws)
+        labels = ("Minimum","Lower quartile (Q1)","Median","Upper quartile (Q3)","Maximum")
+        for i,p in enumerate(r.positions):
+            output += input_field(f"position{i}",labels[i] if t.kind=="box_plot" else f"Marker {i+1}",str(p),"text",'maxlength="120"')
+        if t.kind != "box_plot":
+            output += input_field("new_position","New marker position",t.minimum,"text",'maxlength="120"')+button("Add marker","course_add")
+            output += remove_control(len(r.positions))
+        if t.kind=="dot_plot":
+            output += '<p>Repeated positions add repeated observations; they are not discarded.</p>'
+    elif t.kind == "bars":
+        if not t.histogram:
+            output += '<p>Given source data: '+e("; ".join(f"{label}: {height}" for label,height in zip(t.labels,t.heights)))+'.</p>'
+        output += f'<p>Set each bar height from 0 to {t.maximum}.</p>'
+        output += bar_preview(ws)
+        for i,label in enumerate(t.labels):
+            output += input_field(f"height{i}",label,r.heights[i],"number",f'min="0" max="{t.maximum}"')
+    elif t.kind == "sequence":
+        output += f'<p>Start: {t.start}. Stop: {t.stop}. Step: {t.step}. Enter each term, separated by commas or spaces.</p>'
+        output += input_field("sequence","Your sequence",", ".join(str(x) for x in r.sequence),"text",'maxlength="6000"')
+    else:
+        raise ValueError(f"No accessible controls for {t.kind}")
+    return output+'</fieldset>'
+
+
+def circle_preview(ws: CourseWorkspace) -> str:
+    r=ws.response
+    out=f'<svg class="graph" aria-hidden="true" focusable="false" viewBox="0 0 160 {160*r.rows}">'
+    out+='<defs><pattern id="paint1" width="8" height="8" patternUnits="userSpaceOnUse"><path class="gridline" d="M 0 8 L 8 0"/></pattern>'
+    out+='<pattern id="paint2" width="8" height="8" patternUnits="userSpaceOnUse"><path class="gridline" d="M 0 4 H 8"/></pattern>'
+    out+='<pattern id="paint3" width="8" height="8" patternUnits="userSpaceOnUse"><path class="gridline" d="M 0 4 H 8 M 4 0 V 8"/></pattern></defs>'
+    for y in range(r.rows):
+        cy=80+160*y
+        for x in range(r.columns):
+            a,b=math.tau*x/r.columns-math.pi/2,math.tau*(x+1)/r.columns-math.pi/2
+            color=r.cells.get((x,y),0)
+            if r.columns==1:
+                out+=f'<circle class="sector pattern{color}" cx="80" cy="{cy}" r="65"/>'
+            else:
+                out+=f'<path class="sector pattern{color}" d="M 80 {cy} L {80+65*math.cos(a)} {cy+65*math.sin(a)} A 65 65 0 {int(b-a>math.pi)} 1 {80+65*math.cos(b)} {cy+65*math.sin(b)} Z"/>'
+    return out+'</svg>'
+
+
+def bar_preview(ws: CourseWorkspace) -> str:
+    t,r=ws.task,ws.response
+    width=500/len(t.labels)
+    out='<svg class="graph" aria-hidden="true" focusable="false" viewBox="0 0 600 260">'
+    out+='<path class="math-line" d="M 50 20 V 220 H 560"/>'
+    out+=f'<text x="30" y="220">0</text><text x="30" y="25">{t.maximum}</text>'
+    for i,height in enumerate(r.heights):
+        x=50+i*width
+        h=200*height/t.maximum
+        out+=f'<rect class="marker" x="{x}" y="{220-h}" width="{width if t.histogram else width*.8}" height="{h}"/>'
+        out+=f'<text x="{x+width/2}" y="245" text-anchor="middle">{i+1}</text>'
+    return out+'</svg><p>Preview bars are numbered left to right in the same order as the labeled fields below.</p>'
+
+
+def remove_control(count: int) -> str:
+    if not count:
+        return ""
+    return ('<label for="remove">Point or marker to remove</label><select id="remove" name="remove">'
+            +"".join(f'<option value="{i}">{i+1}</option>' for i in range(count))+'</select>'+button("Remove selected point or marker","course_remove"))
+
+
+def plot_preview(ws: CourseWorkspace) -> str:
+    t,r = ws.task,ws.response
+    xmin,xmax,ymin,ymax = t.bounds
+    def coords(x: int,y: int) -> tuple[float,float]:
+        return 40+(x-xmin)*320/(xmax-xmin), 360-(y-ymin)*320/(ymax-ymin)
+    output = '<svg class="graph" aria-hidden="true" focusable="false" viewBox="0 0 400 400">'
+    for x in range(xmin,xmax+1):
+        cx,_=coords(x,0)
+        output += f'<path class="gridline" d="M {cx} 40 V 360"/><text x="{cx}" y="385" text-anchor="middle">{x}</text>'
+    for y in range(ymin,ymax+1):
+        _,cy=coords(0,y)
+        output += f'<path class="gridline" d="M 40 {cy} H 360"/><text x="28" y="{cy}" text-anchor="end">{y}</text>'
+    if (t.ordered or t.geometry) and not t.curve:
+        points = list(r.points)
+        if (t.closed or t.geometry) and points:
+            points.append(points[0])
+        output += '<polyline class="math-line" points="'+" ".join(f"{coords(x,y)[0]},{coords(x,y)[1]}" for x,y in points)+'"/>'
+    for i,(x,y) in enumerate(r.points):
+        cx,cy=coords(x,y)
+        output += f'<circle class="marker" cx="{cx}" cy="{cy}" r="5"/><text x="{cx+6}" y="{cy-7}">{i+1}</text>'
+    return output+'</svg><p>The labeled coordinate fields below are the text equivalent of this preview.</p>'
+
+
+def line_preview(ws: CourseWorkspace) -> str:
+    t,r=ws.task,ws.response
+    def x(p: Fraction | int | float) -> float:
+        return 20+(float(p)-t.minimum)*560/(t.maximum-t.minimum)
+    out = '<svg class="number-line" aria-hidden="true" focusable="false" viewBox="0 0 600 130"><path class="math-line" d="M 20 85 H 580"/>'
+    for n in range(t.minimum*r.denominator,t.maximum*r.denominator+1):
+        pos=n/r.denominator
+        out+=f'<path class="gridline" d="M {x(pos)} 78 V 92"/>'
+    out+=f'<text x="20" y="115">{t.minimum}</text><text x="580" y="115" text-anchor="end">{t.maximum}</text>'
+    if t.kind=="box_plot" and len(r.positions)==5 and r.positions==sorted(r.positions):
+        lo,q1,median,q3,hi=(x(p) for p in r.positions)
+        out+=f'<path class="math-line" d="M {lo} 45 V 75 M {lo} 60 H {q1} M {q3} 60 H {hi} M {hi} 45 V 75 M {median} 45 V 75"/>'
+        out+=f'<rect class="math-line" x="{q1}" y="45" width="{q3-q1}" height="30"/>'
+    for i,p in enumerate(r.positions):
+        cy = 66-12*sum(other==p for other in r.positions[:i]) if t.kind=="dot_plot" else 60
+        out+=f'<circle class="marker" cx="{x(p)}" cy="{cy}" r="5"/><text x="{x(p)}" y="32" text-anchor="middle">{i+1}</text>'
+    return out+'</svg><p>Marker fields below list every position in this preview.</p>'
+
+
+def story(game: BrowserGame) -> str:
+    s=game.story
+    if s is None:
+        return '<p>No story is active. <a href="/">Choose a grade and world</a>.</p>'
+    q=s.question
+    out=f'<h2>{grade_name(s.grade)}: {e(s.title)}</h2><p>{e(s.story_line)}</p>'
+    out+=f'<p>Chapter progress: {s.story_progress} of {ma.QUESTIONS_PER_CHAPTER}. Skills are chosen from your story and Academy evidence.</p>'
+    out+=f'<p>Skill: {e(q.skill)}. Standard: {e(q.standard)}. Authored difficulty: {q.difficulty}.</p>'
+    if s.chapter_complete:
+        out+=f'<h3>Chapter completed</h3><p>{e(s.world["finale"])}</p>'
+    out+=f'<h3>Help the story move forward</h3><p class="question">{m(q.prompt)}</p>'
+    if q.visual:
+        try:
+            description=describe_visual(q.visual)
+            out+=f'<figure><img class="diagram" src="/diagram.png" alt="" width="1000" height="400"><figcaption>{m(description)}</figcaption></figure>'
+        except ValueError as error:
+            out+=f'<p role="alert">Diagram access limitation: {e(str(error))}. Please choose related Academy instruction with an educator.</p>'
+    out+='<form method="post" action="/action">'+hidden("question",s.question_id)
+    out+='<fieldset><legend>Choose your answer</legend>'
+    for choice in q.choices:
+        out+=f'<label class="check"><input type="radio" name="answer" value="{e(choice,quote=True)}"'+(' disabled' if s.solved or choice in s.wrong_choices else '')+f'> {m(choice)}</label>'
+    out+='</fieldset><div class="actions">'
+    if not s.solved:
+        out+=button("Check answer","story_answer")+button("Hint (counts as help)","story_hint")+button("Learn this concept (counts as help)","story_learn")
+        out+=button("Try a different problem (no story penalty)","story_skip")
+        if q.interaction or q.fraction_interaction:
+            out+=button("Explore a math model (counts as help)","story_tools")
+    else:
+        out+=f'<p>Solution: {m(q.answer)}. {m(q.explanation)}</p>'+button("Start next chapter" if s.chapter_complete else "Continue story","story_next")
+    return out+'</div></form>'
+
+
+def workshop(game: BrowserGame) -> str:
+    if game.story is None:
+        return '<p>Open a model from its story question first.</p>'
+    qid=game.story.question_id
+    out='<p>Use number fields and buttons instead of dragging. This exploration is marked as assisted; it does not submit a story answer.</p>'
+    if game.blocks:
+        b=game.blocks
+        out+=f'<h2>Base-ten construction</h2><p>Total value: {b.total}. Mat limit: {b.spec.maximum}.</p>'
+        out+='<img class="diagram" src="/model.png" alt="" width="1000" height="400"><p>The labeled count fields below describe every block in the model.</p>'
+        for unit in b.units:
+            label={1:"ones",10:"tens",100:"hundreds"}[unit]
+            out+='<form method="post" action="/action">'+hidden("question",qid)+hidden("unit",unit)
+            out+=input_field("count"+str(unit),f"Number of {label}",b.count(unit),"number",f'min="0" max="{b.spec.maximum}"')
+            # Each independent form needs the common field name, but a unique label ID.
+            out=out.replace(f'name="count{unit}"', 'name="count"')
+            out+=button(f"Set {label} count","tool_count")
+            if unit<max(b.units):
+                out+=button(f"Group ten {label}","tool_group")
+            if unit>1:
+                out+=button(f"Split one of the {label}","tool_split")
+            out+='</form>'
+    elif game.strips:
+        b=game.strips
+        out+=f'<h2>Fraction strips</h2><p>Strip A {e(b.relation)} strip B.</p>'
+        for row in (0,1):
+            strip=b.strip(row)
+            out+=f'<section><h3>Strip {"AB"[row]}: {m(strip.label)}</h3><p>'+", ".join("filled" if i<strip.numerator else "empty" for i in range(strip.denominator))+'.</p>'
+            out+='<svg class="number-line" aria-hidden="true" focusable="false" viewBox="0 0 640 100">'
+            for i in range(strip.denominator):
+                out+=f'<rect class="{"marker" if i<strip.numerator else "math-line"}" x="{20+i*600/strip.denominator}" y="15" width="{600/strip.denominator}" height="60"/>'
+            out+='</svg>'
+            out+='<form method="post" action="/action">'+hidden("question",qid)+hidden("row",row)
+            out+=input_field(f"numerator{row}","Filled pieces",strip.numerator,"number",f'min="0" max="{strip.denominator}"')
+            out=out.replace(f'name="numerator{row}"','name="numerator"')
+            out+=button("Set filled pieces","tool_count")+f'<label for="denominator{row}">Equal parts in this strip</label><select id="denominator{row}" name="denominator">'
+            out+="".join(f'<option value="{d}"'+(' selected' if d==strip.denominator else '')+f'>{d}</option>' for d in b.spec.denominators)
+            out+='</select>'+button("Repartition without changing the amount","tool_parts")+'</form></section>'
+    else:
+        out+='<p>No exploration mat is active.</p>'
+    return out+'<p><a href="/story">Return to the unchanged story question</a></p>'
+
+
+def expeditions(game: BrowserGame) -> str:
+    out='<p>Optional locations and collectibles celebrate demonstrated independent understanding and application. All ordinary lessons stay open.</p>'
+    for location in LOCATIONS:
+        unlocked=game.expeditions.unlocked(location)
+        out+=f'<section><h2>{grade_name(location.grade)}: {e(location.name)}</h2><p>{e(location.intro)}</p>'
+        out+=f'<p>Collectible: {e(location.collectible)}. Status: {"unlocked" if unlocked else "not yet unlocked"}.</p>'
+        out+=form("story_start",f"Visit {location.name}",grade=location.grade,location=location.key) if unlocked else f'<p>Demonstrate independent understanding in {location.required} skills in this grade to unlock this optional location.</p>'
+        out+='</section>'
+    return out
+
+
+def parent(game: BrowserGame, grade: int) -> str:
+    engine=game.intelligence()
+    plan=engine.next_action(grade,time.time())
+    attempts,independent,application=engine.course_summary(grade)
+    fresh,first,unaided=engine.fresh_summary(grade)
+    out=grade_filter(grade,"/parent")+f'<h2>{grade_name(grade)} evidence</h2><p>Recommended next step: {e(plan.reason)}</p>'
+    out+=form("recommend","Open recommended activity",grade=grade)
+    out+=f'<dl><dt>Academy recorded attempts</dt><dd>{attempts}</dd><dt>Lessons with current independent evidence</dt><dd>{independent}</dd><dt>Lessons with current application evidence</dt><dd>{application}</dd>'
+    out+=f'<dt>Fresh-form first responses</dt><dd>{fresh}</dd><dt>Fresh-form first correct responses</dt><dd>{first}</dd><dt>Fresh-form first correct without help</dt><dd>{unaided}</dd></dl>'
+    reports=game.learner.report(grade,time.time()) if grade<9 else []
+    out+='<h3>Story skill evidence</h3>'
+    for report in reports:
+        p=report["progress"]
+        if not p.attempts:
+            continue
+        out+=f'<details><summary>{e(report["spec"].name)}: {e(report["status"])}</summary><p>{p.attempts} attempts. First-attempt correct: {p.first_correct}/{p.questions}. '
+        readiness=f"{p.readiness:.0%}" if p.readiness is not None else "not estimated"
+        out+=f'Unaided first successes: {p.independent_correct}/{p.questions}. Active response time: {p.seconds:.0f} seconds. This is descriptive, not a speed score.</p>'
+        out+=f'<p>Authored difficulty: {p.level}/{report["spec"].max_difficulty}. Readiness estimate: {readiness}. '
+        out+=f'Delayed retention: {p.retention_passes}/{p.retention_checks} passed. Recommendation: {e(report["recommendation"])}</p>'
+        if report["trend"] is not None:
+            out+=f'<p>Recent first-attempt accuracy change: {report["trend"]:+d} percentage points. This is descriptive, not a controlled learning-outcome evaluation.</p>'
+        if p.errors:
+            out+='<p>Recorded misconception tags: '+e("; ".join(f"{key}: {count}" for key,count in p.errors.items()))+'.</p>'
+        for evidence in [item for item in p.recent if any(not response.correct for response in item.responses)][-3:]:
+            out+=f'<p>Recent mistake: {m(evidence.prompt)}. Responses: '+m("; ".join(response.answer for response in evidence.responses if not response.correct))
+            out+=f'. Solution: {m(evidence.solution)}. {m(evidence.explanation)}</p>'
+        out+='</details>'
+    out+='<h3>Academy activity and recent mistakes</h3>'
+    for l in game.lessons.values():
+        if l.grade!=grade:
+            continue
+        records=[(s,game.course.evidence(l,s)) for s in TASK_STAGES]
+        if not any(r for _,r in records):
+            continue
+        out+=f'<details><summary>{e(l.title)}: {e(game.course.status(l))}</summary><ul>'
+        for stage,record in records:
+            if record:
+                out+=f'<li>{STAGE_NAMES[stage]}: {record.successes}/{record.attempts} correct; {record.assisted_attempts} assisted. '
+                if record.last_mistake:
+                    out+=f'Recent mistaken response: {e(record.last_mistake)}. '
+                out+='</li>'
+        out+=f'</ul><a href="{e(lesson_url(l.id),quote=True)}">Review this concept</a></details>'
+    return out+'<p>Story accuracy and Academy-form evidence have different denominators. These are local observations, not a diagnosis or externally validated mastery certificate.</p>'
+
+
+def help_page() -> str:
+    return ('<h2>Keyboard, touch and pointer</h2><ul><li>Tab and Shift+Tab move between controls in reading order. '
+            'The focus outline shows your position.</li><li>Enter activates links and buttons. Space activates buttons and checkboxes; arrow keys change native radio buttons and selects.</li>'
+            '<li>There are no precision-drag or rapid-click requirements. Numeric fields edit constructions directly.</li>'
+            '<li>Escape closes an open explanation disclosure when focus is inside it; it never exits your lesson.</li>'
+            '<li>All essential activity controls work without JavaScript. JavaScript improves feedback focus, optional read-aloud, and visible-time estimates.</li></ul>'
+            '<h2>Taking your time</h2><p>No timed answers, penalties for slow responses, lives, flashing celebrations, or autoplay speech. '
+            'Navigation, hints and mistakes follow predictable routines. Hints count as assistance, never a punishment.</p>'
+            '<p>If a representation is not usable, choose Try a different problem without an added answer attempt, reward or loss of story progress. '
+            'You can also open related Academy instruction; ordinary lessons are never locked.</p>'
+            '<h2>Screen readers and mathematics</h2><p>Questions, labeled answer groups, feedback headings and native forms have document semantics. '
+            'Numeric fractions use MathML. Diagrams include textual givens; model constructions use labeled fields and tables. '
+            'Exact angle measurement still needs an adapted measuring tool. Nonvisual mathematical equivalence needs educator review.</p>'
+            '<h2>Standards and remaining testing</h2><p>WCAG 2.2 AA is a design target, not a claim of certified compliance. '
+            'Real NVDA, Narrator, ChromeVox, switch access and learner testing remain required. '
+            'This interface does not replace individualized school accommodations. The legacy Pygame interface is not screen-reader accessible.</p>'
+            '<h2>Privacy and devices</h2><p>This interface makes no external resource or speech-service requests. Optional read-aloud selects only browser-reported local voices. '
+            'Windows can run the Python server offline. Chromebook access requires an allowed Linux environment or a trusted-network host; '
+            'a managed Chromebook may not support Linux. One server is one learner, not a multi-student classroom service.</p>')

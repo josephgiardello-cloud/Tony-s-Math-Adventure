@@ -13,7 +13,6 @@ import logging
 import math
 import os
 import random
-import re
 import subprocess
 import sys
 import threading
@@ -40,6 +39,7 @@ from course_progress import CourseProgress
 from course_ui import CourseTool
 from curriculum.course import STAGES, load_course
 from learner_intelligence import LearnerIntelligence
+from accessible_math import speakable as speakable
 
 W, H = 1920, 1080
 FPS = 60
@@ -493,46 +493,6 @@ class Sound:
             self.sounds[name].play()
 
 
-_SPEAK_WORDS = (
-    ("×", " times "), ("÷", " divided by "), ("−", " minus "), ("π", " pi "), ("√", " the square root of "),
-    ("≤", " less than or equal to "), ("≥", " greater than or equal to "), ("≠", " not equal to "),
-    ("°", " degrees"), ("¢", " cents"), ("%", " percent"), ("^", " to the power of "), ("·", " times "),
-    ("P(red)", "the chance of red"), ("½", " one half"), ("¼", " one quarter"), ("¾", " three quarters"),
-    ("<", " less than "), (">", " greater than "), ("=", " equals "), ("…", "..."),
-)
-_SUPERSCRIPT_WORDS = {"²": " squared", "³": " cubed"}
-_SUPERSCRIPT_DIGITS = str.maketrans("⁰¹²³⁴⁵⁶⁷⁸⁹⁻", "0123456789-")
-_FRACTION_NAMES = {2: ("half", "halves"), 3: ("third", "thirds"), 4: ("fourth", "fourths"), 5: ("fifth", "fifths"),
-                   6: ("sixth", "sixths"), 7: ("seventh", "sevenths"), 8: ("eighth", "eighths"), 9: ("ninth", "ninths"),
-                   10: ("tenth", "tenths"), 12: ("twelfth", "twelfths"), 100: ("hundredth", "hundredths")}
-
-
-def _say_fraction(match):
-    whole, numerator, denominator = match.group(1), int(match.group(2)), int(match.group(3))
-    names = _FRACTION_NAMES.get(denominator)
-    if names:
-        spoken = f"{numerator} {names[0] if numerator == 1 else names[1]}"
-    else:
-        spoken = f"{numerator} over {denominator}"
-    return f"{whole} and {spoken}" if whole else spoken
-
-
-def speakable(text):
-    def power(match):
-        digits = match.group(0)
-        if digits in _SUPERSCRIPT_WORDS:
-            return _SUPERSCRIPT_WORDS[digits]
-        return " to the power of " + digits.translate(_SUPERSCRIPT_DIGITS).replace("-", "negative ")
-
-    text = re.sub(r"[⁰¹²³⁴⁵⁶⁷⁸⁹⁻]+", power, text)
-    text = re.sub(r"(?:\b(\d+) )?\b(\d+)/(\d+)\b", _say_fraction, text)
-    text = re.sub(r"(?<![\w?])\?(?=\s*[=+×÷−<>)\-]|\s+\w)", "blank", text)
-    for old, new in _SPEAK_WORDS:
-        text = text.replace(old, new)
-    text = re.sub(r"\s+([,.?!])", r"\1", text)
-    return re.sub(r"\s{2,}", " ", text).strip()
-
-
 class Speaker:
     """Reads text aloud with a natural neural voice, falling back to the system voice.
 
@@ -716,7 +676,8 @@ class Assets:
 # ---------------------------------------------------------------------------
 # Math visuals for the question card (drawn by visuals.py)
 # ---------------------------------------------------------------------------
-def draw_visual(surface, area, visual, accent):
+def draw_visual(surface: pygame.Surface, area: pygame.Rect, visual: tuple[object, ...],
+                accent: tuple[int, int, int]) -> None:
     visuals.draw_visual(surface, area, visual, accent, sys.modules[__name__])
 
 
@@ -1589,7 +1550,7 @@ class Game:
                           (rect.x + 32, rect.y + 476 + i * int(size * 1.15)), anchor="topleft")
         note = self.expedition_notice or (
             "Apply an idea unaided in Academy, plus demonstrate story readiness or pass its independent check. "
-            "Help and retries need a delayed recovery check; old rewards stay earned. Not certified mastery.")
+            "Recovery needs a new-form first success or delayed check; old rewards stay earned. Not certified mastery.")
         size, lines = TEXT.fit(note, (28, 26, 24), 1780, 70)
         for i, line in enumerate(lines):
             blit_text(surface, line, size, WHITE, (70, 958 + i * int(size * 1.15)), anchor="topleft")
@@ -1614,7 +1575,7 @@ class Game:
         chips = (
             (f"{sum(row['progress'].questions > 0 for row in rows)} / {len(rows)}", "story skills practised"),
             (f"{100 * first / questions:.0f}%" if questions else "--", "story first-response accuracy"),
-            (f"{course_independent} indep / {course_applications} apply", f"Academy: {course_attempts} fixed-task attempts"),
+            (f"{course_independent} indep / {course_applications} apply", f"Academy: {course_attempts} total attempts"),
             (f"{seconds / 60:.1f} min", "story response time (not Academy)"),
         )
         for i, (value, label) in enumerate(chips):
@@ -1644,13 +1605,16 @@ class Game:
         spec, progress = row["spec"], row["progress"]
         action = engine.for_skill(spec.key, now)
         checks, independent, applications = engine.course_summary(self.report_grade, spec.key)
+        fresh_attempts, fresh_correct, fresh_unaided = engine.fresh_summary(self.report_grade, spec.key)
+        grade_fresh, grade_correct, grade_unaided = engine.fresh_summary(self.report_grade)
         related = len(engine.linked(spec.key))
         details = [
             spec.name, f"{spec.standard}  |  {row['status']}",
             f"Story unaided first responses: {progress.independent_correct} / {progress.questions}; {progress.attempts} attempts",
             f"Story level {progress.level}/{spec.max_difficulty}; delayed checks {progress.retention_passes}/{progress.retention_checks}",
-            f"Related Academy leaves: {related}; {checks} fixed-task attempts",
+            f"Related Academy leaves: {related}; {checks} total attempts",
             f"Academy latest unaided: {independent} independent, {applications} application checks",
+            f"Fresh Academy forms: {fresh_correct}/{fresh_attempts} first responses correct; {fresh_unaided} unaided",
             "Next: " + (f"Academy {action.stage} ({action.lesson_id})" if action.source == "academy"
                         else "Story " + CATALOG[action.skill_key].name),
             action.reason,
@@ -1688,8 +1652,8 @@ class Game:
                 y += int(size * 1.15)
             y += 10
         notes = [
-            "*Readiness uses story first responses only. Academy fixed checks never inflate this percentage.",
-            "Related practice and fixed checks do not certify standards mastery. Academy evidence includes unmapped leaves.",
+            f"Grade Academy fresh forms: {grade_correct}/{grade_fresh} first responses correct; {grade_unaided} unaided.",
+            "*Readiness uses story responses only. Academy checks remain separate; neither certifies standards mastery.",
             "Arrows: skill/page. Page Up/Down: grade. N: grade plan. S: selected skill. Esc: worlds.",
         ]
         for i, text in enumerate(notes):

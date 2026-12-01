@@ -37,7 +37,7 @@ A story-driven K–8 math game and the math counterpart to Tony's Typing Tutor. 
 - **Story chapters.** Every correct answer moves the story forward one beat. Six beats finish a chapter, which ends with a finale and a 1–3 star rating.
 - **Optional expeditions and collectibles.** Each world has three named mission locations, unlocked after 1, 2 and 3 learning marks in that grade. New marks require understanding **and application**, not stars or chapter completion; existing marks remain permanent. Each unlocked route includes a collectible souvenir and a new six-beat story using the world's existing illustrated scenery. All grades and ordinary lessons stay available.
 - **Kid-friendly play.** Big multiple-choice buttons and two tries per question, with no timers or lives. Picture visuals cover counting, ten frames, base-ten blocks, coins, clocks, rulers, fractions, number lines, graphs, angles, shapes and coordinate grids. You earn 3 stars on the first try and 1 on the second. A friendly explanation appears when an answer is revealed.
-- **Hints and read-aloud.** The hint button asks the companion for a clue. Kindergarten and Grade 1 questions are read aloud automatically, and the speaker button reads any question on demand. The narrator is a natural-sounding neural female voice (Microsoft "Ava", via [edge-tts](https://github.com/rany2/edge-tts)), and math is spoken in words, so "3/4" is read as "3 fourths" and "x²" as "x squared".
+- **Native Pygame hints and read-aloud.** The hint button asks the companion for a clue. Kindergarten and Grade 1 questions are read aloud automatically, and the speaker button reads any question on demand. The narrator is a natural-sounding neural female voice (Microsoft "Ava", via [edge-tts](https://github.com/rany2/edge-tts)), and math is spoken in words, so "3/4" is read as "3 fourths" and "x²" as "x squared". **These legacy audio behaviors do not apply to the browser interface**, which has no autoplay or online speech provider.
   - The neural voice needs an internet connection the first time each line is spoken. The question text is sent to Microsoft's online speech service, and the audio is then cached in `~/.cache/tonys_math_adventure/tts/` so repeats play offline.
   - Without a connection, the game falls back to the computer's built-in female voice (Windows Zira, macOS Samantha).
   - To choose a different neural voice, set the `TONY_TTS_VOICE` environment variable, for example `en-US-JennyNeural` or `en-GB-SoniaNeural`.
@@ -56,7 +56,55 @@ python math_adventure.py
 
 On Windows, use `py` if `python` is not on your PATH.
 
-## Controls
+### Accessible browser interface (Windows and Chromebook access)
+
+For semantic controls, keyboard navigation, scalable text and an offline speech policy, run:
+
+```powershell
+py web_game.py
+```
+
+Open the **launch link printed in the terminal**. Keep the terminal open; Ctrl+C stops the server. It binds to this computer only by default. Everything needed at runtime is served locally; npm and internet access are not required to play once the Python dependencies are installed. This is a local server, not a hosted website or an installable Chromebook offline/PWA package.
+
+The browser route includes world/grade selection, story chapters, all Academy lessons and ten response modes, optional expeditions, the learning report, help and accessibility preferences. It uses the **same graders, learner evidence, fresh-form history, rewards and local save** as Pygame. Close Pygame first. Save writes are locked and revision-checked across both interfaces: stale instances display a warning rather than overwrite newer evidence. A failed save means new results are temporary. Restart after a conflict; automatic merging is not implemented. Active story chapters and unsent workspace edits are not restored after restarting.
+
+**Chromebooks:** run the server in a permitted ChromeOS Linux environment using `python3 web_game.py`, or connect to a Windows host on a **trusted private network**:
+
+```powershell
+py web_game.py --host 0.0.0.0
+```
+
+Replace the launch link's host with the Windows computer's private LAN address. Allow access only on an appropriate private Windows Firewall network if required. LAN access needs the host and local network, but not the internet. This HTTP connection is **not encrypted**; never expose it through port forwarding, public Wi-Fi or the internet. The launch token grants access to the local learner and is exchanged for a session cookie. Do not share it publicly. **One server is one learner**, not separate student accounts. Managed Chromebooks may prohibit Linux or LAN access; respect school device policies. Actual Chromebook/ChromeVox device testing remains pending.
+
+### Browser accessibility features and limits
+
+One persisted preference set applies across the browser's worlds, story, Academy, models, expeditions, report, settings and help:
+
+| Area | Implemented in browser |
+|---|---|
+| Visual | 100-200% text sizing, browser zoom, responsive layouts, optional high contrast, readable font, spacing and text feedback rather than correctness by color alone |
+| Keyboard | Native links/buttons/fields, logical document order, skip link, visible focus, Enter/Space as appropriate, native arrow-key choices, Escape to close an open disclosure without leaving the lesson |
+| Assistive-technology structure | Headings, landmarks, labeled questions and grouped answers, semantic tables, focused status/error feedback, MathML numeric fractions and spoken alternatives for common mathematical symbols |
+| Mathematical construction | Labeled coordinate/marker/height fields, cell-pattern selectors, ordering positions and sequence entry; no mandatory dragging, precise pointer placement or rapid repeated clicks |
+| Shared exploration | Base-ten count/group/split controls and exact fraction-strip repartitioning use the existing mathematical models; opening them still counts as assistance |
+| Cognitive access | No answer deadlines, speed-based rewards, lives, flashing celebrations or automatic page advancement; simpler layout with one teaching step open at a time, reduced-motion preference (also honors the OS preference), and a different-problem option without added answer attempts or loss of story progress |
+| Audio | Nothing speaks automatically. Optional Read/Stop, volume/rate and visible transcript use **only voices the browser reports as local**. Missing local voices produce a visible message, not an online fallback |
+| Non-audio access | Spoken content is already visible as text. No essential sound-only cues, music/effects tracks or prerecorded instructional media; independent music/effects sliders and prerecorded-media captions are therefore not applicable to this interface |
+
+Use **Update construction without grading** to refresh a model preview, **Check my response** to submit, and **Reset this same problem** to clear work without rerolling or removing help history. Fixed examples and previously attempted fresh forms are identified. Construction remains exact: a coordinate task is not replaced with a multiple-choice answer. Spatial tile tables can scroll within their labeled region without forcing the entire page to scroll horizontally.
+
+This is **not yet full accessibility or certified WCAG conformance**:
+
+- The **legacy Pygame UI does not apply browser preferences** and still lacks a native screen-reader control tree, global logical Tab navigation and true text reflow. Use the browser route for these features.
+- Diagram descriptions expose diagram givens, not the question's answer field. A hidden number-line value is described by tick position, not revealed numerically. Nevertheless, nonvisual representations can change cognitive demand; an educator and learners must review equivalence, especially shape identification, graph interpretation and measurement.
+- Exact angle measurement still requires an adapted measuring tool. Some curve previews show entered points rather than the fitted continuous curve. These are disclosed limitations, not claims of complete nonvisual mathematics coverage.
+- Native screen readers are independent of optional read-aloud. **NVDA, Narrator, ChromeVox, switch access, touch devices and actual learner usability have not yet been manually validated.** Browser semantics and automated tests are not substitutes.
+
+**Standards scope:** [WCAG 2.2 Level AA](https://www.w3.org/TR/WCAG22/) is the design target, including contrast (1.4.3/1.4.11), resize/reflow (1.4.4/1.4.10), keyboard/no trap (2.1.1/2.1.2), visible/unobscured focus (2.4.7/2.4.11), non-drag alternatives (2.5.7), target size (2.5.8), and names/status messages (4.1.2/4.1.3). Most controls/activation labels are at least 44 CSS pixels high; the AA target-size criterion itself is 24 CSS pixels with exceptions, not universally 44.
+
+[WCAG2ICT](https://www.w3.org/TR/wcag2ict-22/) provides informative desktop guidance. [Section 508](https://www.access-board.gov/ict/) applies to covered federal ICT and includes platform/AT interoperability requirements. The [ADA Title II web/mobile rule](https://www.ada.gov/resources/2024-03-08-web-rule/) uses **WCAG 2.1 AA** for covered public entities, including public-school contexts; choosing 2.2 as a newer design target is not a legal certification. [Education technology equal-access obligations](https://www.ed.gov/laws-and-policy/civil-rights-laws/disability-discrimination/disability-discrimination-key-issues/disability-discrimination-technology-accessibility) and individualized accommodations remain separate from any product checklist.
+
+## Native Pygame controls
 
 Everything can be played with the mouse or a touchscreen. Keyboard shortcuts:
 
@@ -79,15 +127,35 @@ Choose **Core course**, **Enrichment**, or **Algebra I**. All grades, lessons an
 
 - Catalog: **Up/Down** selects a lesson; **Left/Right** changes routes; **Page Up/Page Down** changes grades; **Home/End** changes Algebra units; **Enter** starts.
 - Lessons: **F5/F6** changes instructional stages, **F2** gives a hint, **F3** checks, **F4** toggles evidence, and **Esc** returns to the catalog. After a successful check, **Enter** continues. Reading pages scroll with the wheel or **Up/Down**.
+- Supported assessment stages: **F7 / New problem** requests different mathematics; **F8** switches between fresh problems and the original **Authored example**. **Reset** clears only the construction, never the problem or its hint history.
 - Entry tasks accept typed responses or the on-screen number, alphabet and symbol keyboards. **Tab** changes fields. Numeric equivalence is exact, including fractions; symbolic expressions require the requested form rather than unrestricted algebraic equivalence.
 - Paint tiles or equal circle sectors; drag to paint, or use **Arrows**, **Enter**, and **Tab** for position, painting and color. On partition tasks, **+/-** changes columns/sectors and **Page Up/Page Down** changes rows/wholes. Changing a partition clears its paint.
 - On graphs and number lines, click/drag, or move with **Arrows**, place with **Enter**, and remove with **Backspace**. Some number-line tasks require choosing partitions with **+/-**. Geometric constraints accept alternative valid integer-grid constructions. Linear/quadratic graphs accept sufficient points on the same function and draw the continuous curve.
 - Data tasks include repeated-observation dot/line plots, contiguous histograms and five-marker box plots. Box-plot **Up/Down** selects a marker and **Left/Right** moves it. Bar charts use **Left/Right** to select a bar and **Up/Down** to change its height.
 - Reasoning cards use mouse selection or **1–8**. Order tasks require the complete argument in order; selection tasks require every correct claim and no incorrect ones. Counting tasks require every term, including the displayed start and endpoint.
 
-The **1,424 assessment tasks are fixed authored examples**, with different tasks across the four assessment stages; reopening does not generate a fresh question. Hints, checks, first-check unaided success, recent mistakes and delayed checks are saved separately from story readiness. A hint survives closing/restarting before submission, and retries cannot manufacture first-attempt success. **Evidence** displays those records and the lesson's scope note; unpracticed results are never invented.
+The **1,424 original assessment tasks remain available as fixed authored examples**. A **34-lesson fresh-assessment pilot** now supplies parameterized independent, application and retention problems; instruction and guided practice stay authored. The other **322 lessons remain authored-only**. The header explicitly identifies fixed examples, fresh first responses, hint-assisted forms and repeats.
 
-A delayed check requires unaided independent and application success, then at least a day since the latest lesson study, hint or task attempt. An early check is practice and resets that delay. Passing an example never certifies a standard or awards story stars. Combined independent/application evidence can earn a permanent expedition mark under the rules below. Unsubmitted constructions are not saved. Course response duration and separate learning-time totals are not currently measured.
+| Grade/route | Fresh lesson IDs |
+|---|---|
+| K | K.CC.A.2; K.OA.A.5; K.NBT.A.1 |
+| 1 | 1.OA.C.6; 1.NBT.C.4, C.5, C.6 |
+| 2 | 2.OA.B.2; 2.NBT.B.5, B.7 |
+| 3 | 3.OA.A.1, A.2; 3.NF.A.1; 3.MD.C.7b |
+| 4 | 4.NBT.B.4, B.5; 4.NF.A.1, B.3a; 4.MD.A.3 |
+| 5 | 5.NBT.B.7; 5.NF.A.1, B.4a; 5.MD.C.5b |
+| 6 | 6.RP.A.3b; 6.NS.A.1; 6.EE.B.7 |
+| 7 | 7.NS.A.1d, A.2c; 7.EE.B.4a |
+| 8 | 8.EE.A.1, C.7b; 8.F.B.4 |
+| Algebra I | A.REI.3; F.BF.2 |
+
+These are narrow families, **not complete standards**: decimal generation covers addition/subtraction only; area/volume use single rectangles/prisms; Algebra generation covers equations and arithmetic sequences, not inequalities or geometric sequences. Original authored formats remain accessible. Generation is explicitly bound to reviewed source content, not arbitrary substitution into lesson prose. Source changes disable the binding and produce a quality-audit error until re-reviewed.
+
+Finite domains supply **28,631 per-lesson mathematical forms**, summed across the pilot's lessons. Stage labels or story wording do not create novelty. Within a lesson, all three stages share exposure history, including abandoned forms; commutative/equivalent-operand expressions are canonicalized. Reviewed taught/example facts are excluded. This does not claim global novelty across different lessons or outside the app. Kindergarten teen construction has only **three** remaining fresh totals after exclusions. Exhaustion is explicit: reuse is labeled repeated, or authored practice is offered with a notice; no new identity disguises old mathematics.
+
+Unfinished generated forms and their hints survive closing/restarting; completed forms reopen with different mathematics when available. Evidence retains all attempts separately from generated-form first responses, correct first responses and unaided first-response successes. A retry or reset never adds another fresh-form result. **Evidence** and the parent report show these distinctions; Academy results never enter story accuracy. Workspace constructions themselves are not saved.
+
+A delayed check requires unaided independent and application success, then at least a day since the latest lesson study, hint, new early form or task attempt. A generated retention form must also have been issued after that delay and answered correctly on its first response without help. Seeing it early and simply waiting with it open cannot turn it into delayed evidence. Fixed delayed reviews remain limited recall evidence. Passing any form never certifies a standard or awards story stars. Combined independent/application evidence can earn a permanent expedition mark under the rules below. Course response duration and separate learning-time totals are not currently measured.
 
 Academy tasks and responses stay local and do not invoke online narration. They work offline once the game dependencies are installed. Existing story narration still has the network behavior disclosed above.
 
@@ -170,7 +238,7 @@ There is one shared local learner profile, not separate student accounts. Lifeti
 
 The orchestration layer uses the audit's explicit **related-practice links**, not a blanket assumption that a parent standard tag fulfills every child expectation. Recent story support needs lead to authored foundations or guided instruction. Current failed, hinted or assisted Academy checks lead to guidance and then a retry; due delayed checks are revisited, and unaided independent checks lead to application. Completed fixed checks can lead back to varied story examples. Algebra I recommendations begin in the first Appendix A unit, not alphabetical standard-code order.
 
-The parent report shows story accuracy/readiness and Academy attempt, independent-check and application-check totals separately, including Academy-only expectations in grade totals. Its selected-skill panel explains the related evidence and actionable recommendation. Advanced Academy records remain available through its Evidence view. A fixed-task retry is never added to story accuracy or described as a new independent example. There is no calibrated cross-source mastery score, automatic misconception diagnosis, or new prerequisite graph for all 356 lessons.
+The parent report shows story accuracy/readiness and Academy attempt, independent-check and application-check totals separately, including Academy-only expectations in grade totals. It also distinguishes generated-form first responses, first-response correctness and unaided first successes, both grade-wide and for the selected skill's related lessons. After a generated-form retry, recommendations seek new-form confirmation rather than treating the repeat as fresh success. Advanced Academy records remain available through its Evidence view. A fixed-task retry is never added to story accuracy or described as a new independent example. There is no calibrated cross-source mastery score, automatic misconception diagnosis, or new prerequisite graph for all 356 lessons.
 
 ### Shared visual mathematics
 
@@ -178,9 +246,9 @@ Blocks, fraction strips and Academy construction/graph workspaces now share disp
 
 ## Save reliability
 
-The version-5 save schema preserves existing stars, world ratings, learning evidence, Academy records and permanent expedition marks. Version-1 through version-4 saves migrate without inventing answered questions, marks or course results. Existing marks are grandfathered; story readiness alone no longer creates new ones. Academy records now explicitly retain whether the latest response was assisted. Older records with any assisted attempts are conservatively treated as needing a new unaided check for current decisions, because the old format did not retain that flag. Their attempt/history totals are preserved.
+The version-7 save schema preserves existing stars, world ratings, learning evidence, Academy records and permanent expedition marks, and adds validated accessibility preferences. Version-1 through version-6 saves migrate without inventing answered questions, marks or fresh-form results; older saves receive conservative display preferences and no autoplay narration. Generated parameters, identities, exposure history, pending hints and retention eligibility at issue time are persisted. Historical fixed-task counts stay fixed history, with zero invented fresh successes. Existing marks remain permanent; new reward decisions require current qualifying evidence. Records predating version 5 retain conservative assistance migration.
 
-Saves are written after answers and recorded course activity using a temporary file in the same directory, flushed and atomically replaced. The previous valid save is kept at `~/.tonys_math_adventure.json.bak`. Changed course tasks invalidate only the evidence tied to their old content fingerprints, not already-earned rewards.
+Saves are written after answers and recorded course activity using a temporary file in the same directory, flushed and atomically replaced. The previous valid save is kept at `~/.tonys_math_adventure.json.bak`. Changed course tasks or generator definitions invalidate their current evidence, not already-earned rewards; old form exposures remain recorded.
 
 If the main save is damaged, the game can recover the backup and shows a warning. If neither copy is valid, practice can continue in memory but saving is disabled so the damaged files are not silently replaced. Saves from a newer schema are also protected from overwrite. Write failures are logged and shown on screen; they are not reported as success.
 
@@ -189,7 +257,7 @@ If the main save is damaged, the game can recover the backup and shows a warning
 Click **Expeditions** on world selection or press **E**. Browse all nine grades, preview each mission and souvenir, and visit any unlocked location. **Play this grade** always starts ordinary practice, even with no marks. Locked routes explain how many more marks are needed.
 
 - A new mark represents a distinct **core leaf target** with an unaided Academy application check **and either** demonstrated readiness in explicitly related story practice **or** an unaided Academy independent check. Academy-only targets can therefore earn marks without a legacy generator. Story readiness retains its highest-authored-level requirements.
-- Because Academy examples are fixed, reward checks must be unaided on their first attempt, or recovered through a genuine unaided delayed-retention check after successful independent and application practice. Immediate retries, revealed help and early reviews cannot manufacture eligibility. Current failed, pending-help or assisted nonguided checks require support before a new mark.
+- Reward checks must have a current unaided first response on their form, or be recovered through a genuine unaided delayed-retention check after successful independent and application practice. Different generated mathematics can therefore establish first-response success after a previous miss; repeating the same mathematics cannot. Immediate retries, revealed help and early reviews cannot manufacture eligibility. Current failed, pending-help or assisted nonguided checks require support before a new mark.
 - New marks count in the **target's grade**. Multiple story skills related to the same target cannot farm it. Already-earned legacy skill marks remain permanent, and their tagged standards/children cannot also earn duplicate target marks. A later mistake or failed retention check does not revoke any earned mark, location or souvenir. Normal review scheduling continues.
 - The first, second and third distinct marks in a grade unlock that world's three locations and their souvenirs. Each souvenir is earned once at the unlock milestone, not for entering or replaying a mission. Stars, retries, assisted answers, lesson clicks and completed chapters alone cannot earn a mark.
 - Visiting starts a separate optional six-step story with normal adaptive questions, hints, stars and chapter-rating rules. The selected location appears in its introduction, play header and finale; completing it returns to the route browser. These are authored narrative missions, not new free-roaming environments or 27 new backgrounds.
@@ -216,6 +284,8 @@ Run `python -m curriculum.quality` or `python -m curriculum.quality --json`. The
 
 Currently all **1,424** assessment exemplars are constructible and accepted; **61** numeric `Compute` tasks have independently checked arithmetic. The other **1,363 tasks' mathematics** and all instructional prose remain unchecked by that arithmetic verifier. Human review is still required for standards-clause coverage, instructional correctness, hint usefulness, misconception handling, independent transfer, application/retention distinctness and Mathematical Practice rubrics. A successful CLI run is not curriculum certification.
 
+The CLI also exhaustively constructs the pilot's **85,893 stage renderings** (three renderings per per-lesson mathematical form) and independently checks their answers using inverse operations, cross multiplication, substitution or other exact properties. All have accepted, bounded-workspace exemplars. These are **not 85,893 distinct unseen problems**; exposure is shared across stages. Generator answer validation is separate from the course grader and does not prove that the prose, contexts, hints or assessment design are instructionally sound.
+
 ## Project layout
 
 - `math_adventure.py`: game content and rules (worlds, story, `MathSession`). It has no display side effects, so it can be tested headlessly.
@@ -225,7 +295,10 @@ Currently all **1,424** assessment exemplars are constructible and accepted; **6
 - `learning.py`: per-skill evidence, readiness, prerequisite metadata, difficulty and review scheduling.
 - `learner_intelligence.py`: source-aware decisions, audited related-practice links and combined reward eligibility.
 - `expeditions.py`: grandfathered skill marks, qualified target marks and 27 optional collectible stories.
-- `storage.py`: schema validation, legacy migration, atomic saves and backup recovery.
+- `storage.py`: schema validation, legacy migration, atomic saves, backup recovery and cross-interface conflict protection.
+- `accessibility.py`: validated local browser-access preferences (save schema 7).
+- `web_game.py`, `web_views.py`, `web/`: local semantic interface, shared-engine actions, native HTML mathematical controls, styles and optional local read-aloud.
+- `accessible_math.py`: diagram-given descriptions, shared spoken math formatting and browser mathematical text.
 - `manipulatives.py`: display-independent block models and value-preserving trades.
 - `representations.py`: shared exact block/fraction adapters and axis, Cartesian and construction transforms.
 - `interaction_ui.py`: reusable modal-tool input contract and base-ten workmat.
@@ -252,7 +325,7 @@ The stable identifiers (`UNIVERSE_ID`, `GAME_ID`), the `MathQuestion` data model
 
 The game remains supplementary, not a complete or certified curriculum. Academy instruction and independent constructions extend beyond the earlier block lessons, but finite tasks do not fulfill every standard clause. Freehand numeral formation, spoken counting, unrestricted proofs, arbitrary models, full ruler/protractor interactions and some graph types remain unsupported; per-lesson notes disclose the narrower evidence. Exact text checks are not general mathematical-expression or free-prose graders. Mathematical Practices still lack comprehensive grade-specific performance rubrics.
 
-The Academy still uses fixed examples. Its evidence now influences recommendations, story selection and new expedition rewards, but it does not inflate story readiness. Most legacy skills still need authored difficulty levels, prerequisites, alternate representations and misconception tags. Expeditions add stories and souvenirs, not character customization, boss assessments or free movement. Global offline speech controls and broader accessibility options remain future work.
+The Academy has fresh assessment families for 34 lessons, not its full 356-lesson inventory; its other lessons and guided examples remain fixed. Its evidence influences recommendations, story selection and new expedition rewards, but does not inflate story readiness. Most legacy skills still need authored difficulty levels, prerequisites, alternate representations and misconception tags. Full Mathematical Practices coverage, external instructional/outcome validation, accessibility validation and classroom infrastructure remain unfinished. Expeditions add stories and souvenirs, not character customization, boss assessments or free movement. The browser has an explicit local-only speech path; global offline speech controls for native Pygame remain future work.
 
 ## Tests
 
@@ -260,3 +333,13 @@ The Academy still uses fixed examples. Its evidence now influences recommendatio
 python -m pip install -r requirements.txt
 python -m unittest discover -s tests -v
 ```
+
+Browser development checks (Node is needed for testing only):
+
+```powershell
+npm ci
+npx playwright install chromium
+npm run test:accessibility
+```
+
+The browser runner starts and cleans up a temporary learner/server, scans pages with axe, submits all ten response modes using keyboard-operable controls, and checks focused feedback, 200% text/high contrast, 320 CSS-pixel reflow, no-JavaScript grading, local-only opt-in speech and absence of external runtime requests. Python tests cover schema migration, exact shared grading, stale forms, fresh/help evidence and conflicting saves. These are bounded automated checks in Chromium on Windows, **not an accessibility conformance report or AT/user study**.

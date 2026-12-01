@@ -1,7 +1,7 @@
 """Source-aware instructional decisions, never a blended mastery percentage.
 
 Audit links identify related practice, not fulfillment of a leaf standard.
-Fixed Academy checks and fresh story questions retain separate denominators.
+Academy form evidence and fresh story questions retain separate denominators.
 """
 from __future__ import annotations
 
@@ -63,6 +63,13 @@ class LearnerIntelligence:
                    for stage in TASK_STAGES if stage != "guided"
                    and (record := self.academy.evidence(lesson, stage)) is not None)
 
+    def _needs_fresh_confirmation(self, lesson: CourseLesson, stage: str) -> bool:
+        record = self.academy.evidence(lesson, stage)
+        state = self.academy.forms.get(record.instance_id) if record is not None else None
+        return bool(current_unaided(record) and record is not None and state is not None
+                    and state.family != "fixed" and not record.last_first_unaided
+                    and record.delayed_at != record.last_at)
+
     def _lesson_action(self, lesson: CourseLesson, now: float) -> LearningAction:
         def action(stage: str, reason: str) -> LearningAction:
             return LearningAction("academy", lesson.grade, reason, lesson.id, stage)
@@ -74,10 +81,14 @@ class LearnerIntelligence:
             stage, record = max(failures, key=lambda item: item[1].last_at)
             if (guided is not None and guided.last_correct and not record.pending_help
                     and guided.last_at > record.last_at):
-                return action(stage, "Guided support is complete. Retry the indicated check; fixed-task repeats remain identified.")
+                return action(stage, "Guided support is complete. Retry the indicated check; new forms and repeats stay distinct.")
             return action("guided", "An Academy check needs support. Rebuild the idea before another independent check.")
         if self.academy.retention_due(lesson, now):
             return action("retention", "Academy independent and application checks are due for delayed review.")
+        for stage in ("independent", "application"):
+            if self._needs_fresh_confirmation(lesson, stage):
+                return action(stage, "That success repeated a seen form. Try new numbers if available; "
+                              "otherwise keep practicing and return for delayed review.")
         independent = self.academy.evidence(lesson, "independent")
         application = self.academy.evidence(lesson, "application")
         if current_unaided(independent) and not current_unaided(application):
@@ -112,7 +123,8 @@ class LearnerIntelligence:
                                       skill_key=foundation.key)
         lessons = self.linked(key)
         for lesson in lessons:
-            if self._support(lesson) or self.academy.retention_due(lesson, now):
+            if (self._support(lesson) or self.academy.retention_due(lesson, now)
+                    or any(self._needs_fresh_confirmation(lesson, stage) for stage in ("independent", "application"))):
                 return self._lesson_action(lesson, now)
         for lesson in lessons:
             if not (current_unaided(self.academy.evidence(lesson, "independent"))
@@ -150,6 +162,9 @@ class LearnerIntelligence:
             return self._lesson_action(min(due, key=lambda lesson: max(
                 record.last_at for stage in TASK_STAGES
                 if (record := self.academy.evidence(lesson, stage)) is not None)), now)
+        for lesson in lessons:
+            if any(self._needs_fresh_confirmation(lesson, stage) for stage in ("independent", "application")):
+                return self._lesson_action(lesson, now)
         for lesson in lessons:
             if (current_unaided(self.academy.evidence(lesson, "independent"))
                     and not current_unaided(self.academy.evidence(lesson, "application"))):
@@ -211,9 +226,9 @@ class LearnerIntelligence:
                            and application is not None
                            and retention.last_at >= max(independent.last_at, application.last_at))
             application_ready = (current_unaided(application) and application is not None
-                                 and (application.first_unaided or delayed))
+                                 and (application.last_first_unaided or delayed))
             independent_ready = (current_unaided(independent) and independent is not None
-                                 and (independent.first_unaided or delayed))
+                                 and (independent.last_first_unaided or delayed))
             if application_ready and (independent_ready or self._story_ready(lesson)):
                 result.append(lesson.id)
         return tuple(result)
@@ -226,3 +241,12 @@ class LearnerIntelligence:
         independent = sum(current_unaided(self.academy.evidence(lesson, "independent")) for lesson in lessons)
         applications = sum(current_unaided(self.academy.evidence(lesson, "application")) for lesson in lessons)
         return checks, independent, applications
+
+    def fresh_summary(self, grade: int, key: str | None = None) -> tuple[int, int, int]:
+        lessons = self.linked(key) if key is not None else tuple(
+            lesson for lesson in self.lessons.values() if lesson.grade == grade)
+        records = [record for lesson in lessons for stage in TASK_STAGES
+                   if (record := self.academy.evidence(lesson, stage)) is not None]
+        return (sum(record.fresh_first_attempts for record in records),
+                sum(record.fresh_first_correct for record in records),
+                sum(record.fresh_unaided for record in records))

@@ -1,0 +1,244 @@
+from dataclasses import replace
+from fractions import Fraction
+import json
+from pathlib import Path
+import random
+import re
+import tempfile
+import unittest
+
+from course_progress import CourseProgress, DAY
+from curriculum.assessments import (
+    BINDINGS, PARAMETER_STAGES, binding_for, build, choose, mathematical_key, parameter_pool,
+)
+from curriculum.assessment_validation import validate
+from curriculum.course import Response, check, load_course
+from curriculum.quality import validate_generated, witness, witness_is_constructible
+from learner_intelligence import LearnerIntelligence
+from learning import LearnerProfile
+from storage import SaveStore, new_save
+
+
+class FreshAssessmentTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.lessons = {lesson.id: lesson for lesson in load_course()}
+
+    def test_every_registered_family_has_constructible_independently_checked_stage_forms(self):
+        for key in BINDINGS:
+            lesson = self.lessons[key]
+            self.assertIsNotNone(binding_for(lesson))
+            pool = parameter_pool(key)
+            for stage in PARAMETER_STAGES:
+                for parameters in (pool[0], pool[len(pool)//2], pool[-1]):
+                    with self.subTest(lesson=key, stage=stage, parameters=parameters):
+                        instance = build(lesson, stage, parameters)
+                        validate(instance)
+                        self.assertTrue(witness_is_constructible(instance.task, witness(instance.task)))
+
+    def test_separate_oracle_rejects_bad_answers_even_when_the_grader_accepts_their_witness(self):
+        for key in BINDINGS:
+            instance = build(self.lessons[key], "application", parameter_pool(key)[0])
+            task = instance.task
+            if task.kind == "entry":
+                corrupted = replace(task, answers=(str(Fraction(task.answers[0])+1), *task.answers[1:]))
+            elif task.kind == "tiles":
+                corrupted = replace(task, counts=(task.counts[0]-1 if task.counts[0] else 1, *task.counts[1:]))
+            else:
+                corrupted = replace(task, start=task.start+1, stop=task.stop+1)
+            with self.subTest(lesson=key):
+                self.assertTrue(check(corrupted, witness(corrupted)))
+                with self.assertRaisesRegex(ValueError, "Independent mathematics"):
+                    validate(replace(instance, task=corrupted))
+
+    def test_cosmetic_stages_commutativity_and_equivalent_operands_do_not_create_novel_math(self):
+        pairs = (
+            ("binary", (0, 3, 5), (0, 5, 3)),
+            ("multiply", (3, 5), (5, 3)),
+            ("volume", (2, 3, 4), (4, 2, 3)),
+            ("fraction_add", (0, 1, 2, 1, 3), (0, 2, 6, 2, 4)),
+            ("fraction_times", (1, 2, 3), (2, 4, 3)),
+            ("powers", (0, 2, 3, -1), (0, 2, -1, 3)),
+        )
+        for family, left, right in pairs:
+            self.assertEqual(mathematical_key(family, left), mathematical_key(family, right))
+        lesson = self.lessons["3.OA.A.1"]
+        forms = [build(lesson, stage, parameter_pool(lesson.id)[0]) for stage in PARAMETER_STAGES]
+        self.assertEqual(len({form.mathematical_key for form in forms}), 1)
+        seen = {forms[0].mathematical_key}
+        self.assertNotIn(choose(lesson, "application", seen, random.Random(1)).mathematical_key, seen)
+
+    def test_domains_respect_reviewed_number_ranges_and_exclude_taught_facts(self):
+        for key, binding in BINDINGS.items():
+            blocked = {mathematical_key(binding.family, p) for p in binding.excluded}
+            pool = parameter_pool(key)
+            self.assertTrue(pool)
+            identities = [mathematical_key(binding.family, p) for p in pool]
+            self.assertEqual(len(identities), len(set(identities)))
+            self.assertFalse(blocked.intersection(identities))
+            for p in pool:
+                if key == "K.OA.A.5":
+                    op, a, b = p
+                    self.assertTrue(0 <= (a+b if op == 0 else a-b) <= 5)
+                elif key in ("1.OA.C.6", "2.OA.B.2"):
+                    op, a, b = p
+                    self.assertTrue(0 <= (a+b if op == 0 else a-b) <= 20)
+                elif key == "K.NBT.A.1":
+                    self.assertIn(p[0], range(11, 20))
+                elif key == "3.NF.A.1":
+                    self.assertIn(p[1], (2, 3, 4, 6, 8))
+                elif key == "4.NF.B.3a":
+                    self.assertEqual(p[2], p[4])
+
+    def test_changed_or_unsupported_content_stays_authored_and_stale_bindings_fail_quality(self):
+        lesson = self.lessons["3.OA.A.1"]
+        changed = replace(lesson, worked=lesson.worked + " Changed.")
+        self.assertIsNone(binding_for(changed))
+        self.assertIsNone(CourseProgress().offer(changed, "independent", now=1000))
+        report = validate_generated((changed,))
+        self.assertTrue(report.has_errors)
+        self.assertEqual(report.findings[0].code, "stale_generator_binding")
+        self.assertIsNone(CourseProgress().offer(self.lessons["ENRICH.3"], "application", now=1000))
+        with self.assertRaises(ValueError):
+            build(lesson, "guided", parameter_pool(lesson.id)[0])
+        with self.assertRaises(ValueError):
+            build(lesson, "independent", (9999, 9999))
+
+    def test_fraction_prompts_preserve_same_grade_four_and_unlike_grade_five_units(self):
+        for key in ("4.NF.B.3a", "5.NF.A.1"):
+            for p in parameter_pool(key):
+                _, a, b, c, d = p
+                for stage in PARAMETER_STAGES:
+                    prompt = build(self.lessons[key], stage, p).task.prompt
+                    displayed = re.findall(r"(\d+)/(\d+)", prompt)
+                    self.assertCountEqual(displayed, [(str(a), str(b)), (str(c), str(d))])
+                    self.assertEqual(displayed[0][1] == displayed[1][1], key.startswith("4."))
+
+
+class FreshEvidenceTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.lessons = load_course()
+        cls.lesson = next(lesson for lesson in cls.lessons if lesson.id == "3.OA.A.1")
+
+    def setUp(self):
+        self.profile = CourseProgress()
+
+    def offer(self, stage="independent", now=1000, new=False):
+        return self.profile.offer(self.lesson, stage, now=now, new=new, rng=random.Random(3))
+
+    def answer(self, instance, now, correct=True):
+        response = witness(instance.task) if correct else Response(entries=["-999"])
+        return self.profile.record(self.lesson, instance.stage, correct, response, now=now, instance=instance)
+
+    def test_pending_form_and_hint_survive_atomic_restart_but_a_new_form_starts_unaided(self):
+        first = self.offer()
+        self.profile.help_used(self.lesson, "independent", first)
+        with tempfile.TemporaryDirectory() as directory:
+            store = SaveStore(Path(directory) / "save.json")
+            saved = new_save()
+            saved["course"] = self.profile.to_data()
+            store.write(saved)
+            self.profile = CourseProgress.from_data(store.load()["course"])
+        self.assertEqual(self.offer(now=1001), first)
+        record = self.answer(first, 1002)
+        self.assertEqual((record.fresh_first_attempts, record.fresh_first_correct, record.fresh_unaided), (1, 1, 0))
+        second = self.offer(now=1003, new=True)
+        self.assertNotEqual(first.mathematical_key, second.mathematical_key)
+        record = self.answer(second, 1004)
+        self.assertEqual((record.fresh_first_attempts, record.fresh_first_correct, record.fresh_unaided), (2, 2, 1))
+        self.assertTrue(record.last_first_unaided)
+        self.assertFalse(record.first_unaided)
+
+    def test_retries_do_not_farm_rewards_but_first_success_on_new_math_can_recover(self):
+        independent = self.offer()
+        self.answer(independent, 1001)
+        application = self.offer("application", 1002)
+        self.answer(application, 1003, False)
+        self.answer(application, 1004)
+        engine = LearnerIntelligence(LearnerProfile(), self.profile, self.lessons)
+        self.assertNotIn(self.lesson.id, engine.reward_targets())
+        self.assertEqual(engine.next_action(3, 1005).stage, "application")
+        self.assertIn("seen form", engine.next_action(3, 1005).reason)
+        fresh = self.offer("application", 1005, True)
+        record = self.answer(fresh, 1006)
+        self.assertTrue(record.last_first_unaided)
+        self.assertIn(self.lesson.id, engine.reward_targets())
+        self.assertEqual(engine.fresh_summary(3), (3, 2, 2))
+        self.assertEqual(engine.story.skills, {})
+        self.answer(fresh, 1007)
+        self.assertEqual(engine.fresh_summary(3), (3, 2, 2))
+        self.assertNotIn(self.lesson.id, engine.reward_targets())
+
+    def test_retention_seen_early_cannot_become_delayed_evidence_by_waiting_with_it_open(self):
+        self.answer(self.offer(), 1001)
+        self.answer(self.offer("application", 1002), 1003)
+        early = self.offer("retention", 1004)
+        self.profile = CourseProgress.from_data(self.profile.to_data())
+        self.assertEqual(self.offer("retention", 1004 + DAY), early)
+        record = self.answer(early, 1005 + DAY)
+        self.assertEqual(record.delayed_at, 0)
+        fresh = self.offer("retention", 1006 + 2*DAY, True)
+        self.assertNotEqual(early.mathematical_key, fresh.mathematical_key)
+        record = self.answer(fresh, 1007 + 2*DAY)
+        self.assertEqual(record.delayed_at, 1007 + 2*DAY)
+
+    def test_abandoned_exposures_are_shared_across_stages_and_exhaustion_is_explicit(self):
+        lesson = next(lesson for lesson in self.lessons if lesson.id == "K.NBT.A.1")
+        keys = set()
+        for i in range(len(parameter_pool(lesson.id))):
+            instance = self.profile.offer(lesson, "independent", now=1000+i, new=True)
+            self.assertNotIn(instance.mathematical_key, keys)
+            keys.add(instance.mathematical_key)
+        self.assertEqual(self.profile.offer(lesson, "independent", now=1100, new=True), instance)
+        with self.assertRaisesRegex(ValueError, "All reviewed fresh forms"):
+            self.profile.offer(lesson, "application", now=1101)
+        record = self.profile.record(lesson, "application", True, witness(lesson.application), now=1102)
+        self.assertEqual(record.fresh_first_attempts, 0)
+
+    def test_form_provenance_clock_and_grading_mismatches_are_rejected(self):
+        first = self.offer()
+        with self.assertRaises(ValueError):
+            self.answer(first, 999)
+        with self.assertRaises(ValueError):
+            self.profile.record(self.lesson, "independent", True, Response(), now=1001, instance=first)
+        second = self.offer(now=1002, new=True)
+        with self.assertRaises(ValueError):
+            self.answer(first, 1003)
+        self.answer(second, 1004)
+        data = self.profile.to_data()
+        data["active"][self.lesson.id]["application"] = second.id
+        with self.assertRaises(ValueError):
+            CourseProgress.from_data(data)
+
+    def test_retired_generator_does_not_erase_history_or_corrupt_fixed_form_counts(self):
+        fixed_response = witness(self.lesson.independent)
+        self.profile.record(self.lesson, "independent", True, fixed_response, now=999)
+        self.answer(self.offer(), 1001)
+        changed = replace(self.lesson, worked=self.lesson.worked + " Revised.")
+        self.assertIsNone(self.profile.evidence(changed, "independent"))
+        record = self.profile.record(changed, "independent", True, fixed_response, now=1002)
+        self.assertEqual((record.attempts, record.fresh_first_attempts), (3, 1))
+        self.assertFalse(record.last_first_unaided)
+        restored = CourseProgress.from_data(self.profile.to_data())
+        self.assertEqual(restored.to_data(), self.profile.to_data())
+
+    def test_version_five_migration_preserves_fixed_history_without_inventing_fresh_success(self):
+        self.profile.record(self.lesson, "independent", True, witness(self.lesson.independent), now=1000)
+        old = self.profile.to_data()
+        del old["forms"], old["active"]
+        record = old["lessons"][self.lesson.id]["independent"]
+        for field in ("instance_id", "last_first_unaided", "fresh_first_attempts", "fresh_first_correct", "fresh_unaided"):
+            del record[field]
+        saved = new_save()
+        saved.update(schema_version=5, course=old)
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "save.json"
+            path.write_text(json.dumps(saved), encoding="utf-8")
+            self.profile = CourseProgress.from_data(SaveStore(path).load()["course"])
+        self.assertEqual(self.profile.evidence(self.lesson, "independent").fresh_first_attempts, 0)
+        self.profile.record(self.lesson, "independent", True, witness(self.lesson.independent), now=1001)
+        self.assertFalse(self.profile.evidence(self.lesson, "independent").last_first_unaided)
+        fresh = self.offer(now=1002)
+        record = self.answer(fresh, 1003)
+        self.assertEqual((record.attempts, record.fresh_first_attempts, record.fresh_unaided), (3, 1, 1))

@@ -394,11 +394,75 @@ class CourseWorkspaceTests(unittest.TestCase):
         self.assertFalse(self.profile.evidence(current, "independent").first_unaided)
         self.assertEqual(self.profile.evidence(current, "independent").assisted_attempts, 1)
 
+    def test_fresh_reset_restart_and_keyboard_controls_preserve_form_identity_and_help(self):
+        import pygame
+        current = next(item for item in load_course() if item.id == "3.OA.A.1")
+        self.tool.open(current, 4)
+        first = self.tool.assessment
+        self.tool.perform("hint")
+        self.tool.perform("reset")
+        self.assertEqual(self.tool.assessment, first)
+        self.tool.profile = self.profile = CourseProgress.from_data(self.profile.to_data())
+        self.tool.open(current, 4)
+        self.assertEqual(self.tool.assessment, first)
+        self.tool.response = witness(self.tool.task)
+        self.tool.submit()
+        self.assertEqual(self.profile.evidence(current, "independent").fresh_unaided, 0)
+        self.tool.handle_key(pygame.K_F7)
+        fresh = self.tool.assessment
+        self.assertNotEqual(first.mathematical_key, fresh.mathematical_key)
+        self.tool.handle_key(pygame.K_F8)
+        self.assertIsNone(self.tool.assessment)
+        self.assertEqual(self.tool.task, current.independent)
+        self.tool.handle_key(pygame.K_F8)
+        self.assertEqual(self.tool.assessment, fresh)
+        self.tool.response = witness(self.tool.task)
+        self.tool.submit()
+        self.assertEqual(self.profile.evidence(current, "independent").fresh_unaided, 1)
+        self.tool.draw(self.surface)
+        self.assertIn("new_problem", self.tool.buttons)
+        self.assertIn("Fresh-form first responses", self.tool.evidence_text(current))
+
+    def test_fresh_domain_exhaustion_offers_explicit_authored_access_without_fake_novelty(self):
+        from curriculum.assessments import parameter_pool
+        current = next(item for item in load_course() if item.id == "K.NBT.A.1")
+        self.tool.open(current, 4)
+        for _ in range(len(parameter_pool(current.id))):
+            self.tool.perform("new_problem")
+        self.assertTrue(self.tool.error)
+        self.assertIn("No unseen forms", self.tool.message)
+        with self.assertLogs(level="ERROR"):
+            self.tool.set_stage(5)
+        self.assertIsNone(self.tool.assessment)
+        self.assertTrue(self.tool.error)
+        self.assertIn("Showing fixed authored practice", self.tool.message)
+        self.tool.response = witness(self.tool.task)
+        self.tool.submit()
+        self.assertTrue(self.tool.solved)
+        self.assertEqual(self.profile.evidence(current, "application").fresh_first_attempts, 0)
+
+    def test_reviewed_fresh_workspaces_render_and_check_the_actual_generated_task(self):
+        from curriculum.assessments import BINDINGS, PARAMETER_STAGES
+        for current in load_course():
+            if current.id not in BINDINGS:
+                continue
+            for index, stage in enumerate(PARAMETER_STAGES, 4):
+                with self.subTest(lesson=current.id, stage=stage):
+                    self.tool.open(current, index)
+                    self.assertIsNotNone(self.tool.assessment)
+                    self.tool.response = witness(self.tool.task)
+                    self.tool.draw(self.surface)
+                    self.tool.submit()
+                    self.assertTrue(self.tool.solved)
+                    self.assertEqual(self.profile.evidence(current, stage).fresh_first_attempts, 1)
+
     def test_all_authored_workspaces_render_and_check_actual_responses(self):
         for current in load_course():
             for index, stage in enumerate(TASK_STAGES, 3):
                 with self.subTest(lesson=current.id, stage=stage):
                     self.tool.open(current, index)
+                    if self.tool.assessment is not None:
+                        self.tool.perform("toggle_authored")
                     self.tool.draw(self.surface)
                     self.tool.response = witness(current.task(stage))
                     self.tool.draw(self.surface)

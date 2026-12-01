@@ -2,15 +2,19 @@
 from __future__ import annotations
 
 import json
+from contextlib import contextmanager
+import hashlib
 import os
 from pathlib import Path
 import tempfile
+from typing import Generator
 
 from learning import JSONValue, LearnerProfile
 from expeditions import ExpeditionProgress
 from course_progress import CourseProgress
+from accessibility import AccessibilitySettings
 
-SCHEMA_VERSION = 5
+SCHEMA_VERSION = 7
 
 
 class SaveError(Exception):
@@ -23,7 +27,8 @@ class SaveVersionError(SaveError):
 
 def new_save() -> dict[str, JSONValue]:
     return {"schema_version": SCHEMA_VERSION, "worlds": {}, "stars": 0, "learning": {},
-            "expeditions": ExpeditionProgress().to_data(), "course": {}}
+            "expeditions": ExpeditionProgress().to_data(), "course": {},
+            "accessibility": AccessibilitySettings().to_data()}
 
 
 def validate_save(data: JSONValue) -> dict[str, JSONValue]:
@@ -50,7 +55,7 @@ def validate_save(data: JSONValue) -> dict[str, JSONValue]:
         expeditions = dict(expeditions, applications=[])
     course = data.get("course", {}) if version < 4 else data.get("course")
     legacy_lessons = course.get("lessons") if isinstance(course, dict) else None
-    if version < 5 and isinstance(course, dict) and isinstance(legacy_lessons, dict):
+    if version < 6 and isinstance(course, dict) and isinstance(legacy_lessons, dict):
         course = dict(course)
         migrated_lessons: dict[str, JSONValue] = {}
         for key, stages in legacy_lessons.items():
@@ -60,13 +65,20 @@ def validate_save(data: JSONValue) -> dict[str, JSONValue]:
             for stage, record in stages.items():
                 if not isinstance(record, dict):
                     raise ValueError("Invalid legacy course record")
-                migrated[stage] = dict(record, last_assisted=bool(record.get("assisted_attempts")))
+                last_assisted = bool(record.get("assisted_attempts")) if version < 5 else record.get("last_assisted")
+                migrated[stage] = dict(record, last_assisted=last_assisted, instance_id="",
+                    last_first_unaided=(record.get("attempts") == 1 and record.get("first_unaided") is True
+                                       and record.get("last_correct") is True and last_assisted is False),
+                    fresh_first_attempts=0, fresh_first_correct=0, fresh_unaided=0)
             migrated_lessons[key] = migrated
         course["lessons"] = migrated_lessons
+        course["forms"], course["active"] = {}, {}
     ExpeditionProgress.from_data(expeditions)
     CourseProgress.from_data(course)
+    preferences = data.get("accessibility", AccessibilitySettings().to_data()) if version < 7 else data.get("accessibility")
+    settings = AccessibilitySettings.from_data(preferences)
     return dict(data, schema_version=SCHEMA_VERSION, stars=stars, worlds=worlds, learning=learning,
-                expeditions=expeditions, course=course)
+                expeditions=expeditions, course=course, accessibility=settings.to_data())
 
 
 class SaveStore:
@@ -76,6 +88,37 @@ class SaveStore:
         self.notice = ""
         self.blocked = False
         self.recovered = False
+        self._revision: bytes | None = None
+
+    def _signature(self) -> bytes | None:
+        try:
+            return hashlib.sha256(self.path.read_bytes()).digest()
+        except FileNotFoundError:
+            return None
+
+    @contextmanager
+    def _exclusive(self) -> Generator[None, None, None]:
+        try:
+            with self.path.with_name(self.path.name + ".lock").open("a+b") as handle:
+                if not handle.seek(0, os.SEEK_END):
+                    handle.write(b"\0")
+                    handle.flush()
+                handle.seek(0)
+                if os.name == "nt":
+                    import msvcrt
+                    msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+                else:
+                    import fcntl
+                    fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                try:
+                    yield
+                finally:
+                    if os.name == "nt":
+                        msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
+                    else:
+                        fcntl.flock(handle, fcntl.LOCK_UN)
+        except OSError as error:
+            raise SaveError(f"Cannot access progress exclusively (another window may be saving): {error}") from error
 
     @staticmethod
     def _read(path: Path) -> dict[str, JSONValue]:
@@ -86,6 +129,12 @@ class SaveStore:
             raise SaveError(f"Cannot read {path.name}: {error}") from error
 
     def load(self) -> dict[str, JSONValue]:
+        with self._exclusive():
+            data = self._load_unlocked()
+            self._revision = self._signature()
+            return data
+
+    def _load_unlocked(self) -> dict[str, JSONValue]:
         try:
             if not self.path.exists() and not self.backup.exists():
                 return new_save()
@@ -123,6 +172,14 @@ class SaveStore:
     def write(self, data: dict[str, JSONValue]) -> None:
         if self.blocked:
             raise SaveError("Saving is disabled because the existing save could not be safely loaded.")
+        with self._exclusive():
+            if self._signature() != self._revision:
+                raise SaveError("Another instance changed this save. Close other game windows and restart "
+                                "before saving; progress was not overwritten.")
+            self._write_unlocked(data)
+            self._revision = self._signature()
+
+    def _write_unlocked(self, data: dict[str, JSONValue]) -> None:
         try:
             current = validate_save(data)
             text = json.dumps(current, indent=2, allow_nan=False)

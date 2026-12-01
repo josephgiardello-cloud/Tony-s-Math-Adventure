@@ -227,6 +227,7 @@ class GuidedGameIntegrationTests(unittest.TestCase):
         cls.addClassCleanup(pygame.quit)
 
     def setUp(self):
+        self.game.store.load()
         self.game.learner = LearnerProfile()
         self.game.expeditions = ExpeditionProgress()
         self.game.course_progress = CourseProgress()
@@ -250,9 +251,9 @@ class GuidedGameIntegrationTests(unittest.TestCase):
         game.handle_key(pygame.K_c)
         tool = game.interaction
         self.assertIsInstance(tool, CourseTool)
-        current = next(lesson for lesson in tool.lessons if lesson.id == "3.NF.A.1")
+        current = next(lesson for lesson in tool.lessons if lesson.id == "3.OA.A.1")
         tool.open(current, 4)
-        for index, value in enumerate(current.independent.answers):
+        for index, value in enumerate(tool.task.answers):
             tool.field = index
             game.handle_event(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_1))
             game.handle_event(pygame.event.Event(pygame.TEXTINPUT, text=value))
@@ -352,7 +353,7 @@ class GuidedGameIntegrationTests(unittest.TestCase):
         self.assertIn("unaided Academy check", tool.message)
         self.assertEqual(game.learner.to_data(), before)
         game.draw()
-        tool.response = witness(lesson.application)
+        tool.response = witness(tool.task)
         tool.submit()
         self.assertTrue(tool.solved)
         restored = SaveStore(game_ui.SAVE_PATH).load()
