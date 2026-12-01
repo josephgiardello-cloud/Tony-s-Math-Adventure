@@ -41,6 +41,8 @@ def task_fingerprint(lesson: CourseLesson, stage: str) -> str:
         signature += repr(("answer_formats", task.answer_formats))
     if task.answer_multiples:
         signature += repr(("answer_multiples", task.answer_multiples))
+    if task.order_dependencies:
+        signature += repr(("order_dependencies", task.order_dependencies))
     if task.vertical_split:
         signature += repr(("vertical_split", task.vertical_split))
     if task.blue_tens_rows:

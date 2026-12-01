@@ -123,6 +123,73 @@ class FreshAssessmentTests(unittest.TestCase):
         assert new_form is not None
         self.assertNotEqual(old_form.mathematical_key, new_form.mathematical_key)
 
+    def test_ribbon_explanation_revision_invalidates_evidence_but_retains_exposure(self):
+        lesson = self.lessons["6.EE.B.7"]
+        old_task = replace(lesson.application, explanation="Undo multiplication by dividing both sides by the nonzero coefficient; verify by substitution. The result is 3/2.")
+        legacy = replace(lesson, application=old_task)
+        original = replace(BINDINGS[lesson.id], source=source_fingerprint(legacy))
+        self.assertEqual(original.source, "62a302678197067f2b35c60285a7431a30a1e22f993d774cb0d8fac55ba766d0")
+        self.assertIsNone(binding_for(legacy))
+        self.assertIsNotNone(binding_for(lesson))
+        excluded = mathematical_key("one_step", (0, 1, 2, 2, 1))
+        self.assertNotIn(excluded, {mathematical_key("one_step", p) for p in parameter_pool(lesson.id)})
+        progress = CourseProgress()
+        progress.record(legacy, "application", True, witness(old_task), now=999)
+        self.assertIsNone(progress.evidence(lesson, "application"))
+        with patch.dict(BINDINGS, {lesson.id: original}):
+            old_form = progress.offer(legacy, "independent", now=1000, rng=random.Random(3))
+            self.assertIsNotNone(old_form)
+            assert old_form is not None
+            progress.record(legacy, "independent", True, witness(old_form.task), now=1001, instance=old_form)
+        self.assertIsNone(progress.evidence(lesson, "independent"))
+        new_form = progress.offer(lesson, "independent", now=1002, rng=random.Random(3))
+        self.assertIsNotNone(new_form)
+        assert new_form is not None
+        self.assertNotEqual(old_form.mathematical_key, new_form.mathematical_key)
+
+    def test_equal_sharing_revision_invalidates_evidence_but_retains_exposure(self):
+        lesson = self.lessons["3.OA.A.2"]
+        old_task = replace(lesson.guided, prompt="Share 56 beads among 7 bags. How many per bag?")
+        legacy = replace(lesson, guided=old_task)
+        original = replace(BINDINGS[lesson.id], source=source_fingerprint(legacy))
+        self.assertEqual(original.source, "af2301166f18161f2d435c306276ce8f43b26844062da31b85b96af626620474")
+        self.assertIsNone(binding_for(legacy))
+        self.assertIsNotNone(binding_for(lesson))
+        excluded = mathematical_key("divide", (56, 7))
+        self.assertNotIn(excluded, {mathematical_key("divide", p) for p in parameter_pool(lesson.id)})
+        progress = CourseProgress()
+        progress.record(legacy, "guided", True, witness(old_task), now=999)
+        self.assertIsNone(progress.evidence(lesson, "guided"))
+        with patch.dict(BINDINGS, {lesson.id: original}):
+            old_form = progress.offer(legacy, "independent", now=1000, rng=random.Random(3))
+            self.assertIsNotNone(old_form)
+            assert old_form is not None
+            progress.record(legacy, "independent", True, witness(old_form.task), now=1001, instance=old_form)
+        self.assertIsNone(progress.evidence(lesson, "independent"))
+        new_form = progress.offer(lesson, "independent", now=1002, rng=random.Random(3))
+        self.assertIsNotNone(new_form)
+        assert new_form is not None
+        self.assertNotEqual(old_form.mathematical_key, new_form.mathematical_key)
+
+    def test_ten_neighbor_revision_invalidates_fresh_evidence_and_retains_exposure(self):
+        lesson = self.lessons["1.NBT.C.5"]
+        legacy = replace(lesson, application=replace(lesson.application, prompt="Order a number with its ten-neighbors."))
+        original = replace(BINDINGS[lesson.id], source=source_fingerprint(legacy))
+        self.assertEqual(original.source, "849f4672ace1b1f92e1ad077703273cbfccdb41a9b55ce388ac7e08518311db0")
+        self.assertIsNone(binding_for(legacy))
+        self.assertIsNotNone(binding_for(lesson))
+        progress = CourseProgress()
+        with patch.dict(BINDINGS, {lesson.id: original}):
+            old_form = progress.offer(legacy, "independent", now=1000, rng=random.Random(3))
+            self.assertIsNotNone(old_form)
+            assert old_form is not None
+            progress.record(legacy, "independent", True, witness(old_form.task), now=1001, instance=old_form)
+        self.assertIsNone(progress.evidence(lesson, "independent"))
+        new_form = progress.offer(lesson, "independent", now=1002, rng=random.Random(3))
+        self.assertIsNotNone(new_form)
+        assert new_form is not None
+        self.assertNotEqual(old_form.mathematical_key, new_form.mathematical_key)
+
     def test_counting_prompt_revision_invalidates_fresh_evidence_and_retains_exposure(self):
         lesson = self.lessons["K.CC.A.2"]
         legacy = replace(lesson,

@@ -82,7 +82,7 @@
     "worked": "Thirty-five buttons in five equal jars means 35÷5=7 buttons per jar, because 5×7=35.",
     "guided": {
       "kind": "entry",
-      "prompt": "Share 56 beads among 7 bags. How many per bag?",
+      "prompt": "Share 56 beads equally among 7 bags. How many per bag?",
       "hint": "Use the related multiplication fact.",
       "explanation": "The quotient is the missing factor.",
       "labels": [
@@ -2163,7 +2163,7 @@
     },
     "independent": {
       "kind": "entry",
-      "prompt": "A four-sided figure with equal sides and no right angles can be which category?",
+      "prompt": "A four-sided figure with equal sides and no right angles is a rhombus or a rectangle? Enter one.",
       "hint": "Use equal side lengths; right angles are not required.",
       "explanation": "A rhombus has four equal sides.",
       "labels": [
@@ -4697,18 +4697,24 @@
       ],
       "answers": [
         "2 times (9 + 4)"
+      ],
+      "answer_formats": [
+        "expression"
       ]
     },
     "independent": {
-      "kind": "entry",
-      "prompt": "Interpret 5 * (7 + 3): what single quantity is multiplied by five?",
+      "kind": "select",
+      "prompt": "Interpret 5 * (7 + 3): select the quantity being multiplied.",
       "hint": "Read the parentheses as one quantity.",
       "explanation": "Five groups of the sum.",
-      "labels": [
-        "quantity"
+      "cards": [
+        "the sum of 7 and 3",
+        "7",
+        "3",
+        "the product of 7 and 3"
       ],
-      "answers": [
-        "the sum of 7 and 3"
+      "answer": [
+        0
       ]
     },
     "application": {
@@ -4721,18 +4727,24 @@
       ],
       "answers": [
         "8 times 6 - 5"
+      ],
+      "answer_formats": [
+        "expression"
       ]
     },
     "retention": {
-      "kind": "entry",
-      "prompt": "Interpret (12+4)÷2 without evaluating.",
+      "kind": "select",
+      "prompt": "Interpret (12+4)÷2 without evaluating. Select the matching description.",
       "hint": "Parentheses name the quantity being divided.",
       "explanation": "The sum is split into two equal parts.",
-      "labels": [
-        "quantity"
+      "cards": [
+        "the sum of 12 and 4 divided by 2",
+        "12 plus 4 divided by 2",
+        "the product of 12 and 4 divided by 2",
+        "the sum of 12 and 4 multiplied by 2"
       ],
-      "answers": [
-        "the sum of 12 and 4 divided by 2"
+      "answer": [
+        0
       ]
     },
     "misconception": "Do not ignore grouping symbols or evaluate left-to-right blindly.",

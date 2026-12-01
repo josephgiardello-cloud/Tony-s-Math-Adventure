@@ -888,7 +888,7 @@
     "guided": {
       "kind": "order",
       "prompt": "Arrange the justification for replacing E1 by E1+2E2.",
-      "hint": "Order the forward consequence, unchanged equation, and recovery argument.",
+      "hint": "Derive the new equation from the original pair and keep E2 available to recover E1.",
       "explanation": "Reversibility proves that the transformed system has exactly the same solutions.",
       "cards": [
         "Assume (x,y) satisfies E1 and E2",
@@ -901,6 +901,11 @@
         1,
         2,
         3
+      ],
+      "order_dependencies": [
+        [0, 1],
+        [1, 3],
+        [2, 3]
       ]
     },
     "independent": {
@@ -1273,7 +1278,7 @@
     "application": {
       "kind": "entry",
       "prompt": "For (x-4)^2, give the repeated real zero and multiplicity.",
-      "hint": "Compare the expression with a^2-b^2 and apply the identity carefully.",
+      "hint": "A squared linear factor has one zero; its exponent gives the multiplicity.",
       "explanation": "A useful rewrite exposes structure while preserving values; a numeric check does not replace the symbolic reasoning.",
       "labels": [
         "zero",
@@ -1355,7 +1360,7 @@
     },
     "retention": {
       "kind": "entry",
-      "prompt": "For x^2+5x+6, give the two positive integer constants in its linear factors.",
+      "prompt": "For x^2+5x+6, give the two positive integer constants in its linear factors in increasing order.",
       "hint": "Factor the trinomial, then set each factor to zero.",
       "explanation": "The factor pair multiplies to 6 and adds to 5; numeric entries check the two constants.",
       "labels": [
@@ -2693,7 +2698,7 @@
     },
     "application": {
       "kind": "entry",
-      "prompt": "For A(t)=100(1.01)^(12t), give monthly factor and percent growth.",
+      "prompt": "For A(t)=100(1.01)^(12t), with t in years, give monthly factor and percent growth.",
       "hint": "Compare the base with 1 and connect the difference to percent rate.",
       "explanation": "Base above 1 signals growth; a positive base below 1 signals decay.",
       "labels": [
@@ -3563,7 +3568,7 @@
     "application": {
       "kind": "entry",
       "prompt": "Classify 0*sqrt(7) as rational or irrational.",
-      "hint": "Assume the result rational and use rational closure to isolate the irrational term.",
+      "hint": "Evaluate the product before deciding whether it is a ratio of integers.",
       "explanation": "The claims depend on rational closure and the nonzero condition for the product rule.",
       "labels": [
         "classification"
@@ -3575,7 +3580,7 @@
     "retention": {
       "kind": "entry",
       "prompt": "Classify 4/5+2/3 as rational or irrational.",
-      "hint": "Assume the result rational and use rational closure to isolate the irrational term.",
+      "hint": "Use a common denominator, then consider whether the sum is a ratio of integers.",
       "explanation": "The claims depend on rational closure and the nonzero condition for the product rule.",
       "labels": [
         "classification"
@@ -3934,9 +3939,9 @@
     },
     "retention": {
       "kind": "entry",
-      "prompt": "A scatter of values doubles each equal step; choose linear or exponential model.",
-      "hint": "Substitute the input, then describe the result as predicted.",
-      "explanation": "A fitted value is a model prediction and may differ from actual data.",
+      "prompt": "At least 3 successive nonzero values are multiplied by 2 at each equal step; choose linear or exponential model.",
+      "hint": "Compare repeated ratios with repeated differences.",
+      "explanation": "A constant factor of 2 produces an exponential pattern; nonzero values give changing differences.",
       "labels": [
         "model_type"
       ],
@@ -4015,11 +4020,11 @@
     },
     "retention": {
       "kind": "entry",
-      "prompt": "If residuals form a clear U-shape, is a straight-line model likely missing a pattern? Answer yes or no.",
-      "hint": "Subtract predicted from observed, in that order.",
-      "explanation": "Residuals measure vertical prediction error; a pattern can reveal an unsuitable model.",
+      "prompt": "Residuals at equally spaced x-values are 4, 1, 0, 1, 4. Do they decrease and then increase, forming a U-shape? Enter yes or no.",
+      "hint": "Look for a low point with values decreasing before it and increasing after it.",
+      "explanation": "The residuals decrease to 0 and increase again. A systematic curve can indicate a missing feature in a linear model.",
       "labels": [
-        "missing_pattern"
+        "yes or no"
       ],
       "answers": [
         "yes"
@@ -4177,12 +4182,13 @@
     "discover": "A correlation coefficient near 1 indicates strong positive linear association; it does not prove that one variable causes the other.",
     "teaching": [
       "Read sign for direction and magnitude for strength of linear association.",
+      "For these exercises only, call |r| at least 0.8 strong, nonzero |r| at most 0.2 weak, and other nonzero magnitudes moderate; such labels depend on context.",
       "Connect r to scatterplot form and remember outliers can affect it; distinguish association from causation."
     ],
     "worked": "r=-0.9 indicates a strong negative linear association, not a causal mechanism.",
     "guided": {
       "kind": "entry",
-      "prompt": "Given r=0.92, describe the direction and strength of the linear association.",
+      "prompt": "For this exercise, |r| >= 0.8 is strong, 0 < |r| <= 0.2 is weak, and other nonzero magnitudes are moderate. Given r=0.92, enter direction then strength.",
       "hint": "Use sign for direction and distance from zero for strength.",
       "explanation": "Correlation describes linear association, not causation or every kind of relationship.",
       "labels": [
@@ -4194,7 +4200,7 @@
     },
     "independent": {
       "kind": "entry",
-      "prompt": "Given r=-0.15, describe the direction and strength of the linear association.",
+      "prompt": "For this exercise, |r| >= 0.8 is strong, 0 < |r| <= 0.2 is weak, and other nonzero magnitudes are moderate. Given r=-0.15, enter direction then strength.",
       "hint": "Use sign for direction and distance from zero for strength.",
       "explanation": "Correlation describes linear association, not causation or every kind of relationship.",
       "labels": [
@@ -4218,7 +4224,7 @@
     },
     "retention": {
       "kind": "entry",
-      "prompt": "Given r=-0.80, describe the direction and strength of the linear association.",
+      "prompt": "For this exercise, |r| >= 0.8 is strong, 0 < |r| <= 0.2 is weak, and other nonzero magnitudes are moderate. Given r=-0.80, enter direction then strength.",
       "hint": "Use sign for direction and distance from zero for strength.",
       "explanation": "Correlation describes linear association, not causation or every kind of relationship.",
       "labels": [
@@ -4247,7 +4253,7 @@
     "worked": "More sunscreen sales may accompany more sunburns; increased sun exposure can contribute to both, so association alone does not establish cause.",
     "guided": {
       "kind": "entry",
-      "prompt": "Ice cream sales and swimming incidents rise in summer. Does this alone prove ice cream causes incidents? Answer yes or no.",
+      "prompt": "Ice cream sales and swimming incidents rise in summer. Does this alone prove ice cream sales cause swimming incidents? Answer yes or no.",
       "hint": "Ask whether the data design rules out other explanations.",
       "explanation": "A third variable or coincidence can explain correlated measurements.",
       "labels": [
@@ -4259,11 +4265,11 @@
     },
     "independent": {
       "kind": "entry",
-      "prompt": "A controlled randomized experiment finds treatment changes outcome. Is causal evidence stronger than an observational correlation? Answer yes or no.",
-      "hint": "Ask whether the data design rules out other explanations.",
-      "explanation": "A third variable or coincidence can explain correlated measurements.",
+      "prompt": "In a randomized experiment, 70 of 100 assigned to treatment and 40 of 100 assigned to control improve. Is the observed treatment improvement rate higher? Answer yes or no.",
+      "hint": "Compare the improvement proportions in the two assigned groups.",
+      "explanation": "The observed rates are 70% and 40%. Random assignment can reduce confounding, but a difference alone does not establish a treatment effect.",
       "labels": [
-        "stronger_causal_evidence"
+        "higher_rate"
       ],
       "answers": [
         "yes"
@@ -4271,9 +4277,9 @@
     },
     "application": {
       "kind": "entry",
-      "prompt": "More umbrellas and traffic delays happen on rainy days. State whether rain is a plausible common cause, yes or no.",
-      "hint": "Ask whether the data design rules out other explanations.",
-      "explanation": "A third variable or coincidence can explain correlated measurements.",
+      "prompt": "The only causal links in a model are: rain causes umbrella use and rain causes traffic delays. Is rain a common cause of both outcomes? Enter yes or no.",
+      "hint": "Find the variable with an arrow to each outcome in the stated model.",
+      "explanation": "In this stated model rain causes both outcomes. Real data would need investigation before adopting the model.",
       "labels": [
         "common_cause"
       ],

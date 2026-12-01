@@ -202,6 +202,35 @@ class TaskAssessmentTests(unittest.TestCase):
         self.assertTrue(check(decimal, Response(entries=[".75"])))
         self.assertFalse(check(decimal, Response(entries=["3/4"])))
 
+    def test_expression_fields_preserve_grouping_and_accept_symbolic_answers(self):
+        lesson = next(item for item in load_course() if item.id == "5.OA.A.2")
+        for stage, accepted, rejected in (
+            ("guided", ("2*(9+4)", "(4+9)*2", "2(9+4)", "2 times (9 + 4)", "2×(9+4)"),
+             ("2*9+4", "26", "2*(9-4)", "2*(9+5)", "2**(9+4)", "2(9+4")),
+            ("application", ("8*6-5", "6×8−5", "8 times 6 - 5"),
+             ("8*(6-5)", "43", "8*6+5", "8*6-6", "8**6-5", "8*6-5;1")),
+        ):
+            question = lesson.task(stage)
+            with self.subTest(stage=stage):
+                for answer in accepted:
+                    self.assertTrue(check(question, Response(entries=[answer])), answer)
+                for answer in rejected:
+                    self.assertFalse(check(question, Response(entries=[answer])), answer)
+                old_question = replace(question, answer_formats=())
+                old_lesson = replace(lesson, **{stage: old_question})
+                progress = CourseProgress()
+                progress.record(old_lesson, stage, True, witness(old_question), now=1000)
+                self.assertIsNone(progress.evidence(lesson, stage))
+        invalid = (
+            {"answers": ["not an expression"]},
+            {"answers": ["3"]},
+            {"answers": ["2+3"], "answer_denominators": [2]},
+            {"answers": ["2+3"], "answer_multiples": [2]},
+        )
+        for fields in invalid:
+            with self.subTest(fields=fields), self.assertRaises(ValueError):
+                task("entry", labels=["expression"], answer_formats=["expression"], **fields)
+
     def test_terminating_decimal_questions_require_decimal_notation(self):
         lesson = next(item for item in load_course() if item.id == "7.NS.A.2d")
         for stage, decimal, fraction in (("guided", ".75", "3/4"), ("independent", ".875", "7/8"),
@@ -253,6 +282,45 @@ class TaskAssessmentTests(unittest.TestCase):
         self.assertTrue(check(selected, Response(indices=[2, 0])))
         self.assertFalse(check(selected, Response(indices=[0])))
         self.assertFalse(check(selected, Response(indices=[0, 2, 2])))
+
+    def test_partial_order_accepts_independent_steps_in_either_order(self):
+        cases = (("1.OA.D.7", "application", (2, 1, 0), (1, 0, 2)),
+                 ("8.G.B.6", "guided", (1, 2, 3, 0), (1, 3, 2, 0)),
+                 ("8.G.A.5", "guided", (1, 0, 2, 3), (0, 1, 2, 3)),
+                 ("8.G.A.5", "independent", (0, 1, 2, 3), (0, 2, 1, 3)),
+                 ("8.G.A.5", "application", (1, 3, 0, 2), (3, 1, 2, 0)))
+        lessons = {item.id: item for item in load_course()}
+        for key, stage, alternate, invalid in cases:
+            lesson = lessons[key]
+            question = lesson.task(stage)
+            with self.subTest(key=key):
+                self.assertTrue(check(question, Response(indices=list(question.answer))))
+                self.assertTrue(check(question, Response(indices=list(alternate))))
+                self.assertFalse(check(question, Response(indices=list(invalid))))
+                self.assertFalse(check(question, Response(indices=list(alternate[:-1]))))
+                self.assertFalse(check(question, Response(indices=[alternate[0]] * len(alternate))))
+                old_question = replace(question, order_dependencies=())
+                if key == "1.OA.D.7":
+                    old_question = replace(old_question, explanation="Left, right, then compare.")
+                if key == "8.G.A.5" and stage == "application":
+                    old_question = replace(old_question, hint="First obtain the apex interior angle, then use a linear pair.")
+                old_lesson = replace(lesson, **{stage: old_question})
+                self.assertNotEqual(source_fingerprint(old_lesson), source_fingerprint(lesson))
+                progress = CourseProgress()
+                progress.record(old_lesson, stage, True, witness(old_question), now=1000)
+                self.assertIsNone(progress.evidence(lesson, stage))
+
+    def test_order_dependencies_reject_invalid_metadata(self):
+        base = {"cards": ["a", "b", "c"], "answer": [0, 1, 2]}
+        for dependencies in ([], [[0, 0]], [[0, 3]], [[0, 1], [1, 0]],
+                             [[1, 0]], [[0, 1], [0, 1]], [[0]], [[True, 1]]):
+            with self.subTest(dependencies=dependencies), self.assertRaises(ValueError):
+                task("order", **base, order_dependencies=dependencies)
+        with self.assertRaises(ValueError):
+            task("select", **base, order_dependencies=[[0, 1]])
+        ordered = task("order", **base, order_dependencies=[[0, 2], [1, 2]])
+        self.assertTrue(check(ordered, Response(indices=[1, 0, 2])))
+        self.assertFalse(check(ordered, Response(indices=[0, 2, 1])))
 
     def test_tiles_check_shape_constraints_and_each_color_not_just_total(self):
         question = task("tiles", columns=3, rows=2, counts=[2, 2],

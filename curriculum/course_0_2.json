@@ -183,13 +183,13 @@
     },
     "retention": {
       "kind": "order",
-      "prompt": "Order the counting actions.",
+      "prompt": "Order the steps for counting an object and moving it aside.",
       "hint": "Match one new object to one count.",
       "explanation": "Point, count, then avoid revisiting it.",
       "cards": [
-        "Say the next count",
+        "Say the next count while pointing to it",
         "Point to one new object",
-        "Avoid counting it twice"
+        "Move it aside after saying the count"
       ],
       "answer": [
         1,
@@ -259,13 +259,13 @@
     },
     "retention": {
       "kind": "order",
-      "prompt": "Order the counting actions.",
+      "prompt": "Order the steps for counting an object and moving it aside.",
       "hint": "Match one new object to one count.",
       "explanation": "Point, count, then avoid revisiting it.",
       "cards": [
-        "Say the next count",
+        "Say the next count while pointing to it",
         "Point to one new object",
-        "Avoid counting it twice"
+        "Move it aside after saying the count"
       ],
       "answer": [
         1,
@@ -335,13 +335,13 @@
     },
     "retention": {
       "kind": "order",
-      "prompt": "Order the counting actions.",
+      "prompt": "Order the steps for counting an object and moving it aside.",
       "hint": "Match one new object to one count.",
       "explanation": "Point, count, then avoid revisiting it.",
       "cards": [
-        "Say the next count",
+        "Say the next count while pointing to it",
         "Point to one new object",
-        "Avoid counting it twice"
+        "Move it aside after saying the count"
       ],
       "answer": [
         1,
@@ -411,13 +411,13 @@
     },
     "retention": {
       "kind": "order",
-      "prompt": "Order the counting actions.",
+      "prompt": "Order the steps for counting an object and moving it aside.",
       "hint": "Match one new object to one count.",
       "explanation": "Point, count, then avoid revisiting it.",
       "cards": [
-        "Say the next count",
+        "Say the next count while pointing to it",
         "Point to one new object",
-        "Avoid counting it twice"
+        "Move it aside after saying the count"
       ],
       "answer": [
         1,
@@ -487,13 +487,13 @@
     },
     "retention": {
       "kind": "order",
-      "prompt": "Order the counting actions.",
+      "prompt": "Order the steps for counting an object and moving it aside.",
       "hint": "Match one new object to one count.",
       "explanation": "Point, count, then avoid revisiting it.",
       "cards": [
-        "Say the next count",
+        "Say the next count while pointing to it",
         "Point to one new object",
-        "Avoid counting it twice"
+        "Move it aside after saying the count"
       ],
       "answer": [
         1,
@@ -1113,7 +1113,7 @@
     "worked": "A lunchbox can be longer than a pencil and heavier than a paperclip; length and weight describe different measurable features.",
     "guided": {
       "kind": "select",
-      "prompt": "Select measurable features that could describe a lunchbox.",
+      "prompt": "Select features that describe the lunchbox's length, weight, or capacity.",
       "cards": [
         "length",
         "weight",
@@ -1144,7 +1144,7 @@
     },
     "application": {
       "kind": "select",
-      "prompt": "Choose more than one measurable feature of a ball.",
+      "prompt": "Select features that describe the ball's length or weight.",
       "cards": [
         "weight",
         "diameter",
@@ -1209,7 +1209,7 @@
     },
     "independent": {
       "kind": "select",
-      "prompt": "Select the correct direct comparison.",
+      "prompt": "Each object's length is given in units. Select every comparison that follows from those lengths.",
       "cards": [
         "A 7-unit strip is longer than a 4-unit strip",
         "A 3-unit string is heavier than a 5-unit string",
@@ -2370,7 +2370,7 @@
       "kind": "order",
       "prompt": "Arrange the equation-checking steps.",
       "hint": "Evaluate both sides before comparing.",
-      "explanation": "Left, right, then compare.",
+      "explanation": "Evaluate both sides in either order, then compare.",
       "cards": [
         "Compare the values",
         "Work out the left side",
@@ -2380,6 +2380,10 @@
         1,
         2,
         0
+      ],
+      "order_dependencies": [
+        [1, 0],
+        [2, 0]
       ]
     },
     "retention": {
@@ -2947,7 +2951,7 @@
     },
     "application": {
       "kind": "order",
-      "prompt": "Order a number with its ten-neighbors.",
+      "prompt": "Order a number with its ten-neighbors from least to greatest.",
       "cards": [
         "58",
         "48",
@@ -3081,14 +3085,14 @@
     },
     "independent": {
       "kind": "select",
-      "prompt": "Select sensible tool and unit matches.",
-      "hint": "Match tool scale to object.",
-      "explanation": "A ruler and meter stick fit the first two.",
+      "prompt": "Select each tool long enough to span the stated length in one placement.",
+      "hint": "Compare the tool length with the object length.",
+      "explanation": "The first two tools are at least as long as the stated lengths.",
       "cards": [
-        "Ruler for a small book",
-        "Meter stick for classroom wall",
-        "Centimeter for a long road",
-        "Foot for pencil length"
+        "30 cm ruler: 20 cm book",
+        "1 m meter stick: 1 m wall section",
+        "10 cm ruler: 20 cm pencil",
+        "1 ft ruler: 3 ft board"
       ],
       "answer": [
         0,
@@ -3159,14 +3163,14 @@
     },
     "independent": {
       "kind": "select",
-      "prompt": "Select sensible tool and unit matches.",
-      "hint": "Match tool scale to object.",
-      "explanation": "A ruler and meter stick fit the first two.",
+      "prompt": "Select each tool long enough to span the stated length in one placement.",
+      "hint": "Compare the tool length with the object length.",
+      "explanation": "The first two tools are at least as long as the stated lengths.",
       "cards": [
-        "Ruler for a small book",
-        "Meter stick for classroom wall",
-        "Centimeter for a long road",
-        "Foot for pencil length"
+        "30 cm ruler: 20 cm book",
+        "1 m meter stick: 1 m wall section",
+        "10 cm ruler: 20 cm pencil",
+        "1 ft ruler: 3 ft board"
       ],
       "answer": [
         0,
@@ -4633,7 +4637,7 @@
       "cards": [
         "Add 7 ones to 6 ones",
         "Regroup 13 ones as 1 ten and 3 ones",
-        "Add 2 tens to the remaining tens"
+        "Add 3 tens, 2 tens, and the regrouped ten to get 6 tens"
       ],
       "answer": [
         0,
@@ -4664,7 +4668,7 @@
       "kind": "order",
       "prompt": "Put the check for a subtraction strategy in order.",
       "cards": [
-        "Use addition to check the difference",
+        "Add the difference and the amount subtracted",
         "Subtract by place-value parts",
         "Compare the check with the starting number"
       ],
@@ -4710,14 +4714,14 @@
     },
     "independent": {
       "kind": "select",
-      "prompt": "Select sensible tool and unit matches.",
-      "hint": "Match tool scale to object.",
-      "explanation": "A ruler and meter stick fit the first two.",
+      "prompt": "Select each tool long enough to span the stated length in one placement.",
+      "hint": "Compare the tool length with the object length.",
+      "explanation": "The first two tools are at least as long as the stated lengths.",
       "cards": [
-        "Ruler for a small book",
-        "Meter stick for classroom wall",
-        "Centimeter for a long road",
-        "Foot for pencil length"
+        "30 cm ruler: 20 cm book",
+        "1 m meter stick: 1 m wall section",
+        "10 cm ruler: 20 cm pencil",
+        "1 ft ruler: 3 ft board"
       ],
       "answer": [
         0,
@@ -4848,14 +4852,14 @@
     "worked": "A pencil is plausibly measured in centimeters, while a room is better estimated in meters.",
     "guided": {
       "kind": "select",
-      "prompt": "Choose plausible estimates.",
-      "hint": "Consider the scale of each object.",
-      "explanation": "The first three are plausible.",
+      "prompt": "Use these benchmark ranges: pencil 10-25 cm, classroom 4-12 m, door 1-3 m, book 10-40 cm. Select estimates within their range.",
+      "hint": "Compare each estimate with its object's benchmark range.",
+      "explanation": "The first three estimates are inside the given ranges; 200 cm is over 40 cm.",
       "cards": [
         "Pencil about 18 cm",
         "Classroom about 8 m",
         "Door about 2 m",
-        "Book about 20 feet"
+        "Book about 200 cm"
       ],
       "answer": [
         0,
@@ -4879,14 +4883,14 @@
     },
     "application": {
       "kind": "select",
-      "prompt": "Choose a sensible unit.",
-      "hint": "Match unit size to object size.",
-      "explanation": "Meters fit rooms; centimeters fit small objects.",
+      "prompt": "For this activity, use centimeters for lengths up to 100 cm and meters for longer lengths. Select each matching unit.",
+      "hint": "Compare each stated length with 100 cm.",
+      "explanation": "The room is over 100 cm; the pencil and desk are not.",
       "cards": [
-        "Room width: meters",
-        "Pencil: centimeters",
-        "Road trip: inches",
-        "Desk: centimeters"
+        "Room width 400 cm: meters",
+        "Pencil 18 cm: centimeters",
+        "Walk 500 cm: centimeters",
+        "Desk 80 cm: centimeters"
       ],
       "answer": [
         0,
@@ -4944,14 +4948,14 @@
     },
     "independent": {
       "kind": "select",
-      "prompt": "Select sensible tool and unit matches.",
-      "hint": "Match tool scale to object.",
-      "explanation": "A ruler and meter stick fit the first two.",
+      "prompt": "Select each tool long enough to span the stated length in one placement.",
+      "hint": "Compare the tool length with the object length.",
+      "explanation": "The first two tools are at least as long as the stated lengths.",
       "cards": [
-        "Ruler for a small book",
-        "Meter stick for classroom wall",
-        "Centimeter for a long road",
-        "Foot for pencil length"
+        "30 cm ruler: 20 cm book",
+        "1 m meter stick: 1 m wall section",
+        "10 cm ruler: 20 cm pencil",
+        "1 ft ruler: 3 ft board"
       ],
       "answer": [
         0,
@@ -5022,14 +5026,14 @@
     },
     "independent": {
       "kind": "select",
-      "prompt": "Select sensible tool and unit matches.",
-      "hint": "Match tool scale to object.",
-      "explanation": "A ruler and meter stick fit the first two.",
+      "prompt": "Select each tool long enough to span the stated length in one placement.",
+      "hint": "Compare the tool length with the object length.",
+      "explanation": "The first two tools are at least as long as the stated lengths.",
       "cards": [
-        "Ruler for a small book",
-        "Meter stick for classroom wall",
-        "Centimeter for a long road",
-        "Foot for pencil length"
+        "30 cm ruler: 20 cm book",
+        "1 m meter stick: 1 m wall section",
+        "10 cm ruler: 20 cm pencil",
+        "1 ft ruler: 3 ft board"
       ],
       "answer": [
         0,
@@ -5862,9 +5866,9 @@
     },
     "application": {
       "kind": "tiles",
-      "prompt": "Divide twelve cells into four equal shares; leave one share blank. Use BLUE for color 1, GOLD for color 2, GREEN for color 3.",
-      "hint": "Use three colors for three equal shares.",
-      "explanation": "Each share contains three cells.",
+      "prompt": "Divide twelve cells into four equal groups; leave one group blank. The cells in a group do not have to touch. Use BLUE for color 1, GOLD for color 2, GREEN for color 3.",
+      "hint": "Use three colors for three equal groups, and leave the fourth group blank.",
+      "explanation": "Each group contains three cells.",
       "columns": 4,
       "rows": 3,
       "counts": [

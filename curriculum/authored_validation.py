@@ -9,6 +9,7 @@ import ast
 from collections import Counter
 from dataclasses import dataclass
 from fractions import Fraction
+from itertools import permutations
 import math
 import re
 
@@ -299,6 +300,54 @@ def _quadratic_roots(a: Fraction, b: Fraction, c: Fraction) -> tuple[Fraction, .
     return tuple(sorted({(-b - square_root) / (2*a), (-b + square_root) / (2*a)}))
 
 
+def _validate_factored_polynomials(task: Task) -> Check | None:
+    prompt = task.prompt
+    polynomial = r"[0-9x^+\-]+"
+    positive = re.fullmatch(rf"For ({polynomial}), after factoring out (\d+), give the positive root of the remaining equation\.", prompt)
+    repeat = re.fullmatch(r"For \(([0-9x+\-]+)\)\^(\d+), give the repeated real zero and multiplicity\.", prompt)
+    constants = re.fullmatch(rf"For ({polynomial}), give the two positive integer constants in its linear factors in increasing order\.", prompt)
+    power = re.fullmatch(r"For (\d+)\^(\d+)=\((\d+)\^(\d+)\)\^(\d+), give the exponent on \3\.", prompt)
+    try:
+        if positive:
+            a, b, c = _quadratic(positive[1])
+            divisor = int(positive[2])
+            if not divisor or a != divisor:
+                return None
+            roots = [root for root in _quadratic_roots(a / divisor, b / divisor, c / divisor) if root > 0]
+            if len(roots) != 1:
+                return None
+            labels, values = ("positive_root",), (roots[0],)
+        elif repeat:
+            a, b = _affine(repeat[1])
+            multiplicity = int(repeat[2])
+            if not a or multiplicity < 2:
+                return None
+            labels, values = ("zero", "multiplicity"), (-b / a, Fraction(multiplicity))
+        elif constants:
+            a, b, c = _quadratic(constants[1])
+            if a != 1:
+                return None
+            roots = _quadratic_roots(a, b, c)
+            if not roots:
+                return None
+            values = tuple(sorted(-root for root in (roots if len(roots) == 2 else roots * 2)))
+            if any(value <= 0 or value.denominator != 1 for value in values):
+                return None
+            labels = ("first_constant", "second_constant")
+        elif power:
+            big, outer, base, inner, repeated_outer = map(int, power.groups())
+            if base < 2 or outer != repeated_outer or _exact_expression(f"{base}^{inner}") != big:
+                return None
+            labels, values = ("exponent",), (Fraction(inner * outer),)
+        else:
+            return None
+    except (ValueError, SyntaxError, ZeroDivisionError, OverflowError):
+        return None
+    if task.labels != labels:
+        return Check("factored_polynomial", False, "The fields must identify the requested values.")
+    return _numeric_answers(task, values, "factored_polynomial")
+
+
 def _validate_quadratic(task: Task) -> Check | None:
     prompt = task.prompt
     polynomial = r"[0-9x^+\-]+"
@@ -452,6 +501,44 @@ def _median(values: list[Fraction]) -> Fraction:
 
 def _numbers(text: str) -> list[Fraction]:
     return [_fraction(token.strip()) for token in re.split(r",\s*(?:and\s+)?", text)]
+
+
+def _validate_scaling_classification(task: Task) -> Check | None:
+    prompt = task.prompt
+    change = re.fullmatch(r"Does (\d+)×\((\d+)/(\d+)\) enlarge or shrink (\d+)\?", prompt)
+    preserve = re.fullmatch(r"Does multiplying (\d+) by (\d+)/(\d+) preserve its size\? Enter yes or no\.", prompt)
+    compare = re.fullmatch(r"Without calculating, is (\d+)×(\d+)/(\d+) greater than, less than, or equal to (\d+)\?", prompt)
+    positive = re.fullmatch(r"Does multiplying a positive quantity by (\d+)/(\d+) preserve its size\? Enter yes or no\.", prompt)
+    match = change or preserve or compare or positive
+    if not match:
+        return None
+    try:
+        if positive:
+            numerator, denominator = map(int, positive.groups())
+            base = 1
+        else:
+            base, numerator, denominator = map(int, match.groups()[:3])
+            if (change or compare) and int(match[4]) != base:
+                return None
+        if base <= 0 or denominator == 0:
+            return None
+        factor = Fraction(numerator, denominator)
+        if change:
+            if factor == 1:
+                return None
+            expected, label = ("enlarge" if factor > 1 else "shrink"), "effect"
+        elif compare:
+            expected = "greater than" if factor > 1 else "less than" if factor < 1 else "equal to"
+            label = "comparison"
+        else:
+            expected, label = ("yes" if factor == 1 else "no"), "answer"
+    except (ValueError, ZeroDivisionError, OverflowError):
+        return None
+    if task.labels != (label,):
+        return Check("scaling_classification", False, "The field must identify the requested comparison.")
+    actual = task.answers[0].strip().lower()
+    return Check("scaling_classification", actual == expected,
+                 f"The scale factor {factor} gives {expected}; authored {actual}.")
 
 
 def _validate_fraction_and_comparison(task: Task) -> Check | None:
@@ -775,6 +862,41 @@ def _validate_common_sequence(task: Task) -> Check | None:
     if task.labels != (match[2],):
         return Check("common_sequence", False, "The field must request the common difference or factor.")
     return _numeric_answers(task, (steps.pop(),), "common_sequence")
+
+
+def _validate_proportional_classification(task: Task) -> Check | None:
+    prompt = task.prompt
+    pair = r"\(-?\d+,-?\d+\)"
+    points = re.fullmatch(rf"Can the points ({pair}(?:, {pair})+) fit a relationship of the form y=kx\? Enter yes or no\.", prompt)
+    taxi = re.fullmatch(r"A taxi costs \$(\d+(?:\.\d+)?) plus \$(\d+(?:\.\d+)?) per mile\. Is cost proportional to miles\? Enter yes or no\.", prompt)
+    equation = re.fullmatch(r"Does y=([0-9x.\s+*/()\-]+) describe a proportional relationship\? Enter yes or no\.", prompt)
+    if not (points or taxi or equation):
+        return None
+    try:
+        if points:
+            coordinates = [(int(x), int(y)) for x, y in re.findall(r"\((-?\d+),(-?\d+)\)", points[1])]
+            if len(coordinates) > 20:
+                return None
+            anchor = next(((x, y) for x, y in coordinates if x), None)
+            if anchor is None:
+                is_proportional = all(y == 0 for _, y in coordinates)
+            else:
+                a, b = anchor
+                is_proportional = all(a * y == b * x for x, y in coordinates)
+        elif taxi:
+            is_proportional = _fraction(taxi[1]) == 0
+        else:
+            assert equation is not None
+            _, intercept = _affine(equation[1])
+            is_proportional = intercept == 0
+    except (ValueError, SyntaxError, ZeroDivisionError, OverflowError):
+        return None
+    if task.labels != ("yes or no",):
+        return Check("proportional_classification", False, "The field must request a yes-or-no classification.")
+    expected = "yes" if is_proportional else "no"
+    actual = task.answers[0].strip().lower()
+    return Check("proportional_classification", actual == expected,
+                 f"The independent proportionality check gives {expected}; authored {actual}.")
 
 
 def _validate_proportional_tasks(task: Task) -> Check | None:
@@ -1310,6 +1432,129 @@ def _validate_fitted_models(task: Task) -> Check | None:
     return _numeric_answers(task, (value,), "fitted_model")
 
 
+def _validate_geometry_definitions(task: Task) -> Check | None:
+    prompt = task.prompt
+    symmetry = re.fullmatch(r"A (square|non-square rectangle) has how many lines of symmetry\?", prompt)
+    triangle_symmetry = re.fullmatch(r"An equilateral triangle has how many symmetry lines\?", prompt)
+    parallelogram = re.fullmatch(
+        r"A parallelogram is neither a rectangle nor a rhombus\. Does it have a reflection line\? Enter yes or no\.", prompt)
+    right_triangle = re.fullmatch(r"A triangle with one (\d+)° angle belongs to which category\?", prompt)
+    acute_triangle = re.fullmatch(
+        r"A triangle has only angles smaller than (\d+)°\. Is it a right triangle\? Enter yes or no\.", prompt)
+    lines = re.fullmatch(r"Two lines (that meet at a right angle|in a plane that never meet) are (?:called )?what\?", prompt)
+    segment = re.fullmatch(r"A part of a line with two endpoints is what\?", prompt)
+    if symmetry or triangle_symmetry:
+        # A regular n-gon has n reflection axes; a non-square rectangle has two.
+        count = 3 if triangle_symmetry else 4 if symmetry and symmetry[1] == "square" else 2
+        label = "lines"
+        if task.labels != (label,):
+            return Check("geometry_definitions", False, "The field must request the number of symmetry lines.")
+        return _numeric_answers(task, (Fraction(count),), "geometry_definitions")
+    if parallelogram:
+        label, expected = "answer", "no"
+    elif right_triangle:
+        if int(right_triangle[1]) != 90:
+            return None
+        label, expected = "category", "right triangle"
+    elif acute_triangle:
+        if int(acute_triangle[1]) != 90:
+            return None
+        label, expected = "answer", "no"
+    elif lines:
+        label = "relationship"
+        expected = "perpendicular" if lines[1] == "that meet at a right angle" else "parallel"
+    elif segment:
+        label, expected = "figure", "line segment"
+    else:
+        return None
+    if task.labels != (label,):
+        return Check("geometry_definitions", False, "The field must identify the requested geometric property.")
+    actual = task.answers[0].strip().lower()
+    return Check("geometry_definitions", actual == expected,
+                 f"The geometric definition gives {expected}; authored {actual}.")
+
+
+def _validate_quadrilateral_definitions(task: Task) -> Check | None:
+    prompt = task.prompt
+    square = re.fullmatch(r"A square has ([a-z -]+) sides\. Is it a quadrilateral\? Enter yes or no\.", prompt)
+    generic = re.fullmatch(
+        r"A ([a-z-]+)-sided figure with no equal sides and no right angles is still what broad category\?", prompt)
+    rhombus = re.fullmatch(
+        r"A four-sided figure with equal sides and no right angles is a rhombus or a rectangle\? Enter one\.", prompt)
+    square_sides = re.fullmatch(r"Every rectangle is a quadrilateral\. How many sides does a square have\?", prompt)
+    broad = re.fullmatch(r"Place in the broadest category: (square|rectangle|quadrilateral), "
+                         r"(square|rectangle|quadrilateral), (square|rectangle|quadrilateral)\.", prompt)
+    choice = re.fullmatch(r"A square belongs to which broader category: rectangle or triangle\?", prompt)
+    parallel = re.fullmatch(
+        r"A quadrilateral has two pairs of parallel sides\. Does it have parallel sides\? Enter yes or no\.", prompt)
+    rectangle_angles = re.fullmatch(
+        r"All squares are rectangles\. Do all squares have four right angles\? Enter yes or no\.", prompt)
+    not_all = re.fullmatch(r"Is every rhombus necessarily a square\? Enter yes or no\.", prompt)
+    specific = re.fullmatch(
+        r"A shape has two pairs of parallel sides and four right angles, but unequal adjacent sides\. Most specific category\?", prompt)
+    if square_sides:
+        if task.labels != ("sides",):
+            return Check("quadrilateral_definitions", False, "The field must request the number of sides.")
+        return _numeric_answers(task, (Fraction(4),), "quadrilateral_definitions")
+    try:
+        if square:
+            if _number_words(square[1]) != 4:
+                return None
+            label, expected = "answer", "yes"
+        elif generic:
+            if _number_words(generic[1]) != 4:
+                return None
+            label, expected = "category", "quadrilateral"
+        elif rhombus:
+            label, expected = "category", "rhombus"
+        elif broad:
+            choices = broad.groups()
+            if set(choices) != {"square", "rectangle", "quadrilateral"}:
+                return None
+            label, expected = "category", max(choices, key={"square": 0, "rectangle": 1, "quadrilateral": 2}.__getitem__)
+        elif choice or specific:
+            label, expected = "category", "rectangle"
+        elif parallel or rectangle_angles:
+            label, expected = "answer", "yes"
+        elif not_all:
+            label, expected = "answer", "no"
+        else:
+            return None
+    except ValueError:
+        return None
+    if task.labels != (label,):
+        return Check("quadrilateral_definitions", False, "The field must identify the requested geometric property.")
+    actual = task.answers[0].strip().lower()
+    return Check("quadrilateral_definitions", actual == expected,
+                 f"The quadrilateral properties give {expected}; authored {actual}.")
+
+
+def _validate_geometry_classification(task: Task) -> Check | None:
+    prompt = task.prompt
+    cube = re.fullmatch(r"A plane parallel to a cube face cuts the cube\. Name the section\.", prompt)
+    prism = re.fullmatch(r"A plane parallel to the non-square rectangular base cuts the interior of a right rectangular prism\. Name the section\.", prompt)
+    pyramid = re.fullmatch(r"A plane through the apex of a square pyramid cuts across its base\. Name the section\.", prompt)
+    cylinder = re.fullmatch(r"A horizontal plane cuts a right circular cylinder parallel to its bases\. Name the section\.", prompt)
+    preserve = re.fullmatch(r"Do (parallel) lines remain (parallel) after a common (rotation|reflection|translation)\? Enter yes or no\.", prompt)
+    transform = re.fullmatch(r"Do (intersecting) lines become (parallel) under a common (rotation|reflection|translation)\? Enter yes or no\.", prompt)
+    rails = re.fullmatch(r"Two (parallel) rails are translated as one rigid figure\. Are their images (parallel)\? Enter yes or no\.", prompt)
+    if cube or prism or pyramid or cylinder:
+        expected = "square" if cube else "rectangle" if prism else "triangle" if pyramid else "circle"
+        label = "shape"
+    elif preserve or transform or rails:
+        match = preserve or transform or rails
+        assert match is not None
+        expected = "yes" if match[1] == match[2] else "no"
+        label = "yes or no"
+    else:
+        return None
+    if task.labels != (label,):
+        return Check("geometry_classification", False, "The field must identify the requested geometric classification.")
+    actual = task.answers[0].strip().lower()
+    return Check("geometry_classification", actual == expected,
+                 f"The geometric relationship gives {expected}; authored {actual}.")
+
+
 def _validate_geometry_measurements(task: Task) -> Check | None:
     prompt = task.prompt
     number = r"\d+(?:\.\d+|/\d+)?"
@@ -1681,6 +1926,7 @@ def _validate_function_contexts(task: Task) -> Check | None:
     initial = re.fullmatch(rf"A table for model A gives \(0,({number})\); formula B is y=({formula})\. By how much does A's initial value exceed B's\?", prompt)
     exponential = re.fullmatch(rf"A model has form f\(x\)=b\^x\+k, with f\(0\)=({number}) and f\(1\)=({number})\. Find base b and shift k\.", prompt)
     temperature = re.fullmatch(rf"Room ({number}) degrees C plus excess ({number})\(({number})\)\^t\. Find total at t=({number})\.", prompt)
+    monthly = re.fullmatch(r"For A\(t\)=(\d+(?:\.\d+)?)\((\d+(?:\.\d+)?)\)\^\(12t\), with t in years, give monthly factor and percent growth\.", prompt)
     try:
         if vertical or horizontal:
             match = vertical or horizontal
@@ -1726,6 +1972,11 @@ def _validate_function_contexts(task: Task) -> Check | None:
                 return None
             values = (room + excess * _exact_expression(f"({temperature[3]})^({temperature[4]})"),)
             labels = ("temperature_C",)
+        elif monthly:
+            initial, factor = map(_fraction, monthly.groups())
+            if initial <= 0 or factor <= 1:
+                return None
+            labels, values = ("monthly_factor", "monthly_percent"), (factor, 100 * (factor - 1))
         else:
             return None
     except (ValueError, SyntaxError, ZeroDivisionError, OverflowError):
@@ -2069,6 +2320,42 @@ def _validate_coin_selection(task: Task) -> Check | None:
                  f"Independent evaluation selects card indices {sorted(expected)}.")
 
 
+def _validate_place_value_strategy_selection(task: Task) -> Check | None:
+    if task.prompt not in ("Select explanations that justify the strategy.",
+                           "Choose true statements about regrouping."):
+        return None
+    expected: set[int] = set()
+    for index, card in enumerate(task.cards):
+        regroup = re.fullmatch(r"(\d+) ones equal (\d+) tens?", card)
+        hundred = re.fullmatch(r"A hundred is (\d+) tens", card)
+        change = re.fullmatch(r"(\d+)\+(\d+): change (\d+) to (\d+)", card)
+        subtraction = re.fullmatch(r"(\d+)-(\d+): subtract (\d+), then (\d+)", card)
+        addition = re.fullmatch(r"(\d+)\+(\d+): add tens, then ones", card)
+        shift = re.fullmatch(r"(?:Adding|Subtracting) (\d+) changes (?:the ones place|ones)", card)
+        if regroup:
+            truth = int(regroup[1]) == 10 * int(regroup[2])
+        elif hundred:
+            truth = 100 == 10 * int(hundred[1])
+        elif change:
+            left, right, old, new = map(int, change.groups())
+            if old not in (left, right):
+                return None
+            truth = old == new
+        elif subtraction:
+            _, subtrahend, first, second = map(int, subtraction.groups())
+            truth = subtrahend == first + second
+        elif addition or card == "Changing addend order keeps a sum":
+            truth = True
+        elif shift:
+            truth = int(shift[1]) % 10 != 0
+        else:
+            return None
+        if truth:
+            expected.add(index)
+    return Check("place_value_strategy_selection", len(task.answer) == len(expected) and set(task.answer) == expected,
+                 f"Independent evaluation selects card indices {sorted(expected)}.")
+
+
 def _validate_elementary_selection(task: Task) -> Check | None:
     prompt = task.prompt
     teen = prompt == "Choose true descriptions of teen numbers."
@@ -2175,6 +2462,902 @@ def _validate_point_selection(task: Task) -> Check | None:
                      f"Independent evaluation selects card indices {sorted(expected)}.")
     except (ValueError, SyntaxError, ZeroDivisionError, OverflowError):
         return None
+
+
+def _validate_point_pattern_selection(task: Task) -> Check | None:
+    match = re.fullmatch(
+        r"For (?:points|pairs) ((?:\(-?\d+,-?\d+\), )+\(-?\d+,-?\d+\)), select (?:all true statements|every supported description)\.",
+        task.prompt)
+    if not match:
+        return None
+    points = [(int(x), int(y)) for x, y in re.findall(r"\((-?\d+),(-?\d+)\)", match[1])]
+    if len(points) < 3 or len(points) > 8 or any(points[i][0] >= points[i + 1][0] for i in range(len(points) - 1)):
+        return None
+    changes = [points[i + 1][1] - points[i][1] for i in range(len(points) - 1)]
+    x0, y0 = points[0]
+    dx, dy = points[1][0] - x0, points[1][1] - y0
+    straight = all((y - y0) * dx == (x - x0) * dy for x, y in points)
+    expected: set[int] = set()
+    for index, card in enumerate(task.cards):
+        stated_changes = re.fullmatch(r"Successive y-changes are (-?\d+(?:, -?\d+)+)", card)
+        polynomial = re.fullmatch(r"The pattern can be described by y=([0-9x²+\-]+)", card)
+        if stated_changes:
+            truth = changes == [int(n) for n in stated_changes[1].split(", ")]
+        elif polynomial:
+            try:
+                a, b, c = _quadratic(polynomial[1].replace("²", "^2"))
+            except (ValueError, SyntaxError, ZeroDivisionError, OverflowError):
+                return None
+            truth = all(a * x * x + b * x + c == y for x, y in points)
+        elif card == "The points all lie on one straight line":
+            truth = straight
+        elif card == "The output decreases throughout":
+            truth = all(change < 0 for change in changes)
+        elif card in ("Positive association", "Negative association"):
+            if not (all(change > 0 for change in changes) or all(change < 0 for change in changes)):
+                return None
+            truth = all(change > 0 for change in changes) if card == "Positive association" else all(
+                change < 0 for change in changes)
+        elif card == "The increases in y are all equal":
+            if not all(change > 0 for change in changes):
+                return None
+            truth = len(set(changes)) == 1
+        elif card == "A curved rather than straight pattern":
+            x_steps = [points[i + 1][0] - points[i][0] for i in range(len(points) - 1)]
+            second = [changes[i + 1] - changes[i] for i in range(len(changes) - 1)]
+            if len(set(x_steps)) != 1 or len(second) < 2:
+                return None
+            if not straight and len(set(second)) != 1:
+                return None
+            truth = not straight
+        else:
+            return None
+        if truth:
+            expected.add(index)
+    return Check("point_pattern_selection", len(task.answer) == len(expected) and set(task.answer) == expected,
+                 f"Independent evaluation selects card indices {sorted(expected)}.")
+
+
+def _validate_scatter_interpretation(task: Task) -> Check | None:
+    prompt = re.fullmatch(
+        r"A study plots hours outdoors and plant height at ((?:\(\d+,\d+\), )+\(\d+,\d+\))\. Select every supported statement\.",
+        task.prompt)
+    if not prompt:
+        return None
+    points = [(int(x), int(y)) for x, y in re.findall(r"\((\d+),(\d+)\)", prompt[1])]
+    if not 3 <= len(points) <= 8 or any(points[i][0] >= points[i + 1][0] for i in range(len(points) - 1)):
+        return None
+    expected: set[int] = set()
+    for index, card in enumerate(task.cards):
+        rising = re.fullmatch(r"The first (\d+) points rise as hours increase", card)
+        residual = re.fullmatch(r"The point \((\d+),(\d+)\) lies (\d+) units below y=(\d+)x", card)
+        if rising:
+            count = int(rising[1])
+            if not 2 <= count <= len(points):
+                return None
+            truth = all(points[i][1] < points[i + 1][1] for i in range(count - 1))
+        elif residual:
+            x, y, distance, slope = map(int, residual.groups())
+            truth = (x, y) in points and distance > 0 and slope * x - y == distance
+        elif card == "The plot alone proves outdoor hours caused the heights":
+            truth = False
+        elif card == "Every plant has the same height":
+            truth = len({y for _, y in points}) == 1
+        else:
+            return None
+        if truth:
+            expected.add(index)
+    return Check("scatter_interpretation", len(task.answer) == len(expected) and set(task.answer) == expected,
+                 f"The given points and limits of observation support card indices {sorted(expected)}.")
+
+
+def _validate_extrapolation_selection(task: Task) -> Check | None:
+    prompt = re.fullmatch(
+        r"A line fitted to plant heights over days (\d+)–(\d+) predicts a negative height at day (-?\d+)\. Which conclusions are reasonable\?",
+        task.prompt)
+    if not prompt:
+        return None
+    start, end, day = map(int, prompt.groups())
+    if start >= end or min(abs(day - start), abs(day - end)) <= end - start or start <= day <= end:
+        return None
+    expected: set[int] = set()
+    for index, card in enumerate(task.cards):
+        universal = re.fullmatch(r"A good fit on days (\d+)–(\d+) proves the model works for every day", card)
+        if card == "The model may be unsuitable far outside the observed range":
+            truth = True
+        elif card == "A negative predicted height is not physically meaningful here":
+            truth = True
+        elif universal:
+            if tuple(map(int, universal.groups())) != (start, end):
+                return None
+            truth = False
+        else:
+            return None
+        if truth:
+            expected.add(index)
+    return Check("extrapolation_selection", len(task.answer) == len(expected) and set(task.answer) == expected,
+                 f"The outside-range negative prediction supports card indices {sorted(expected)}.")
+
+
+def _validate_distribution_selection(task: Task) -> Check | None:
+    prompt = re.fullmatch(rf"Select every accurate description of ({_LIST})\.", task.prompt)
+    if not prompt:
+        return None
+    try:
+        values = sorted(_numbers(prompt[1]))
+        if not 2 <= len(values) <= 40:
+            return None
+        expected: set[int] = set()
+        for index, card in enumerate(task.cards):
+            median = re.fullmatch(rf"Median ({_NUMBER})", card)
+            span = re.fullmatch(rf"Range ({_NUMBER})", card)
+            symmetry = re.fullmatch(rf"Symmetric around ({_NUMBER})", card)
+            distant = re.fullmatch(rf"A distant high value at ({_NUMBER})", card)
+            if median:
+                truth = _median(values) == _fraction(median[1])
+            elif span:
+                truth = values[-1] - values[0] == _fraction(span[1])
+            elif symmetry:
+                center = _fraction(symmetry[1])
+                truth = Counter(values) == Counter(2 * center - value for value in values)
+            elif distant:
+                if _fraction(distant[1]) in values:
+                    return None
+                truth = False
+            else:
+                return None
+            if truth:
+                expected.add(index)
+        return Check("distribution_selection", len(task.answer) == len(expected) and set(task.answer) == expected,
+                     f"Independent evaluation selects card indices {sorted(expected)}.")
+    except (ValueError, ZeroDivisionError, OverflowError):
+        return None
+
+
+def _validate_travel_time_selection(task: Task) -> Check | None:
+    prompt = re.fullmatch(rf"Travel times in minutes are ({_LIST})\. Select every supported statement\.", task.prompt)
+    if not prompt:
+        return None
+    try:
+        values = _numbers(prompt[1])
+        if not 2 <= len(values) <= 40 or min(values) < 0:
+            return None
+        expected: set[int] = set()
+        for index, card in enumerate(task.cards):
+            cluster = re.fullmatch(rf"More than half of the times are between ({_NUMBER}) and ({_NUMBER}) minutes, inclusive", card)
+            gap = re.fullmatch(rf"({_NUMBER}) minutes is at least ({_NUMBER}) minutes above every other time", card)
+            all_equal = re.fullmatch(rf"All trips took exactly ({_NUMBER}) minutes", card)
+            span = re.fullmatch(rf"The range is ({_NUMBER}) minutes", card)
+            if cluster:
+                low, high = map(_fraction, cluster.groups())
+                if low > high:
+                    return None
+                truth = sum(low <= value <= high for value in values) * 2 > len(values)
+            elif gap:
+                value, threshold = map(_fraction, gap.groups())
+                if threshold <= 0:
+                    return None
+                others = list(values)
+                if value not in others:
+                    truth = False
+                else:
+                    others.remove(value)
+                    truth = all(value - other >= threshold for other in others)
+            elif all_equal:
+                truth = all(value == _fraction(all_equal[1]) for value in values)
+            elif span:
+                truth = max(values) - min(values) == _fraction(span[1])
+            else:
+                return None
+            if truth:
+                expected.add(index)
+        return Check("travel_time_selection", len(task.answer) == len(expected) and set(task.answer) == expected,
+                     f"The data support card indices {sorted(expected)}.")
+    except (ValueError, ZeroDivisionError, OverflowError):
+        return None
+
+
+def _validate_fair_coin_model_selection(task: Task) -> Check | None:
+    prompt = re.fullmatch(
+        r"A fair-coin model predicts (\d+) heads in (\d+) tosses, but (\d+) heads occur\. Which conclusions are justified\?",
+        task.prompt)
+    if not prompt:
+        return None
+    predicted, tosses, observed = map(int, prompt.groups())
+    if not (1 <= tosses <= 10000 and predicted * 2 == tosses and 0 <= observed <= tosses):
+        return None
+    expected: set[int] = set()
+    for index, card in enumerate(task.cards):
+        proportion = re.fullmatch(rf"The model predicts a proportion of ({_NUMBER})", card)
+        if card == "Random variation could produce this difference":
+            truth = True
+        elif card == "This single result proves the coin is biased":
+            truth = False
+        elif proportion:
+            try:
+                truth = _fraction(proportion[1]) == Fraction(predicted, tosses)
+            except (ValueError, ZeroDivisionError, OverflowError):
+                return None
+        else:
+            return None
+        if truth:
+            expected.add(index)
+    return Check("fair_coin_model_selection", len(task.answer) == len(expected) and set(task.answer) == expected,
+                 f"Independent evaluation selects card indices {sorted(expected)}.")
+
+
+def _validate_separated_high_value(task: Task) -> Check | None:
+    summary = re.fullmatch(
+        rf"For ({_LIST}) centimeters, enter the median, range, and highest value that is at least ({_NUMBER}) centimeters above the next lower value\.",
+        task.prompt)
+    waiting = re.fullmatch(
+        rf"Waiting times are ({_LIST}) minutes\. What is the highest time that is at least ({_NUMBER}) minutes above the next lower time\?",
+        task.prompt)
+    match = summary or waiting
+    if not match:
+        return None
+    try:
+        values = sorted(_numbers(match[1]))
+        threshold = _fraction(match[2])
+        distinct = sorted(set(values))
+        if (len(values) > 40 or len(distinct) < 2 or threshold <= 0
+                or distinct[-1] - distinct[-2] < threshold or values[0] < 0):
+            return None
+        if summary:
+            labels = ("median (cm)", "range (cm)", "distant high value (cm)")
+            expected = (_median(values), values[-1] - values[0], values[-1])
+        else:
+            labels, expected = ("minutes",), (values[-1],)
+        if task.labels != labels:
+            return Check("separated_high_value", False, "The fields must request the specified distribution measures.")
+        return _numeric_answers(task, expected, "separated_high_value")
+    except (ValueError, ZeroDivisionError, OverflowError):
+        return None
+
+
+def _validate_measurement_description(task: Task) -> Check | None:
+    unit = re.fullmatch(r"A ruler measures pencil length in (centimeters|millimeters|meters)\. Enter the unit as one word\.",
+                        task.prompt)
+    instrument = re.fullmatch(r"Which instrument measures elapsed time: a stopwatch or a ruler\? Enter one word\.",
+                              task.prompt)
+    mass = re.fullmatch(r"A scale records each backpack in (kilograms|grams)\. Which attribute is being measured\? Enter one word\.",
+                        task.prompt)
+    temperature = re.fullmatch(
+        r"Thermometer readings in degrees (Celsius|Fahrenheit) are collected daily\. Which attribute is recorded\? Enter one word\.",
+        task.prompt)
+    if unit:
+        label, expected = "unit", unit[1]
+    elif instrument:
+        label, expected = "instrument", "stopwatch"
+    elif mass:
+        label, expected = "attribute", "mass"
+    elif temperature:
+        label, expected = "attribute", "temperature"
+    else:
+        return None
+    if task.labels != (label,):
+        return Check("measurement_description", False, "The field must request the specified unit, instrument, or attribute.")
+    actual = task.answers[0].strip().lower()
+    return Check("measurement_description", actual == expected,
+                 f"The measurement description gives {expected}; authored {actual}.")
+
+
+def _validate_comparison_attributes(task: Task) -> Check | None:
+    if task.prompt != "Name the measurable attribute in each comparison.":
+        return None
+    expected: list[str] = []
+    for label in task.labels:
+        match = re.fullmatch(r"which is (heavier|longer): ([a-z ]+) or ([a-z ]+)", label)
+        if not match:
+            return None
+        expected.append("weight" if match[1] == "heavier" else "length")
+    actual = [answer.strip().lower() for answer in task.answers]
+    return Check("comparison_attributes", actual == expected,
+                 f"The comparisons describe {expected}; authored {actual}.")
+
+
+def _validate_product_properties(task: Task) -> Check | None:
+    parity = re.fullmatch(
+        r"Is the claim “the product of two (odd|even) numbers is always (odd|even)” true\? Enter yes or no\.",
+        task.prompt)
+    commute = re.fullmatch(r"Does switching the factor order change the product\? Enter yes or no\.", task.prompt)
+    if parity:
+        factor_parity = 1 if parity[1] == "odd" else 0
+        claimed_parity = 1 if parity[2] == "odd" else 0
+        expected = "yes" if (factor_parity * factor_parity) % 2 == claimed_parity else "no"
+    elif commute:
+        expected = "no"
+    else:
+        return None
+    if task.labels != ("answer",):
+        return Check("product_properties", False, "The field must request yes or no.")
+    actual = task.answers[0].strip().lower()
+    return Check("product_properties", actual == expected,
+                 f"The product property gives {expected}; authored {actual}.")
+
+
+def _validate_correlation_description(task: Task) -> Check | None:
+    classified = re.fullmatch(
+        rf"For this exercise, \|r\| >= 0\.8 is strong, 0 < \|r\| <= 0\.2 is weak, and other nonzero magnitudes are moderate\. Given r=({_NUMBER}), enter direction then strength\.",
+        task.prompt)
+    zero = re.fullmatch(rf"Given r=({_NUMBER}), describe the linear association\.", task.prompt)
+    match = classified or zero
+    if not match:
+        return None
+    try:
+        coefficient = _fraction(match[1])
+    except (ValueError, ZeroDivisionError, OverflowError):
+        return None
+    if not -1 <= coefficient <= 1:
+        return None
+    if zero:
+        if coefficient != 0:
+            return None
+        label, expected = "linear_association", "no linear association"
+    else:
+        if coefficient == 0:
+            return None
+        magnitude = abs(coefficient)
+        direction = "positive" if coefficient > 0 else "negative"
+        strength = "strong" if magnitude >= Fraction(4, 5) else "weak" if magnitude <= Fraction(1, 5) else "moderate"
+        label, expected = "description", f"{direction} {strength}"
+    if task.labels != (label,):
+        return Check("correlation_description", False, "The field must request the specified description.")
+    actual = " ".join(task.answers[0].strip().lower().split())
+    return Check("correlation_description", actual == expected,
+                 f"The stated convention gives {expected}; authored {actual}.")
+
+
+def _validate_residual_pattern(task: Task) -> Check | None:
+    prompt = re.fullmatch(
+        rf"Residuals at equally spaced x-values are ({_LIST})\. Do they decrease and then increase, forming a U-shape\? Enter yes or no\.",
+        task.prompt)
+    if not prompt:
+        return None
+    try:
+        values = _numbers(prompt[1])
+        if not 3 <= len(values) <= 40 or any(a == b for a, b in zip(values, values[1:])):
+            return None
+        valley = values.index(min(values))
+        u_shape = (0 < valley < len(values) - 1
+                   and all(values[i] > values[i + 1] for i in range(valley))
+                   and all(values[i] < values[i + 1] for i in range(valley, len(values) - 1)))
+        expected = "yes" if u_shape else "no"
+        if task.labels != ("yes or no",):
+            return Check("residual_pattern", False, "The field must request yes or no.")
+        return Check("residual_pattern", task.answers[0].strip().lower() == expected,
+                     f"Comparing successive residuals gives {expected}.")
+    except (ValueError, ZeroDivisionError, OverflowError):
+        return None
+
+
+def _validate_center_change(task: Task) -> Check | None:
+    prompt = re.fullmatch(
+        rf"The journey times ({_LIST}) change to ({_LIST})\. Which center changes less: mean or median\?",
+        task.prompt)
+    if not prompt:
+        return None
+    try:
+        before, after = sorted(_numbers(prompt[1])), sorted(_numbers(prompt[2]))
+        if not (2 <= len(before) <= 40 and len(before) == len(after) and min(before + after) >= 0):
+            return None
+        mean_change = abs(sum(after) / len(after) - sum(before) / len(before))
+        median_change = abs(_median(after) - _median(before))
+        if mean_change == median_change:
+            return None
+        expected = "mean" if mean_change < median_change else "median"
+        if task.labels != ("center",):
+            return Check("center_change", False, "The field must request the center.")
+        return Check("center_change", task.answers[0].strip().lower() == expected,
+                     f"Mean change {mean_change} and median change {median_change} identify {expected}.")
+    except (ValueError, ZeroDivisionError, OverflowError):
+        return None
+
+
+def _validate_sampling_example(task: Task) -> Check | None:
+    school = re.fullmatch(
+        r"A school has (\d+) chess club members and (\d+) other students\. Surveying only club members leaves how many students with no chance of selection\?",
+        task.prompt)
+    park = re.fullmatch(
+        r"A park has (\d+) morning visitors and (\d+) evening visitors\. A survey selects only morning visitors\. How many evening visitors have no chance of selection\?",
+        task.prompt)
+    random_sample = re.fullmatch(
+        rf"Population values are ({_LIST})\. One value is selected uniformly at random\. Can its sample mean differ from the population mean\? Enter yes or no\.",
+        task.prompt)
+    convenience = re.fullmatch(
+        rf"Population values are ({_LIST})\. A convenience sample contains only ({_NUMBER})\. Does the sample mean equal the population mean\? Enter yes or no\.",
+        task.prompt)
+    if school or park:
+        match = school or park
+        assert match is not None
+        included, excluded = map(int, match.groups())
+        if included <= 0 or excluded <= 0:
+            return None
+        label = "excluded students" if school else "excluded visitors"
+        if task.labels != (label,):
+            return Check("sampling_example", False, "The field must request the excluded count.")
+        return _numeric_answers(task, (Fraction(excluded),), "sampling_example")
+    if not random_sample and not convenience:
+        return None
+    try:
+        match = random_sample or convenience
+        assert match is not None
+        values = _numbers(match[1])
+        if not 2 <= len(values) <= 40:
+            return None
+        population_mean = sum(values) / len(values)
+        if random_sample:
+            answer = any(value != population_mean for value in values)
+        else:
+            sample = _fraction(match[2])
+            if sample not in values:
+                return None
+            answer = sample == population_mean
+    except (ValueError, ZeroDivisionError, OverflowError):
+        return None
+    if task.labels != ("yes or no",):
+        return Check("sampling_example", False, "The field must request yes or no.")
+    expected = "yes" if answer else "no"
+    return Check("sampling_example", task.answers[0].strip().lower() == expected,
+                 f"The population mean is {population_mean}; the derived answer is {expected}.")
+
+
+def _validate_statistical_question(task: Task) -> Check | None:
+    varying = re.fullmatch(
+        r"A question asks for the (heights of trees in a park|weekly practice minutes of players on a team)\. "
+        r"Assume their (heights|times) can vary across the (trees|players)\. "
+        r"Is this a statistical question\? Enter yes or no\.", task.prompt)
+    fixed = re.fullmatch(
+        r"A question asks for the (wheel count of one bicycle at one time|reading of one thermometer right now)\. "
+        r"It asks for one fixed observation\. Is this a statistical question\? Enter yes or no\.", task.prompt)
+    if varying:
+        combinations = {("heights of trees in a park", "heights", "trees"),
+                        ("weekly practice minutes of players on a team", "times", "players")}
+        if varying.groups() not in combinations:
+            return None
+        expected = "yes"
+    elif fixed:
+        expected = "no"
+    else:
+        return None
+    if task.labels != ("yes or no",):
+        return Check("statistical_question", False, "The field must request yes or no.")
+    return Check("statistical_question", task.answers[0].strip().lower() == expected,
+                 "A question expecting variable observations across a group is statistical; one fixed observation is not.")
+
+
+def _validate_causal_examples(task: Task) -> Check | None:
+    association = re.fullmatch(
+        r"([A-Z][a-z ]+) and ([a-z ]+) rise in summer\. Does this alone prove ([a-z ]+) cause ([a-z ]+)\? Answer yes or no\.",
+        task.prompt)
+    experiment = re.fullmatch(
+        r"In a randomized experiment, (\d+) of (\d+) assigned to treatment and (\d+) of (\d+) assigned to control improve\. Is the observed treatment improvement rate higher\? Answer yes or no\.",
+        task.prompt)
+    model = re.fullmatch(
+        r"The only causal links in a model are: ([a-z ]+) causes ([a-z ]+) and ([a-z ]+) causes ([a-z ]+)\. Is ([a-z ]+) a common cause of both outcomes\? Enter yes or no\.",
+        task.prompt)
+    if association:
+        first, second, claimed_cause, claimed_effect = association.groups()
+        if first.lower() != claimed_cause or second != claimed_effect or first.lower() == second:
+            return None
+        expected, label = "no", "proves_cause"
+    elif experiment:
+        treated, treatment_total, controls, control_total = map(int, experiment.groups())
+        if not (0 <= treated <= treatment_total and 0 <= controls <= control_total
+                and treatment_total > 0 and control_total > 0):
+            return None
+        expected = "yes" if Fraction(treated, treatment_total) > Fraction(controls, control_total) else "no"
+        label = "higher_rate"
+    elif model:
+        cause1, outcome1, cause2, outcome2, candidate = model.groups()
+        if outcome1 == outcome2 or cause1 in (outcome1, outcome2) or cause2 in (outcome1, outcome2):
+            return None
+        expected = "yes" if candidate == cause1 == cause2 else "no"
+        label = "common_cause"
+    else:
+        return None
+    if task.labels != (label,):
+        return Check("causal_examples", False, "The field must request the specified causal or rate conclusion.")
+    return Check("causal_examples", task.answers[0].strip().lower() == expected,
+                 f"The observed association, group rates, or stated causal links imply {expected}.")
+
+
+def _validate_model_reasoning(task: Task) -> Check | None:
+    model = re.fullmatch(
+        r"At least (\d+) successive nonzero values are multiplied by (\d+) at each equal step; choose linear or exponential model\.",
+        task.prompt)
+    causation = re.fullmatch(
+        rf"Two variables have r=({_NUMBER}) from observational records\. Does r alone establish causation\? Answer yes or no\.",
+        task.prompt)
+    if model:
+        count, ratio = map(int, model.groups())
+        if count < 3 or not 1 < ratio <= 100:
+            return None
+        # A nonzero geometric sequence with ratio other than one has unequal successive differences.
+        first, second, third = 1, ratio, ratio * ratio
+        if second - first == third - second:
+            return None
+        label, expected = "model_type", "exponential"
+    elif causation:
+        try:
+            if not -1 <= _fraction(causation[1]) <= 1:
+                return None
+        except (ValueError, ZeroDivisionError, OverflowError):
+            return None
+        label, expected = "establishes_causation", "no"
+    else:
+        return None
+    if task.labels != (label,):
+        return Check("model_reasoning", False, "The field must request the specified model or conclusion.")
+    actual = task.answers[0].strip().lower()
+    return Check("model_reasoning", actual == expected,
+                 f"The model or inference gives {expected}; authored {actual}.")
+
+
+def _validate_fraction_whole_comparison(task: Task) -> Check | None:
+    match = re.fullmatch(
+        r"Could one (half|third|quarter|fifth|tenth) of a small brownie be smaller than one (half|third|quarter|fifth|tenth) of a large brownie\? Enter yes or no\.",
+        task.prompt)
+    if not match or match[1] != match[2]:
+        return None
+    denominator = {"half": 2, "third": 3, "quarter": 4, "fifth": 5, "tenth": 10}[match[1]]
+    smaller, larger = Fraction(1, denominator), Fraction(2, denominator)
+    expected = "yes" if smaller < larger else "no"
+    if task.labels != ("answer",):
+        return Check("fraction_whole_comparison", False, "The field must request yes or no.")
+    actual = task.answers[0].strip().lower()
+    return Check("fraction_whole_comparison", actual == expected,
+                 f"The same positive fraction preserves the ordering of whole sizes; authored {actual}.")
+
+
+def _validate_shared_function_output(task: Task) -> Check | None:
+    if task.prompt != ("Each student has one assigned locker; can two students share the same locker output "
+                       "in a function? Enter yes or no."):
+        return None
+    relation = ((1, 1), (2, 1))
+    inputs = {x for x, _ in relation}
+    outputs = {y for _, y in relation}
+    expected = "yes" if len(inputs) == len(relation) and len(outputs) < len(relation) else "no"
+    if task.labels != ("yes or no",):
+        return Check("shared_function_output", False, "The field must request yes or no.")
+    actual = task.answers[0].strip().lower()
+    return Check("shared_function_output", actual == expected,
+                 f"Distinct inputs may share one output in a function; authored {actual}.")
+
+
+def _validate_pythagorean_selection(task: Task) -> Check | None:
+    prompt = re.fullmatch(r"A triangle has sides (\d+), (\d+) and (\d+)\. Select the correct conclusion\.", task.prompt)
+    if not prompt:
+        return None
+    sides = sorted(map(int, prompt.groups()))
+    a, b, c = sides
+    if a <= 0 or a + b <= c:
+        return None
+    sum_squares, longest_square = a * a + b * b, c * c
+    right = sum_squares == longest_square
+    expected: set[int] = set()
+    for index, card in enumerate(task.cards):
+        difference = re.fullmatch(r"It is not right because (\d+) differs from (\d+)", card)
+        inequality = re.fullmatch(r"It is right because (\d+)\+(\d+) exceeds (\d+)", card)
+        if card == "The converse proves it is right":
+            truth = right
+        elif difference:
+            truth = (sorted(map(int, difference.groups())) == sorted((sum_squares, longest_square))
+                     and not right)
+        elif inequality:
+            if sorted(map(int, inequality.groups())) != sides:
+                return None
+            # The triangle inequality alone does not establish a right angle.
+            truth = False
+        else:
+            return None
+        if truth:
+            expected.add(index)
+    return Check("pythagorean_selection", len(task.answer) == len(expected) and set(task.answer) == expected,
+                 f"Independent evaluation selects card indices {sorted(expected)}.")
+
+
+def _validate_measurement_benchmarks(task: Task) -> Check | None:
+    benchmarks = re.fullmatch(r"Use these benchmark ranges: (.+)\. Select estimates within their range\.", task.prompt)
+    preferred = re.fullmatch(
+        r"For this activity, use centimeters for lengths up to (\d+) cm and meters for longer lengths\. Select each matching unit\.",
+        task.prompt)
+    if not benchmarks and not preferred:
+        return None
+    expected: set[int] = set()
+    if benchmarks:
+        conversion = {"cm": Fraction(1), "m": Fraction(100)}
+        ranges: dict[str, tuple[Fraction, Fraction]] = {}
+        for item in benchmarks[1].split(", "):
+            part = re.fullmatch(r"([a-z]+) (\d+)-(\d+) (cm|m)", item)
+            if not part or part[1] in ranges:
+                return None
+            lower, upper = int(part[2]), int(part[3])
+            if lower <= 0 or lower > upper:
+                return None
+            ranges[part[1]] = (lower * conversion[part[4]], upper * conversion[part[4]])
+        for index, card in enumerate(task.cards):
+            estimate = re.fullmatch(r"([A-Za-z]+) about (\d+) (cm|m)", card)
+            if not estimate or estimate[1].lower() not in ranges:
+                return None
+            value = int(estimate[2]) * conversion[estimate[3]]
+            low, high = ranges[estimate[1].lower()]
+            if low <= value <= high:
+                expected.add(index)
+    else:
+        assert preferred is not None
+        threshold = int(preferred[1])
+        if threshold <= 0:
+            return None
+        for index, card in enumerate(task.cards):
+            unit = re.fullmatch(r"[A-Za-z ]+ (\d+) cm: (centimeters|meters)", card)
+            if not unit or int(unit[1]) <= 0:
+                return None
+            correct = "centimeters" if int(unit[1]) <= threshold else "meters"
+            if unit[2] == correct:
+                expected.add(index)
+    return Check("measurement_benchmarks", len(task.answer) == len(expected) and set(task.answer) == expected,
+                 f"The stated benchmark rules select card indices {sorted(expected)}.")
+
+
+def _validate_measurable_features(task: Task) -> Check | None:
+    if task.prompt == "Select features that describe the lunchbox's length, weight, or capacity.":
+        attributes = {"length", "weight", "capacity"}
+    elif task.prompt == "Select features that describe the ball's length or weight.":
+        attributes = {"length", "weight"}
+    else:
+        return None
+    classes = {"length": "length", "diameter": "length", "circumference": "length",
+               "weight": "weight", "capacity": "capacity", "color only": "color",
+               "favorite color": "preference"}
+    if not all(card in classes for card in task.cards):
+        return None
+    expected = {index for index, card in enumerate(task.cards) if classes[card] in attributes}
+    return Check("measurable_features", len(task.answer) == len(expected) and set(task.answer) == expected,
+                 f"The specified attributes select card indices {sorted(expected)}.")
+
+
+def _validate_expression_interpretation(task: Task) -> Check | None:
+    quantity = re.fullmatch(r"Interpret (\d+) \* \((\d+) \+ (\d+)\): select the quantity being multiplied\.", task.prompt)
+    division = re.fullmatch(r"Interpret \((\d+)\+(\d+)\)÷(\d+) without evaluating\. Select the matching description\.", task.prompt)
+    if not quantity and not division:
+        return None
+    expected: set[int] = set()
+    if quantity:
+        target = ("sum", *sorted((int(quantity[2]), int(quantity[3]))))
+    else:
+        assert division is not None
+        target = ("sum", *sorted((int(division[1]), int(division[2]))), "divided", int(division[3]))
+        if target[-1] == 0:
+            return None
+    for index, card in enumerate(task.cards):
+        simple = re.fullmatch(r"the (sum|product) of (\d+) and (\d+)", card)
+        compound = re.fullmatch(r"the (sum|product) of (\d+) and (\d+) (divided|multiplied) by (\d+)", card)
+        plus_division = re.fullmatch(r"(\d+) plus (\d+) divided by (\d+)", card)
+        if simple and quantity:
+            description: tuple[str | int, ...] = (simple[1], *sorted((int(simple[2]), int(simple[3]))))
+        elif quantity and re.fullmatch(r"\d+", card):
+            description = ("number", int(card))
+        elif compound and division:
+            description = (compound[1], *sorted((int(compound[2]), int(compound[3]))), compound[4], int(compound[5]))
+        elif plus_division and division and int(plus_division[3]) != 0:
+            description = ("sum_of_number_and_quotient", *map(int, plus_division.groups()))
+        else:
+            return None
+        if description == target:
+            expected.add(index)
+    return Check("expression_interpretation", len(task.answer) == len(expected) and set(task.answer) == expected,
+                 f"Matching the unevaluated operation structure selects card indices {sorted(expected)}.")
+
+
+def _validate_tool_span_selection(task: Task) -> Check | None:
+    if task.prompt != "Select each tool long enough to span the stated length in one placement.":
+        return None
+    expected: set[int] = set()
+    for index, card in enumerate(task.cards):
+        match = re.fullmatch(r"(\d+) (cm|m|ft) (?:ruler|meter stick): (\d+) (cm|m|ft) [a-z ]+", card)
+        if not match or match[2] != match[4]:
+            return None
+        tool, length = int(match[1]), int(match[3])
+        if tool <= 0 or length <= 0:
+            return None
+        if tool >= length:
+            expected.add(index)
+    return Check("tool_span_selection", len(task.answer) == len(expected) and set(task.answer) == expected,
+                 f"Direct length comparison selects card indices {sorted(expected)}.")
+
+
+def _validate_length_comparisons(task: Task) -> Check | None:
+    if task.prompt != "Each object's length is given in units. Select every comparison that follows from those lengths.":
+        return None
+    expected: set[int] = set()
+    for index, card in enumerate(task.cards):
+        match = re.fullmatch(r"A (\d+)-unit [a-z]+ is (longer|shorter|heavier) than a (\d+)-unit [a-z]+", card)
+        if not match:
+            return None
+        left, right = int(match[1]), int(match[3])
+        if left <= 0 or right <= 0:
+            return None
+        if ((match[2] == "longer" and left > right)
+                or (match[2] == "shorter" and left < right)):
+            expected.add(index)
+    return Check("length_comparisons", len(task.answer) == len(expected) and set(task.answer) == expected,
+                 f"The supplied lengths support card indices {sorted(expected)}.")
+
+
+def _validate_ten_neighbor_order(task: Task) -> Check | None:
+    if task.prompt != "Order a number with its ten-neighbors from least to greatest.":
+        return None
+    if not all(re.fullmatch(r"\d+", card) for card in task.cards):
+        return None
+    values = tuple(map(int, task.cards))
+    ordered = sorted(values)
+    if len(ordered) != 3 or ordered[1] - ordered[0] != 10 or ordered[2] - ordered[1] != 10:
+        return Check("ten_neighbor_order", False, "The cards must contain a number and its two ten-neighbors.")
+    expected = tuple(sorted(range(len(values)), key=values.__getitem__))
+    return Check("ten_neighbor_order", task.answer == expected,
+                 f"Ascending values {values} require indices {expected}.")
+
+
+def _validate_counting_strategy_order(task: Task) -> Check | None:
+    make_ten = re.fullmatch(r"Arrange the make-ten steps for (\d+)\+(\d+)\.", task.prompt)
+    counting = re.fullmatch(r"Order the steps for counting on to add (\d+)\+(\d+)\.", task.prompt)
+    match = make_ten or counting
+    if not match:
+        return None
+    first, second = map(int, match.groups())
+    if make_ten:
+        part = 10 - first
+        rest = second - part
+        if not (1 <= first < 10 and 1 <= part < second <= 10):
+            return None
+        make_stages = ((first, second), (first, part, rest), (10, rest))
+        parsed: list[tuple[int, ...]] = []
+        for card in task.cards:
+            if not re.fullmatch(r"\d+(?:\+\d+)+", card):
+                return None
+            parsed.append(tuple(map(int, card.split("+"))))
+        valid = len(parsed) == len(make_stages) and set(parsed) == set(make_stages)
+    else:
+        if second < 1 or second > 20:
+            return None
+        counting_stages = (f"Start at {first}", "count", f"Say {first + second}")
+        counting_cards: list[str] = []
+        for card in task.cards:
+            count = re.fullmatch(r"Count ([a-z -]+) more: (\d+(?:, \d+)*)", card)
+            if count:
+                try:
+                    steps = _number_words(count[1])
+                except ValueError:
+                    return None
+                landings = tuple(map(int, count[2].split(", ")))
+                if steps != second or landings != tuple(range(first + 1, first + second + 1)):
+                    return Check("counting_strategy_order", False, "The counting-on steps do not match the addends.")
+                counting_cards.append("count")
+            elif re.fullmatch(r"(?:Start at|Say) \d+", card):
+                counting_cards.append(card)
+            else:
+                return None
+        if len(counting_cards) != len(counting_stages) or set(counting_cards) != set(counting_stages):
+            return Check("counting_strategy_order", False, "The cards do not express the required calculation steps.")
+        expected = tuple(counting_cards.index(stage) for stage in counting_stages)
+        return Check("counting_strategy_order", task.answer == expected,
+                     f"The calculation steps require card order {expected}.")
+    if not valid:
+        return Check("counting_strategy_order", False, "The cards do not express the required calculation steps.")
+    expected = tuple(parsed.index(stage) for stage in make_stages)
+    return Check("counting_strategy_order", task.answer == expected,
+                 f"The calculation steps require card order {expected}.")
+
+
+def _validate_partial_order_argument(task: Task) -> Check | None:
+    roof = re.fullmatch(
+        r"A triangular roof frame has a (\d+)° left base angle and a (\d+)° right base angle\. Order a valid argument for its exterior angle at the apex\.",
+        task.prompt)
+    place_value = re.fullmatch(r"Arrange the reasoning for (\d+)\+(\d+)\.", task.prompt)
+    if task.prompt == "Arrange the equation-checking steps.":
+        steps = ("Work out the left side", "Work out the right side", "Compare the values")
+        before = ((0, 2), (1, 2))
+    elif task.prompt == "Order a proof that an exterior angle of a triangle equals the sum of its two remote interior angles.":
+        steps = ("The exterior angle plus its adjacent interior angle is 180°.",
+                 "The three interior angles sum to 180°.",
+                 "Subtract the shared adjacent interior angle from both equal totals.",
+                 "The exterior angle equals the sum of the two remote interior angles.")
+        before = ((0, 2), (1, 2), (2, 3))
+    elif task.prompt == "Order the area proof for a right triangle with legs a and b and hypotenuse c.":
+        steps = ("The four triangles have total area 2ab and the middle square has area c².",
+                 "A square of side a+b has area (a+b)².",
+                 "Therefore (a+b)²=2ab+c².", "Subtract 2ab to obtain c²=a²+b².")
+        before = ((0, 2), (1, 2), (2, 3))
+    elif task.prompt == ("Order the argument that the angles of triangle ABC add to 180°. "
+                         "Draw a line through A parallel to BC, in your imagination."):
+        steps = ("Through A draw a line parallel to BC.",
+                 "The three adjacent angles on that line total 180°.",
+                 "Each outside angle at A equals the corresponding interior angle at B or C by alternate interior angles.",
+                 "Therefore the three triangle interior angles total 180°.")
+        before = ((0, 1), (0, 2), (1, 3), (2, 3))
+    elif roof:
+        left, right = map(int, roof.groups())
+        apex = 180 - left - right
+        if min(left, right, apex) <= 0:
+            return None
+        exterior = 180 - apex
+        steps = ("The three interior angles of the triangular frame add to 180°.",
+                 f"The apex interior angle is 180°-{left}°-{right}°={apex}°.",
+                 "The exterior and interior angles at the apex are supplementary.",
+                 f"The exterior angle is 180°-{apex}°={exterior}°.")
+        before = ((0, 1), (1, 3), (2, 3))
+    elif task.prompt == ("Two triangles have two pairs of corresponding equal angles. "
+                         "Order an argument that their third angles are equal: first describe the first triangle, then the second."):
+        steps = ("Each triangle’s three angles add to 180°.",
+                 "The first triangle’s third angle is 180° minus its two given angles.",
+                 "The second triangle’s third angle is 180° minus its two given angles.",
+                 "The subtracted angles match, so the third angles are equal.")
+        before = ((0, 1), (1, 2), (2, 3))
+    elif task.prompt == ("Order the steps that justify constant slope for two right slope triangles on the same "
+                         "line that is neither horizontal nor vertical."):
+        steps = ("Their corresponding acute angles agree, so the triangles are similar.",
+                 "Corresponding vertical and horizontal legs are proportional.",
+                 "Their rise/run ratios are equal.",
+                 "Horizontal legs are parallel and both triangles use the same slanted line.")
+        before = ((3, 0), (0, 1), (1, 2))
+    elif task.prompt == "Arrange the justification for replacing E1 by E1+2E2.":
+        steps = ("Assume (x,y) satisfies E1 and E2",
+                 "Then it satisfies E1+2E2 by addition",
+                 "Keep E2 unchanged",
+                 "Subtract 2E2 from the new equation to recover E1")
+        before = ((0, 1), (1, 3), (2, 3))
+    elif place_value:
+        first, second = map(int, place_value.groups())
+        first_tens, first_ones = divmod(first, 10)
+        second_tens, second_ones = divmod(second, 10)
+        ones_sum = first_ones + second_ones
+        if not (10 <= first <= 99 and 10 <= second <= 99 and ones_sum >= 10):
+            return None
+        carry, remainder = divmod(ones_sum, 10)
+        total_tens = first_tens + second_tens + carry
+        steps = (f"Add {second_ones} ones to {first_ones} ones",
+                 f"Regroup {ones_sum} ones as 1 ten and {remainder} ones",
+                 f"Add {first_tens} tens, {second_tens} tens, and the regrouped ten to get {total_tens} tens")
+        before = ((0, 1), (1, 2))
+    elif task.prompt == "Order the steps for counting an object and moving it aside.":
+        steps = ("Say the next count while pointing to it",
+                 "Point to one new object",
+                 "Move it aside after saying the count")
+        before = ((1, 0), (0, 2))
+    elif task.prompt == "Put the check for a subtraction strategy in order.":
+        steps = ("Add the difference and the amount subtracted",
+                 "Subtract by place-value parts",
+                 "Compare the check with the starting number")
+        before = ((1, 0), (0, 2))
+    else:
+        right_triangle = re.fullmatch(r"Order an argument that a triangle with sides (\d+), (\d+), (\d+) is right\.", task.prompt)
+        if not right_triangle:
+            return None
+        a, b, c = map(int, right_triangle.groups())
+        if not 0 < a <= b < c or a * a + b * b != c * c:
+            return None
+        steps = (f"A right triangle with legs {a} and {b} has hypotenuse {c}.",
+                 "The given triangle is congruent to that right triangle by its three sides.",
+                 f"The angle opposite side {c} is therefore a right angle.",
+                 f"{a}²+{b}²={c * c}={c}².")
+        before = ((3, 0), (0, 1), (1, 2))
+    if len(task.cards) != len(steps) or set(task.cards) != set(steps):
+        return Check("argument_order", False, "The cards must contain the required argument steps.")
+    if len(task.answer) != len(steps) or set(task.answer) != set(range(len(steps))):
+        return Check("argument_order", False, "The authored order must contain each step once.")
+    dependencies = tuple((task.cards.index(steps[a]), task.cards.index(steps[b])) for a, b in before)
+
+    def respects(order: tuple[int, ...], constraints: tuple[tuple[int, int], ...]) -> bool:
+        positions = {card: index for index, card in enumerate(order)}
+        return all(a in positions and b in positions and positions[a] < positions[b] for a, b in constraints)
+
+    orders = tuple(permutations(range(len(steps))))
+    expected = {order for order in orders if respects(order, dependencies)}
+    accepted = ({order for order in orders if respects(order, task.order_dependencies)}
+                if task.order_dependencies else {task.answer})
+    valid = task.answer in expected and accepted == expected
+    return Check("argument_order", valid, "Accepted orders must follow the independently derived argument prerequisites.")
 
 
 def _validate_clock_labels(task: Task) -> Check | None:
@@ -2588,6 +3771,19 @@ def _validate_blue_tens_rows(task: Task) -> Check | None:
     return Check("blue_tens_rows", valid, f"The result {value} requires {tens} full tens and {ones} ones.")
 
 
+def _validate_equal_cell_groups(task: Task) -> Check | None:
+    prompt = ("Divide twelve cells into four equal groups; leave one group blank. "
+              "The cells in a group do not have to touch. Use BLUE for color 1, GOLD for color 2, GREEN for color 3.")
+    if task.prompt != prompt:
+        return None
+    total, groups = 12, 4
+    size = total // groups
+    valid = (task.layout == "rectangle" and not task.dynamic_grid and not task.vertical_split
+             and not task.blue_tens_rows and task.columns * task.rows == total
+             and task.counts == (size,) * (groups - 1) and not task.row_counts and not task.column_counts)
+    return Check("equal_cell_groups", valid, f"Four groups of {size} cells use three colors and one blank group.")
+
+
 def _validate_shape_order(task: Task) -> Check | None:
     if task.prompt != "Order shapes by number of sides.":
         return None
@@ -2772,6 +3968,171 @@ def _validate_rate_and_division(task: Task) -> Check | None:
         return _numeric_answers(task, (value,), "rate_and_division")
     except (ValueError, ZeroDivisionError, OverflowError):
         return None
+
+
+def _validate_simple_expression_structure(task: Task) -> Check | None:
+    prompt = task.prompt
+    coefficient = re.fullmatch(r"For (one|two|three|four|five|six|seven|eight|nine|ten) times ([a-z]) plus (\d+), enter the coefficient of \2\.", prompt)
+    fee = re.fullmatch(r"A ticket costs p dollars plus a \$(\d+) fee\. Enter the constant fee in p\+(\d+)\.", prompt)
+    terms = re.fullmatch(r"How many terms are in ((?:[a-z]|\d+)(?:[+-](?:[a-z]|\d+))+)\?", prompt)
+    factors = re.fullmatch(r"A price is (\d+)\(([a-z])([+-]\d+)\)\. How many factors are multiplied at the outermost level\?", prompt)
+    if coefficient:
+        words = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5,
+                 "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10}
+        label, value = "coefficient", words[coefficient[1]]
+    elif fee:
+        if int(fee[1]) != int(fee[2]):
+            return None
+        label, value = "dollars", int(fee[1])
+    elif terms:
+        label = "terms"
+        value = len(re.findall(r"[+-]?(?:[a-z]|\d+)", terms[1]))
+    elif factors:
+        label, value = "factors", 2
+    else:
+        return None
+    if task.labels != (label,):
+        return Check("simple_expression_structure", False, "The field must identify the requested quantity.")
+    return _numeric_answers(task, (Fraction(value),), "simple_expression_structure")
+
+
+def _validate_written_expression(task: Task) -> Check | None:
+    summed = re.fullmatch(r"Write an expression: add (\d+) and (\d+), then multiply their sum by (\d+)\.", task.prompt)
+    difference = re.fullmatch(r"Write: multiply (\d+) by (\d+), then subtract (\d+)\.", task.prompt)
+    match = summed or difference
+    if not match:
+        return None
+    if (task.labels != ("expression",) or task.answer_formats != ("expression",)
+            or task.answer_denominators not in ((), (0,)) or task.answer_multiples not in ((), (0,))):
+        return Check("written_expression", False, "The field must request and grade a structured expression.")
+    text = task.answers[0].strip().lower().replace("times", "*").translate(str.maketrans({"×": "*", "−": "-"}))
+    if len(text) > 120 or not re.fullmatch(r"[0-9+*() \t\-]+", text):
+        return Check("written_expression", False, "The authored response is not a supported expression.")
+    try:
+        node = ast.parse(text, mode="eval").body
+    except (SyntaxError, ValueError, RecursionError):
+        return Check("written_expression", False, "The authored response is not a supported expression.")
+
+    def integer(node: ast.AST, value: int) -> bool:
+        return isinstance(node, ast.Constant) and type(node.value) is int and node.value == value
+
+    def binary(node: ast.AST, operator: type[ast.operator], a: int, b: int) -> bool:
+        return (isinstance(node, ast.BinOp) and isinstance(node.op, operator)
+                and ((integer(node.left, a) and integer(node.right, b))
+                     or (integer(node.left, b) and integer(node.right, a))))
+
+    first, second, third = map(int, match.groups())
+    if summed:
+        valid = (isinstance(node, ast.BinOp) and isinstance(node.op, ast.Mult)
+                 and ((integer(node.left, third) and binary(node.right, ast.Add, first, second))
+                      or (integer(node.right, third) and binary(node.left, ast.Add, first, second))))
+    else:
+        valid = (isinstance(node, ast.BinOp) and isinstance(node.op, ast.Sub)
+                 and binary(node.left, ast.Mult, first, second) and integer(node.right, third))
+    return Check("written_expression", valid, "The authored expression must preserve the requested operations and grouping.")
+
+
+def _number_words(text: str) -> int:
+    small = {word: value for value, word in enumerate(
+        ("zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine",
+         "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen",
+         "eighteen", "nineteen"))}
+    tens = {"twenty": 20, "thirty": 30, "forty": 40, "fifty": 50,
+            "sixty": 60, "seventy": 70, "eighty": 80, "ninety": 90}
+    tokens = text.lower().replace("-", " ").split()
+    if not tokens or tokens.count("thousand") > 1:
+        raise ValueError("unsupported number words")
+
+    def group(parts: list[str]) -> int:
+        if not parts:
+            raise ValueError("missing number group")
+        value = 0
+        if len(parts) >= 2 and parts[1] == "hundred" and parts[0] in small and 1 <= small[parts[0]] <= 9:
+            value = 100 * small[parts[0]]
+            parts = parts[2:]
+            if parts and parts[0] == "and":
+                parts = parts[1:]
+                if not parts:
+                    raise ValueError("missing number after and")
+        if not parts:
+            return value
+        if len(parts) == 1 and parts[0] in small:
+            return value + small[parts[0]]
+        if parts[0] in tens and (len(parts) == 1 or
+                                 (len(parts) == 2 and parts[1] in small and 1 <= small[parts[1]] <= 9)):
+            return value + tens[parts[0]] + (small[parts[1]] if len(parts) == 2 else 0)
+        raise ValueError("unsupported number group")
+
+    if "thousand" not in tokens:
+        return group(tokens)
+    index = tokens.index("thousand")
+    thousands = group(tokens[:index])
+    if not thousands:
+        raise ValueError("zero thousand is unsupported")
+    return 1000 * thousands + (group(tokens[index + 1:]) if index + 1 < len(tokens) else 0)
+
+
+def _validate_place_value_notation(task: Task) -> Check | None:
+    prompt = task.prompt
+    expanded = re.fullmatch(rf"Write ({_NUMBER}) (?:in expanded form|as an expanded sum)\.", prompt)
+    to_words = re.fullmatch(rf"Write ({_NUMBER}) in words\.", prompt)
+    to_numerals = re.fullmatch(r"Write “([a-z -]+)” in numerals\.", prompt)
+    decimal = re.fullmatch(r"Write “([a-z -]+) and ([a-z -]+) (tenths|hundredths|thousandths)” as a decimal\.", prompt)
+    selection = re.fullmatch(r"Choose the number name for (\d+)\.", prompt)
+    try:
+        if expanded:
+            value = expanded[1].replace(",", "")
+            if not re.fullmatch(r"\d+(?:\.\d+)?", value):
+                return None
+            whole, _, decimal_digits = value.partition(".")
+            digits = whole + decimal_digits
+            expected = sorted(Fraction(int(digit) * 10**(len(whole) - i - 1))
+                              if i < len(whole) else Fraction(int(digit), 10**(i - len(whole) + 1))
+                              for i, digit in enumerate(digits) if digit != "0")
+            if not expected:
+                expected = [Fraction(0)]
+            if task.labels != ("expanded form",):
+                return Check("place_value_notation", False, "The field must request the expanded form.")
+            parts = task.answers[0].split("+")
+            try:
+                actual = sorted(_fraction(part.strip()) for part in parts)
+            except (ValueError, ZeroDivisionError):
+                return Check("place_value_notation", False, "The answer is not a supported expanded sum.")
+            return Check("place_value_notation", actual == expected,
+                         f"The nonzero place-value terms are {expected}; authored {actual}.")
+        if to_words:
+            value = _fraction(to_words[1])
+            if value < 0 or value.denominator != 1 or value >= 1_000_000:
+                return None
+            if task.labels != ("number name",):
+                return Check("place_value_notation", False, "The field must request the number name.")
+            try:
+                actual = _number_words(task.answers[0].strip())
+            except ValueError:
+                return Check("place_value_notation", False, "The authored number name is unsupported.")
+            return Check("place_value_notation", actual == value, f"The name should represent {value}; authored {actual}.")
+        if to_numerals:
+            if task.labels != ("numeral",):
+                return Check("place_value_notation", False, "The field must request a numeral.")
+            return _numeric_answers(task, (Fraction(_number_words(to_numerals[1])),), "place_value_notation")
+        if decimal:
+            whole, numerator = _number_words(decimal[1]), _number_words(decimal[2])
+            denominator = {"tenths": 10, "hundredths": 100, "thousandths": 1000}[decimal[3]]
+            if numerator >= denominator:
+                return None
+            if task.labels != ("decimal",) or task.answer_formats != ("decimal",):
+                return Check("place_value_notation", False, "The field and grader must require decimal notation.")
+            if not re.fullmatch(r"[+-]?(?:\d+\.\d+|\.\d+)", task.answers[0].strip()):
+                return Check("place_value_notation", False, "The authored answer must use decimal notation.")
+            return _numeric_answers(task, (Fraction(whole) + Fraction(numerator, denominator),), "place_value_notation")
+        if selection:
+            value = int(selection[1])
+            expected = {i for i, card in enumerate(task.cards) if _number_words(card) == value}
+            return Check("place_value_notation", len(task.answer) == len(expected) and set(task.answer) == expected,
+                         f"The number names matching {value} have indices {sorted(expected)}.")
+    except (ValueError, ZeroDivisionError, OverflowError):
+        return None
+    return None
 
 
 def _validate_expression_structure(task: Task) -> Check | None:
@@ -3203,15 +4564,22 @@ def _validate_formula_models(task: Task) -> Check | None:
     intercepts = re.fullmatch(r"For y=([0-9x.\s+*/()\-]+), give both intercepts\.", prompt)
     shared = re.fullmatch(rf"For x\+y={integer} and x=y, find y\.", prompt)
     compounded = re.fullmatch(rf"For {natural}\({natural}\)\^(\d+), give the compounded factor \(\2\)\^\3 and the final amount\.", prompt)
+    rounded_account = re.fullmatch(rf"An account has \${natural} multiplied by \({natural}\)\^(\d+)\. Give multiplier to 3 decimals and amount to cents\.", prompt)
     yearly = re.fullmatch(rf"A two-year growth factor is {natural}, with the same positive factor each year\. Give the per-year factor\.", prompt)
     try:
-        if compounded:
-            initial, factor = _fraction(compounded[1]), _fraction(compounded[2])
-            exponent = int(compounded[3])
+        if compounded or rounded_account:
+            match = compounded or rounded_account
+            assert match is not None
+            initial, factor = _fraction(match[1]), _fraction(match[2])
+            exponent = int(match[3])
             if initial <= 0 or factor <= 0 or exponent > 100:
                 return None
-            multiplier = _exact_expression(f"({compounded[2]})^({exponent})")
-            labels, values = ("factor", "amount_dollars"), (multiplier, initial * multiplier)
+            multiplier = _exact_expression(f"({match[2]})^({exponent})")
+            amount = initial * multiplier
+            if rounded_account:
+                multiplier = Fraction((multiplier * 1000 + Fraction(1, 2)) // 1, 1000)
+                amount = Fraction((amount * 100 + Fraction(1, 2)) // 1, 100)
+            labels, values = (("multiplier" if rounded_account else "factor"), "amount_dollars"), (multiplier, amount)
         elif yearly:
             total = _fraction(yearly[1])
             if total <= 1:
@@ -3280,6 +4648,63 @@ def _validate_formula_models(task: Task) -> Check | None:
         return _numeric_answers(task, values, "formula_model")
     except (ValueError, SyntaxError, ZeroDivisionError, OverflowError):
         return None
+
+
+def _validate_equation_reasoning(task: Task) -> Check | None:
+    prompt = task.prompt
+    linear = r"[0-9x.\s+*/()\-]+"
+    pair = r"[0-9xy+\-]+"
+    substitution = re.fullmatch(rf"For ({pair})=({pair}) and x=(-?\d+), find y\.", prompt)
+    validity = re.fullmatch(rf"A student changes ({linear})=({linear}) to x=(-?\d+(?:/\d+)?)\. Is the operation valid\? Answer yes or no\.", prompt)
+    inequality = re.fullmatch(rf"Solve ({linear})(<=|>=|<|>)({linear}); give boundary and direction symbol\.", prompt)
+    identity = re.fullmatch(r"A fee equation ([0-9n.\s+*/()\-]+)=([0-9n.\s+*/()\-]+) describes the same amount on both sides\. Enter 0, 1, or 2 for infinitely many real solutions\.", prompt)
+    try:
+        if substitution:
+            a, b, c = _linear_pair(substitution[1])
+            d, e, f = _linear_pair(substitution[2])
+            if b == e:
+                return None
+            x = Fraction(int(substitution[3]))
+            label, value = ("y",), (f - c - (a - d) * x) / (b - e)
+        elif validity:
+            a, b = _affine(validity[1])
+            c, d = _affine(validity[2])
+            if a == c:
+                return None
+            expected = "yes" if _fraction(validity[3]) == (d - b) / (a - c) else "no"
+            if task.labels != ("valid",):
+                return Check("equation_reasoning", False, "The field must request the validity of the operation.")
+            actual = task.answers[0].strip().lower()
+            return Check("equation_reasoning", actual == expected,
+                         f"The independently solved equation gives {expected}; authored {actual}.")
+        elif inequality:
+            a, b = _affine(inequality[1])
+            c, d = _affine(inequality[3])
+            if a == c:
+                return None
+            boundary = (d - b) / (a - c)
+            operator = inequality[2]
+            direction = operator if a > c else {"<": ">", "<=": ">=", ">": "<", ">=": "<="}[operator]
+            if task.labels != ("boundary", "direction") or len(task.answers) != 2:
+                return Check("equation_reasoning", False, "The fields must request the boundary and direction.")
+            try:
+                valid = _fraction(task.answers[0].strip()) == boundary and task.answers[1].strip() == direction
+            except (ValueError, ZeroDivisionError):
+                valid = False
+            return Check("equation_reasoning", valid, f"The independently solved inequality is x{direction}{boundary}.")
+        elif identity:
+            a, b = _affine(identity[1].replace("n", "x"))
+            c, d = _affine(identity[2].replace("n", "x"))
+            if (a, b) != (c, d):
+                return None
+            label, value = ("classification",), Fraction(2)
+        else:
+            return None
+    except (ValueError, SyntaxError, ZeroDivisionError, OverflowError):
+        return None
+    if task.labels != label:
+        return Check("equation_reasoning", False, "The field must identify the requested quantity.")
+    return _numeric_answers(task, (value,), "equation_reasoning")
 
 
 def _validate_linear_word_problems(task: Task) -> Check | None:
@@ -3674,6 +5099,97 @@ def _validate_signed_contexts(task: Task) -> Check | None:
         return _numeric_answers(task, (value,), "signed_context")
     except (ValueError, ZeroDivisionError, OverflowError):
         return None
+
+
+def _validate_numeric_contexts(task: Task) -> Check | None:
+    prompt = task.prompt
+    if prompt == "Convert unit estimates.":
+        values: list[Fraction] = []
+        for label in task.labels:
+            conversion = re.fullmatch(r"(\d+) (ft|kg|L|hours|m|cm) in (inches|grams|milliliters|minutes|centimeters|cm|meters)", label)
+            if not conversion:
+                return None
+            destination = "centimeters" if conversion[3] == "cm" else conversion[3]
+            rate = _CONVERSIONS.get((conversion[2], destination))
+            if rate is None:
+                return None
+            values.append(Fraction(int(conversion[1])) * rate)
+        return _numeric_answers(task, tuple(values), "unit_conversion")
+    number = r"-?\d+(?:\.\d+|/\d+)?"
+    positive = r"\d+(?:\.\d+|/\d+)?"
+    signed = r"[+-]?\d+(?:\.\d+|/\d+)?"
+    measurements = re.fullmatch(rf"Add ({positive}), ({positive}), and ({positive}) from the plot\.", prompt)
+    buoys = re.fullmatch(r"Two buoys at \((-?\d+),(-?\d+)\) and \((-?\d+),(-?\d+)\) are one kilometer apart per grid unit\. How far apart are they\?", prompt)
+    tickets = re.fullmatch(rf"Tickets cost \$({positive}) each\. What does ({positive})n equal when n=({positive})\?", prompt)
+    ribbon = re.fullmatch(rf"A ribbon has x meters; after adding ({positive}) meter it measures ({positive}) meters\. Find x\.", prompt)
+    changes = re.fullmatch(rf"A balance changes by ({signed}), ({signed}) and ({signed}) dollars\. Find the net change\.", prompt)
+    lights = re.fullmatch(r"Two lights flash together now, then every (\d+) and (\d+) seconds respectively\. How many seconds until they next flash together\?", prompt)
+    tank = re.fullmatch(rf"A tank stays at ({positive}) liters from minute ({positive}) to minute ({positive})\. Find its rate of change\.", prompt)
+    division = re.fullmatch(rf"For ({number})\(x([+-]\d+)\)=({number}), after dividing both sides by ({number}), what right side remains\?", prompt)
+    routes = re.fullmatch(r"Random samples of two routes average (\d+) and (\d+) minutes\. Which sample is slower on average\? Enter 1 for the first, 2 for the second\.", prompt)
+    bicycles = re.fullmatch(r"How many wheels are on (\d+) bicycles\?", prompt)
+    scores = re.fullmatch(r"(One|Two|Three|Four|Five|Six|Seven|Eight|Nine|Ten) players each report one score\. How many scores are recorded\?", prompt)
+    ticks = re.fullmatch(r"On a line marked in (halves|thirds|fourths|fifths|sixths|sevenths|eighths|ninths|tenths), what number is (one|two|three|four|five|six|seven|eight|nine|ten) ticks (right|left) of 0\?", prompt)
+    try:
+        if measurements:
+            label, value = "units", sum(map(_fraction, measurements.groups()), Fraction())
+        elif buoys:
+            x1, y1, x2, y2 = map(int, buoys.groups())
+            if x1 != x2 and y1 != y2:
+                return None
+            label, value = "kilometers", Fraction(abs(x2 - x1) + abs(y2 - y1))
+        elif tickets:
+            cost, coefficient, count = map(_fraction, tickets.groups())
+            if cost != coefficient:
+                return None
+            label, value = "dollars", cost * count
+        elif ribbon:
+            added, total = map(_fraction, ribbon.groups())
+            if added > total:
+                return None
+            label, value = "meters", total - added
+        elif changes:
+            label, value = "dollars", sum((_fraction(item.lstrip("+")) for item in changes.groups()), Fraction())
+        elif lights:
+            first, second = map(int, lights.groups())
+            if not first or not second:
+                return None
+            label, value = "seconds", Fraction(first * second // math.gcd(first, second))
+        elif tank:
+            volume, first, last = map(_fraction, tank.groups())
+            if volume < 0 or first >= last:
+                return None
+            label, value = "liters per minute", Fraction(0)
+        elif division:
+            coefficient, _, right, divisor = division.groups()
+            if not _fraction(divisor) or _fraction(coefficient) != _fraction(divisor):
+                return None
+            label, value = "right_side", _fraction(right) / _fraction(divisor)
+        elif routes:
+            first, second = map(int, routes.groups())
+            if first == second:
+                return None
+            label, value = "sample number", Fraction(1 if first > second else 2)
+        elif bicycles:
+            label, value = "wheels", Fraction(2 * int(bicycles[1]))
+        elif scores:
+            words = {"One": 1, "Two": 2, "Three": 3, "Four": 4, "Five": 5,
+                     "Six": 6, "Seven": 7, "Eight": 8, "Nine": 9, "Ten": 10}
+            label, value = "scores", Fraction(words[scores[1]])
+        elif ticks:
+            denominators = {"halves": 2, "thirds": 3, "fourths": 4, "fifths": 5, "sixths": 6,
+                            "sevenths": 7, "eighths": 8, "ninths": 9, "tenths": 10}
+            numerators = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5,
+                          "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10}
+            label = "number"
+            value = Fraction(numerators[ticks[2]] * (1 if ticks[3] == "right" else -1), denominators[ticks[1]])
+        else:
+            return None
+    except (ValueError, ZeroDivisionError, OverflowError):
+        return None
+    if task.labels != (label,):
+        return Check("numeric_context", False, "The field must identify the requested quantity.")
+    return _numeric_answers(task, (value,), "numeric_context")
 
 
 def _validate_arithmetic_stories(task: Task) -> Check | None:
@@ -4073,31 +5589,68 @@ def _validate_measurement_precision(task: Task) -> Check | None:
     return _numeric_answers(task, (result,), "measurement_precision")
 
 
+def _validate_power_estimate(task: Task) -> Check | None:
+    prompt = task.prompt
+    exponent = r"[⁰¹²³⁴⁵⁶⁷⁸⁹]+"
+    ordinary = re.fullmatch(rf"Round ({_NUMBER}) to the nearest 10({exponent}) and write the result as d×10\2\. Find the digit d\.", prompt)
+    population = re.fullmatch(rf"A population of ({_NUMBER}) is rounded to the nearest 10({exponent}) and written as d×10\2\. Find the digit d\.", prompt)
+    match = ordinary or population
+    if not match:
+        return None
+    try:
+        value = _fraction(match[1])
+        power = int(match[2].translate(str.maketrans("⁰¹²³⁴⁵⁶⁷⁸⁹", "0123456789")))
+        if value <= 0 or value.denominator != 1 or power > 12:
+            return None
+        scaled = value / 10**power
+        if scaled.denominator == 2:
+            return None
+        shifted = scaled + Fraction(1, 2)
+        digit = shifted.numerator // shifted.denominator
+        if not 1 <= digit <= 9:
+            return None
+    except (ValueError, ZeroDivisionError, OverflowError):
+        return None
+    if task.labels != ("digit",):
+        return Check("power_estimate", False, "The field must request the rounded digit.")
+    return _numeric_answers(task, (Fraction(digit),), "power_estimate")
+
+
 def validate_authored(task: Task) -> Check | None:
     """Return a check for supported complete tasks, otherwise None (unverified)."""
     prompt = task.prompt
     if len(prompt) > 1000:
         return None
     if task.kind == "entry" and len(task.answers) == len(task.labels) and task.labels:
-        for validator in (_validate_simple_unit_models, _validate_measurement_precision, _validate_measurement_lists,
+        for validator in (_validate_simple_unit_models, _validate_measurement_precision, _validate_power_estimate, _validate_measurement_lists,
                            _validate_elementary_stories, _validate_prompt_arithmetic,
-                           _validate_roots_and_triangles, _validate_rate_and_division, _validate_expression_structure,
+                           _validate_roots_and_triangles, _validate_rate_and_division, _validate_simple_expression_structure,
+                           _validate_written_expression,
+                           _validate_place_value_notation,
+                           _validate_expression_structure,
                            _validate_scientific_and_quadratic_contexts, _validate_quadratic_contexts,
                            _validate_exponential_comparison, _validate_numeric_classifications, _validate_prompt_numeric_details,
-                           _validate_formula_models, _validate_rate_models, _validate_linear_word_problems,
+                           _validate_formula_models, _validate_rate_models, _validate_equation_reasoning, _validate_linear_word_problems,
                            _validate_linear_contexts,
                            _validate_polynomial_prompt,
                            _validate_linear_choices,
                            _validate_linear_prompt,
-                           _validate_signed_contexts, _validate_arithmetic_stories, _validate_remainder_stories,
-                           _validate_fraction_contexts, _validate_early_entries,
+                           _validate_signed_contexts, _validate_numeric_contexts, _validate_arithmetic_stories, _validate_remainder_stories,
+                           _validate_fraction_contexts, _validate_scaling_classification, _validate_early_entries,
                           _validate_function_contexts, _validate_function_questions, _validate_context_domain, _validate_linear_intersections, _validate_sequence_and_inverse,
                           _validate_clock_labels, _validate_elapsed_time, _validate_two_distributions, _validate_category_questions,
+                          _validate_geometry_definitions, _validate_quadrilateral_definitions, _validate_geometry_classification,
+                          _validate_separated_high_value, _validate_measurement_description, _validate_comparison_attributes,
+                          _validate_product_properties, _validate_correlation_description, _validate_model_reasoning,
+                          _validate_statistical_question, _validate_sampling_example, _validate_center_change, _validate_causal_examples,
+                          _validate_residual_pattern,
+                          _validate_fraction_whole_comparison, _validate_shared_function_output,
                           _validate_geometry_measurements, _validate_transformations,
                           _validate_distribution, _validate_statistical_comparisons, _validate_frequencies,
                           _validate_fitted_models,
-                          _validate_proportional_tasks, _validate_percentages, _validate_common_sequence,
-                          _validate_system, _validate_intersection, _validate_quadratic):
+                          _validate_proportional_classification, _validate_proportional_tasks,
+                          _validate_percentages, _validate_common_sequence,
+                          _validate_system, _validate_intersection, _validate_factored_polynomials, _validate_quadratic):
             result = validator(task)
             if result is not None:
                 return result
@@ -4791,12 +6344,10 @@ def validate_authored(task: Task) -> Check | None:
             return Check("fraction_number_line", valid, f"Prompt requires {value} on a tenths number line.")
 
     if task.kind == "tiles":
-        tens_rows = _validate_blue_tens_rows(task)
-        if tens_rows is not None:
-            return tens_rows
-        vertical_split = _validate_vertical_split(task)
-        if vertical_split is not None:
-            return vertical_split
+        for validator in (_validate_equal_cell_groups, _validate_blue_tens_rows, _validate_vertical_split):
+            result = validator(task)
+            if result is not None:
+                return result
         if task.vertical_split or task.blue_tens_rows:
             return None
         early_tiles = _validate_early_tiles(task)
@@ -4831,24 +6382,20 @@ def validate_authored(task: Task) -> Check | None:
                 return Check("filled_rectangle", valid, f"The grid must be a filled {rows}-by-{columns} rectangle.")
 
     if task.kind == "select":
-        elementary_selection = _validate_elementary_selection(task)
-        if elementary_selection is not None:
-            return elementary_selection
-        ratio_selection = _validate_ratio_total_selection(task)
-        if ratio_selection is not None:
-            return ratio_selection
-        category_selection = _validate_category_questions(task)
-        if category_selection is not None:
-            return category_selection
-        coin_selection = _validate_coin_selection(task)
-        if coin_selection is not None:
-            return coin_selection
-        point_selection = _validate_point_selection(task)
-        if point_selection is not None:
-            return point_selection
-        object_comparison = _validate_object_comparisons(task)
-        if object_comparison is not None:
-            return object_comparison
+        for validator in (_validate_place_value_notation, _validate_elementary_selection,
+                          _validate_place_value_strategy_selection,
+                          _validate_ratio_total_selection, _validate_category_questions, _validate_coin_selection,
+                          _validate_point_selection, _validate_point_pattern_selection, _validate_scatter_interpretation,
+                          _validate_extrapolation_selection,
+                          _validate_distribution_selection,
+                          _validate_travel_time_selection,
+                          _validate_fair_coin_model_selection,
+                          _validate_pythagorean_selection, _validate_object_comparisons, _validate_length_comparisons,
+                          _validate_tool_span_selection, _validate_expression_interpretation, _validate_measurable_features,
+                          _validate_measurement_benchmarks):
+            result = validator(task)
+            if result is not None:
+                return result
         truths: list[bool] = []
         pairs = re.fullmatch(r"Select pairs that (?:split (\d+)|make ten)\.", prompt)
         coin_target = re.fullmatch(r"Select groups worth (\d+) cents\.", prompt)
@@ -4939,6 +6486,15 @@ def validate_authored(task: Task) -> Check | None:
                          f"Independent evaluation selects card indices {sorted(expected)}.")
 
     if task.kind == "order":
+        neighbor_order = _validate_ten_neighbor_order(task)
+        if neighbor_order is not None:
+            return neighbor_order
+        argument_order = _validate_partial_order_argument(task)
+        if argument_order is not None:
+            return argument_order
+        strategy_order = _validate_counting_strategy_order(task)
+        if strategy_order is not None:
+            return strategy_order
         shape_order = _validate_shape_order(task)
         if shape_order is not None:
             return shape_order

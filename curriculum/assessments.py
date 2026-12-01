@@ -29,13 +29,13 @@ BINDINGS = {
     "K.NBT.A.1": Binding("teen", "6dee3d3c7d499bc52dcc59a2af8c9b585290f757ac0030ab651102b539cbfc1a", ((15,),(16,),(14,),(18,),(19,),(17,))),
     "1.OA.C.6": Binding("binary", "b7ce09a3cb563e85693c2a4f1f3ebe213765ccfd72df9533ed3b7291304ea298", ((1,13,5),(1,18,6),(1,19,3),(0,13,4),(1,19,5),(0,12,6),(0,16,3),(0,9,8),(1,16,7))),
     "1.NBT.C.4": Binding("binary", "991d19bb693923c637149f03c4a4c832c377a8264d16afddc91d83193ce41290", ((0,59,6),(0,28,5),(0,46,7),(0,34,20),(0,61,30),(0,23,4),(0,37,8),(0,58,6))),
-    "1.NBT.C.5": Binding("binary", "849f4672ace1b1f92e1ad077703273cbfccdb41a9b55ce388ac7e08518311db0", ((0,36,10),(1,36,10),(0,47,10),(1,62,10),(0,35,10),(1,89,10),(0,48,10),(0,58,10),(1,58,10),(1,68,10),(0,62,10),(1,64,10))),
+    "1.NBT.C.5": Binding("binary", "2a403661961189bfe2fe1ab97f7f98a48f843d5304d942d28bf9cbbe0846ed0b", ((0,36,10),(1,36,10),(0,47,10),(1,62,10),(0,35,10),(1,89,10),(0,48,10),(0,58,10),(1,58,10),(1,68,10),(0,62,10),(1,64,10))),
     "1.NBT.C.6": Binding("binary", "e3e4dbc57a66abc877b88a36f92bd78739b4d0edec24779c823cb026230a0912", ((1,90,60),(1,70,30),(1,80,50),(1,90,20),(1,60,60),(1,50,20),(1,40,10),(1,80,70))),
     "2.OA.B.2": Binding("binary", "7ab4abadc136fd74dc2f823c297c33c8f952fef9beaeb516e6e14ee9c2fed354", ((0,9,8),(0,8,7),(0,6,9),(0,7,6),(0,9,7),(0,5,8),(0,4,9),(0,6,6))),
     "2.NBT.B.5": Binding("binary", "b6ba958c5efd933e4a797561f2a47b3221ace2d8137716a24f5758afedfaa522", ((1,63,28),(1,63,23),(1,86,22),(0,12,4),(1,18,5),(0,40,23),(0,64,22),(1,76,38),(0,47,26))),
     "2.NBT.B.7": Binding("binary", "654970393c4cabc8630b9867c4bbf68c57cb4cec86a5efa2522ffaa9cc87529c", ((0,326,158),(0,368,457),(0,584,239),(1,603,275),(1,742,368),(0,475,268),(0,519,386),(1,900,456),(1,731,285))),
     "3.OA.A.1": Binding("multiply", "6e347530a99dd22e36f315663737787aa02b1a08a74cc2de4982300344061e27", ((4,6),(3,4),(5,5),(7,2))),
-    "3.OA.A.2": Binding("divide", "af2301166f18161f2d435c306276ce8f43b26844062da31b85b96af626620474", ((35,5),(56,7),(77,7),(60,6),(56,8))),
+    "3.OA.A.2": Binding("divide", "a277b0e8a5485e5a734cd3aa3dd8b2a2332aef46e7b7b425f3256ae564b6d25b", ((35,5),(56,7),(77,7),(60,6),(56,8))),
     "3.NF.A.1": Binding("fraction_model", "f8351ca5550139a64a65e29ee1f803daf2e3d0a41c7a8fbdbb631abdc2840f53", ((3,8),(1,8),(3,4),(1,6),(5,8),(2,3))),
     "3.MD.C.7b": Binding("area", "957d834c3fb0b5909124ee44edc746b2f60083a638e6be7191921ad5b648eedc", ((6,4),(3,4),(7,4),(5,3),(2,2),(6,8),(6,3),(6,5))),
     "4.NBT.B.4": Binding("binary", "b64e533ee71997d3dfb51d062a70a72788d47bcee8054201e16087be97fa2e3c", ((0,3648,2579),(0,4786,2957),(1,8003,2468))),
@@ -49,7 +49,7 @@ BINDINGS = {
     "5.MD.C.5b": Binding("volume", "fba8943ef4386572215a06341009244cbba1a2eeacec79f892f50e4ccc698b9b", ((4,2,3),(3,2,2),(5,3,4),(2,3,4),(1,3,4))),
     "6.RP.A.3b": Binding("rate", "69476f12500f23e23a9ff42e66f3789bb9ccb1ea1f4513f1475d750b2e1321f6", ((3,18),(4,6),(3,150),(7,14),(4,24))),
     "6.NS.A.1": Binding("fraction_divide", "bb7b2361c8be368cd706be21236faaa9b97b84dab0e1a6ffecd63c39b63b57f9", ((3,4,1,8),(3,2,1,4),(2,3,4,5),(5,6,1,3),(3,5,9,10))),
-    "6.EE.B.7": Binding("one_step", "62a302678197067f2b35c60285a7431a30a1e22f993d774cb0d8fac55ba766d0", ((1,1,2,4,1),(0,5,2,6,1),(1,3,1,15,1),(0,1,2,2,1),(1,2,3,4,1))),
+    "6.EE.B.7": Binding("one_step", "ae38212a8af397a4ce6710277486db3fa59fe285f9cebf7341cdc5293e247864", ((1,1,2,4,1),(0,5,2,6,1),(1,3,1,15,1),(0,1,2,2,1),(1,2,3,4,1))),
     "7.NS.A.1d": Binding("signed_sum", "a876a6230923f6c026a2af3267ffcca7edc89afcf3b247a4ce09c3ea26529915", ((-3,7,3,1),(-4,9,4,1),(5,-3,6,2),(-5,10,5,2),(2,-3,2,4))),
     "7.NS.A.2c": Binding("signed_product", "220cd243b8bad0869812e708b1007677bcc755c7fca9963cfd76e1c08cc176b4", ((0,-5,2,4,1),(1,3,1,-1,2),(0,-3,4,8,1),(0,-2,5,5,3),(0,-2,3,1,2))),
     "7.EE.B.4a": Binding("linear", "41101168db3e8222006d273f101a88611b1d43dbf3bc17f1922f6eafb3418d7c", ((3,2,14),(2,3,11),(3,3,18),(2,4,14))),
@@ -97,6 +97,10 @@ def source_fingerprint(lesson: CourseLesson) -> str:
                       for stage in TASK_STAGES if lesson.task(stage).answer_multiples)
     if multiples:
         signature += repr(("answer_multiples", multiples))
+    order_dependencies = tuple((stage, lesson.task(stage).order_dependencies)
+                               for stage in TASK_STAGES if lesson.task(stage).order_dependencies)
+    if order_dependencies:
+        signature += repr(("order_dependencies", order_dependencies))
     splits = tuple(stage for stage in TASK_STAGES if lesson.task(stage).vertical_split)
     if splits:
         signature += repr(("vertical_split", splits))

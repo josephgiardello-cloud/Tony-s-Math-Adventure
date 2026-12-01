@@ -182,7 +182,7 @@
     "worked": "For 1, 2, 2, 3, 7 minutes, the median is 2 and the range is 7-1=6 minutes. Four values cluster from 1 to 3, while 7 lies apart to the right; the distribution has a right tail.",
     "guided": {
       "kind": "entry",
-      "prompt": "For 2, 3, 3, 4, 8 centimeters, enter the median, range, and distant high value.",
+      "prompt": "For 2, 3, 3, 4, 8 centimeters, enter the median, range, and highest value that is at least 3 centimeters above the next lower value.",
       "hint": "The median is the middle sorted value; range is largest minus smallest.",
       "labels": [
         "median (cm)",
@@ -218,8 +218,8 @@
       "prompt": "Travel times in minutes are 4, 4, 5, 5, 6, 15. Select every supported statement.",
       "hint": "Inspect the cluster as well as the extreme value.",
       "cards": [
-        "Most times cluster from 4 to 6 minutes",
-        "15 minutes is unusually far above the cluster",
+        "More than half of the times are between 4 and 6 minutes, inclusive",
+        "15 minutes is at least 8 minutes above every other time",
         "All trips took exactly 5 minutes",
         "The range is 11 minutes"
       ],
@@ -228,7 +228,7 @@
         1,
         3
       ],
-      "explanation": "Five times lie between 4 and 6; 15 is separated from them, and 15-4=11."
+      "explanation": "Five of six times lie between 4 and 6; 15 is at least 8 minutes above each of the others, and 15-4=11."
     },
     "retention": {
       "kind": "entry",
@@ -483,13 +483,13 @@
     "title": "Why slope stays constant",
     "discover": "Why does choosing a different pair of points on one nonvertical line give the same slope?",
     "teaching": [
-      "Horizontal and vertical legs between two points make a right triangle. Two such triangles on the same nonvertical line are similar because their corresponding acute angles agree.",
+      "On a line that is neither horizontal nor vertical, horizontal and vertical legs between two points make a right triangle. Two such triangles on the same line are similar because their corresponding acute angles agree. A horizontal line has slope 0 and does not form a nondegenerate slope triangle.",
       "Similar triangles have equal vertical-to-horizontal leg ratios, so rise/run is constant. From (0,0) to (x,y), this gives y=mx; from (0,b) to (x,y), it gives y=mx+b."
     ],
     "worked": "On a line, suppose two slope triangles have horizontal legs 2 and 6 and vertical legs 3 and 9. Similarity gives 3/2=9/6, so the slope is 3/2. If the vertical intercept is 1, y=(3/2)x+1.",
     "guided": {
       "kind": "order",
-      "prompt": "Order the steps that justify constant slope for two right slope triangles on the same nonvertical line.",
+      "prompt": "Order the steps that justify constant slope for two right slope triangles on the same line that is neither horizontal nor vertical.",
       "hint": "Begin with the shared line direction and end with the equal ratios.",
       "cards": [
         "Their corresponding acute angles agree, so the triangles are similar.",
@@ -582,6 +582,11 @@
         1,
         3,
         0
+      ],
+      "order_dependencies": [
+        [1, 3],
+        [2, 3],
+        [3, 0]
       ],
       "explanation": "The large area equals the triangle areas plus the middle square. Expanding and subtracting proves the identity."
     },
@@ -696,11 +701,11 @@
     },
     "application": {
       "kind": "select",
-      "prompt": "A study plots hours outdoors and plant height. Most points rise from left to right, but one low point lies far below the others. Select every reasonable statement.",
-      "hint": "Describe the trend and the unusual point without assuming causation.",
+      "prompt": "A study plots hours outdoors and plant height at (1,2), (2,4), (3,6), (4,8), (5,1). Select every supported statement.",
+      "hint": "Compare the first four points with y=2x and inspect the last point.",
       "cards": [
-        "There is positive association",
-        "One point is unusually low relative to the pattern",
+        "The first 4 points rise as hours increase",
+        "The point (5,1) lies 9 units below y=2x",
         "The plot alone proves outdoor hours caused the heights",
         "Every plant has the same height"
       ],
@@ -708,7 +713,7 @@
         0,
         1
       ],
-      "explanation": "The overall trend rises and one point is unusually low. Association alone does not establish cause."
+      "explanation": "The first four points rise on y=2x; (5,1) lies 9 units below that line. Association alone does not establish cause."
     },
     "retention": {
       "kind": "entry",
@@ -1585,9 +1590,9 @@
     },
     "application": {
       "kind": "entry",
-      "prompt": "Two lights flash every 4 and 10 seconds. How many seconds until they next flash together?",
+      "prompt": "Two lights flash together now, then every 4 and 10 seconds respectively. How many seconds until they next flash together?",
       "hint": "The greatest common factor divides both numbers; the least common multiple is the smallest positive shared multiple.",
-      "explanation": "Use the distributive property to factor a sum by its greatest common factor. The result is 20.",
+      "explanation": "The least common multiple of 4 and 10 is 20, so they next flash together in 20 seconds.",
       "labels": [
         "seconds"
       ],
@@ -2757,7 +2762,7 @@
       "kind": "entry",
       "prompt": "A ribbon has x meters; after adding 1/2 meter it measures 2 meters. Find x.",
       "hint": "Undo addition by subtracting the same amount from both sides.",
-      "explanation": "Undo multiplication by dividing both sides by the nonzero coefficient; verify by substitution. The result is 3/2.",
+      "explanation": "Subtract 1/2 from both sides: x=2-1/2=3/2 meters. Adding 1/2 verifies the result.",
       "labels": [
         "meters"
       ],
@@ -3231,7 +3236,7 @@
     "worked": "How long do students in a class travel to school? anticipates different travel times, so it is statistical.",
     "guided": {
       "kind": "entry",
-      "prompt": "Is 'What are the heights of the trees in this park?' statistical? Enter yes or no.",
+      "prompt": "A question asks for the heights of trees in a park. Assume their heights can vary across the trees. Is this a statistical question? Enter yes or no.",
       "hint": "A statistical question anticipates variation among observations.",
       "explanation": "It requires a collection of data to describe a group rather than one fixed fact about one object. The result is yes.",
       "labels": [
@@ -3243,7 +3248,7 @@
     },
     "independent": {
       "kind": "entry",
-      "prompt": "Is 'How many wheels does this particular bicycle have?' statistical? Enter yes or no.",
+      "prompt": "A question asks for the wheel count of one bicycle at one time. It asks for one fixed observation. Is this a statistical question? Enter yes or no.",
       "hint": "A statistical question anticipates variation among observations.",
       "explanation": "It requires a collection of data to describe a group rather than one fixed fact about one object. The result is no.",
       "labels": [
@@ -3255,7 +3260,7 @@
     },
     "application": {
       "kind": "entry",
-      "prompt": "A survey asks 'How many minutes do players practice each week?' Is variation expected? Enter yes or no.",
+      "prompt": "A question asks for the weekly practice minutes of players on a team. Assume their times can vary across the players. Is this a statistical question? Enter yes or no.",
       "hint": "A statistical question anticipates variation among observations.",
       "explanation": "It requires a collection of data to describe a group rather than one fixed fact about one object. The result is yes.",
       "labels": [
@@ -3267,7 +3272,7 @@
     },
     "retention": {
       "kind": "entry",
-      "prompt": "Is 'What is the temperature shown by this thermometer right now?' statistical? Enter yes or no.",
+      "prompt": "A question asks for the reading of one thermometer right now. It asks for one fixed observation. Is this a statistical question? Enter yes or no.",
       "hint": "A statistical question anticipates variation among observations.",
       "explanation": "It requires a collection of data to describe a group rather than one fixed fact about one object. The result is no.",
       "labels": [
@@ -3495,9 +3500,9 @@
     },
     "independent": {
       "kind": "entry",
-      "prompt": "A device records how many seconds each race takes. Name the timing instrument in one word.",
+      "prompt": "Which instrument measures elapsed time: a stopwatch or a ruler? Enter one word.",
       "hint": "Name the attribute being measured, how each observation was obtained, and its units.",
-      "explanation": "Do not confuse the measured attribute with its numerical value or with the unit. The result is stopwatch.",
+      "explanation": "A stopwatch measures elapsed time; a ruler measures length.",
       "labels": [
         "instrument"
       ],
@@ -3572,9 +3577,9 @@
     },
     "application": {
       "kind": "entry",
-      "prompt": "Waiting times are 2, 2, 3, 3, 10 minutes. What is the separated high time?",
+      "prompt": "Waiting times are 2, 2, 3, 3, 10 minutes. What is the highest time that is at least 4 minutes above the next lower time?",
       "hint": "Describe a distribution using context, a center, a measure of variation, and noteworthy patterns.",
-      "explanation": "The mean absolute deviation is the mean of the distances from the mean. The result is 10.",
+      "explanation": "The highest time is 10 minutes; the next lower time is 3 minutes, a gap of 7 minutes.",
       "labels": [
         "minutes"
       ],
@@ -3637,9 +3642,9 @@
     },
     "application": {
       "kind": "entry",
-      "prompt": "A few very long journeys skew a travel-time data set. Which center is more resistant: mean or median?",
-      "hint": "Median and interquartile range resist the influence of a distant extreme value.",
-      "explanation": "Mean and mean absolute deviation use every value and can be useful for roughly symmetric distributions without extreme values. The result is median.",
+      "prompt": "The journey times 1, 2, 3, 4, 5 change to 1, 2, 3, 4, 50. Which center changes less: mean or median?",
+      "hint": "Calculate both centers before and after the long journey changes.",
+      "explanation": "The median stays 3; the mean changes from 3 to 12.",
       "labels": [
         "center"
       ],
@@ -3678,7 +3683,7 @@
     "worked": "Pairs (1,3) and (2,6) share y/x=3 and fit y=3x, while (2,7) would not.",
     "guided": {
       "kind": "entry",
-      "prompt": "For (1,2), (2,4), (3,6), is y proportional to x? Enter yes or no.",
+      "prompt": "Can the points (1,2), (2,4), (3,6) fit a relationship of the form y=kx? Enter yes or no.",
       "hint": "A proportional relationship has a constant ratio y/x for nonzero x.",
       "explanation": "Its graph is a straight line through the origin; one counterexample disproves proportionality. The result is yes.",
       "labels": [
@@ -3690,7 +3695,7 @@
     },
     "independent": {
       "kind": "entry",
-      "prompt": "For (1,3), (2,7), is y proportional to x? Enter yes or no.",
+      "prompt": "Can the points (1,3), (2,7) fit a relationship of the form y=kx? Enter yes or no.",
       "hint": "A proportional relationship has a constant ratio y/x for nonzero x.",
       "explanation": "Its graph is a straight line through the origin; one counterexample disproves proportionality. The result is no.",
       "labels": [
@@ -4929,7 +4934,7 @@
     },
     "independent": {
       "kind": "entry",
-      "prompt": "A plane parallel to the base cuts the interior of a right rectangular prism. Name the section.",
+      "prompt": "A plane parallel to the non-square rectangular base cuts the interior of a right rectangular prism. Name the section.",
       "hint": "A plane section is the shape formed where a plane intersects a solid.",
       "explanation": "Its shape depends on both the solid and the orientation of the plane. The result is rectangle.",
       "labels": [
@@ -5177,21 +5182,21 @@
     "worked": "To estimate a school's preferences, randomly selecting from all enrolled students is more defensible than asking only one club.",
     "guided": {
       "kind": "entry",
-      "prompt": "Is surveying only chess club members a sound way to represent the whole school? Enter yes or no.",
-      "hint": "A representative sample reflects relevant characteristics of the population.",
-      "explanation": "Random selection gives each eligible member a known chance and tends to reduce selection bias, but does not guarantee a representative sample. The result is no.",
+      "prompt": "A school has 10 chess club members and 90 other students. Surveying only club members leaves how many students with no chance of selection?",
+      "hint": "Who is excluded when only club members are surveyed?",
+      "explanation": "All 90 other students are excluded, so their views may be missed.",
       "labels": [
-        "yes or no"
+        "excluded students"
       ],
       "answers": [
-        "no"
+        "90"
       ]
     },
     "independent": {
       "kind": "entry",
-      "prompt": "Can a random sample still differ from the population by chance? Enter yes or no.",
-      "hint": "A representative sample reflects relevant characteristics of the population.",
-      "explanation": "Random selection gives each eligible member a known chance and tends to reduce selection bias, but does not guarantee a representative sample. The result is yes.",
+      "prompt": "Population values are 1, 2, 3. One value is selected uniformly at random. Can its sample mean differ from the population mean? Enter yes or no.",
+      "hint": "Compare the mean of the three values with each possible sample of one.",
+      "explanation": "The population mean is 2, but the selected value could be 1 or 3.",
       "labels": [
         "yes or no"
       ],
@@ -5201,21 +5206,21 @@
     },
     "application": {
       "kind": "entry",
-      "prompt": "For a park survey, is randomly selecting visitors across different times preferable to surveying only one hour? Enter yes or no.",
-      "hint": "A representative sample reflects relevant characteristics of the population.",
-      "explanation": "Random selection gives each eligible member a known chance and tends to reduce selection bias, but does not guarantee a representative sample. The result is yes.",
+      "prompt": "A park has 20 morning visitors and 30 evening visitors. A survey selects only morning visitors. How many evening visitors have no chance of selection?",
+      "hint": "Which group cannot be selected by this survey?",
+      "explanation": "All 30 evening visitors are excluded by sampling only in the morning.",
       "labels": [
-        "yes or no"
+        "excluded visitors"
       ],
       "answers": [
-        "yes"
+        "30"
       ]
     },
     "retention": {
       "kind": "entry",
-      "prompt": "Does a convenience sample automatically represent a population? Enter yes or no.",
-      "hint": "A representative sample reflects relevant characteristics of the population.",
-      "explanation": "Random selection gives each eligible member a known chance and tends to reduce selection bias, but does not guarantee a representative sample. The result is no.",
+      "prompt": "Population values are 0, 0, 0, 4. A convenience sample contains only 4. Does the sample mean equal the population mean? Enter yes or no.",
+      "hint": "Calculate both means before comparing them.",
+      "explanation": "The sample mean is 4, while the population mean is 1.",
       "labels": [
         "yes or no"
       ],
@@ -6090,9 +6095,9 @@
     "worked": "Estimate 19,000 as 2×10⁴ and 4,100 as 4×10³; the first estimate is 5 times the second.",
     "guided": {
       "kind": "entry",
-      "prompt": "Estimate 29,000 as d×10⁴ using one digit d. Find d.",
+      "prompt": "Round 29,000 to the nearest 10⁴ and write the result as d×10⁴. Find the digit d.",
       "hint": "Estimate a magnitude using a single nonzero digit times a power of ten.",
-      "explanation": "To compare two estimates, divide their coefficients and subtract the exponents. The result is 3.",
+      "explanation": "29,000 rounds to 30,000, so d=3 in 3×10⁴.",
       "labels": [
         "digit"
       ],
@@ -6114,9 +6119,9 @@
     },
     "application": {
       "kind": "entry",
-      "prompt": "A population of 4,900,000 is estimated as d×10⁶. Find d.",
+      "prompt": "A population of 4,900,000 is rounded to the nearest 10⁶ and written as d×10⁶. Find the digit d.",
       "hint": "Estimate a magnitude using a single nonzero digit times a power of ten.",
-      "explanation": "To compare two estimates, divide their coefficients and subtract the exponents. The result is 5.",
+      "explanation": "4,900,000 rounds to 5,000,000, so d=5 in 5×10⁶.",
       "labels": [
         "digit"
       ],
@@ -7664,6 +7669,12 @@
         2,
         0,
         3
+      ],
+      "order_dependencies": [
+        [1, 0],
+        [1, 2],
+        [0, 3],
+        [2, 3]
       ]
     },
     "independent": {
@@ -7682,12 +7693,17 @@
         0,
         2,
         3
+      ],
+      "order_dependencies": [
+        [0, 2],
+        [1, 2],
+        [2, 3]
       ]
     },
     "application": {
       "kind": "order",
       "prompt": "A triangular roof frame has a 35° left base angle and a 60° right base angle. Order a valid argument for its exterior angle at the apex.",
-      "hint": "First obtain the apex interior angle, then use a linear pair.",
+      "hint": "Use the triangle sum for the apex interior angle and a linear pair for the exterior angle.",
       "explanation": "The triangle sum gives the interior apex angle; its linear pair gives 95°, also 35°+60°.",
       "cards": [
         "The apex interior angle is 180°-35°-60°=85°.",
@@ -7700,6 +7716,11 @@
         0,
         1,
         2
+      ],
+      "order_dependencies": [
+        [3, 0],
+        [0, 2],
+        [1, 2]
       ]
     },
     "retention": {

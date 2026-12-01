@@ -191,6 +191,35 @@ class BrowserLearningTests(unittest.TestCase):
         self.assertTrue(ws.solved)
         self.assertFalse(self.game.course.evidence(ws.lesson,ws.stage).first_unaided)
 
+    def test_expression_fields_accept_equivalent_grouped_symbolic_forms(self):
+        ws=self.game.open_course("5.OA.A.2","guided",authored=True)
+        self.action("course_check",entry0="2*9+4")
+        self.assertFalse(ws.solved)
+        self.action("course_check",entry0="(4+9)*2")
+        self.assertTrue(ws.solved)
+        ws=self.game.open_course("5.OA.A.2","application",authored=True)
+        self.action("course_check",entry0="6*8-5")
+        self.assertTrue(ws.solved)
+
+    def test_expression_interpretations_accept_selected_descriptions(self):
+        for stage in ("independent","retention"):
+            with self.subTest(stage=stage):
+                ws=self.game.open_course("5.OA.A.2",stage,authored=True)
+                self.game.action(dict(fields_for(ws.task,Response(indices=[1])),action=["course_check"],workspace=[ws.token]))
+                self.assertFalse(ws.solved)
+                self.game.action(dict(fields_for(ws.task,Response(indices=[0])),action=["course_check"],workspace=[ws.token]))
+                self.assertTrue(ws.solved)
+                self.assertIn("Correct.",self.game.message)
+
+    def test_argument_order_accepts_swapped_independent_premises(self):
+        ws=self.game.open_course("8.G.A.5","independent",authored=True)
+        self.action("course_check",rank0="1",rank1="2",rank2="3",rank3="4")
+        self.assertTrue(ws.solved)
+        self.assertTrue(self.game.course.evidence(ws.lesson,ws.stage).first_unaided)
+        ws=self.game.open_course("8.G.A.5","guided",authored=True)
+        self.action("course_check",rank0="2",rank1="1",rank2="3",rank3="4")
+        self.assertTrue(ws.solved)
+
     def test_unsimplified_fraction_is_required_in_browser(self):
         ws=self.game.open_course("5.NF.B.5b","application",authored=True)
         self.action("course_check",entry0="2/3")

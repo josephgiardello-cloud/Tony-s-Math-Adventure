@@ -311,7 +311,7 @@ def validate_lessons(lessons: Iterable[CourseLesson], *, full_inventory: bool = 
 
     return Report(dict(sorted(counts.items())), tuple(findings), (
         "Coverage counts lesson IDs, not coverage of every standard clause or Mathematical Practice; no completion is awarded.",
-        "Compute arithmetic counts cover only single-answer 'Compute ' prompts. The separate authored oracle checks selected arithmetic, fraction forms, number lines, sequences, ordering, equations, geometry, graph, probability and statistical tasks; other task mathematics remains unchecked.",
+        "Compute arithmetic counts cover only single-answer 'Compute ' prompts. The separate authored oracle checks tasks within a bounded grammar; unsupported or ambiguous wording remains unchecked.",
         "Oracle checks establish only agreement with recognized explicit prompt mathematics, not instructional prose, answer completeness, hidden assumptions or every alternative construction.",
         "An accepted constructible exemplar tests the grader and bounded response representation, not whether the exemplar answers the prompt correctly or whether UI events/rendering work.",
         "Distinct normalized prompts are not proof of distinct problems, independent transfer, delayed retention, or instructional quality. Equal answers alone are not duplicate tasks.",

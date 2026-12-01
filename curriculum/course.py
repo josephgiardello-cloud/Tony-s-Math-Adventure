@@ -5,6 +5,7 @@ recognition. A lesson's support note must retain those distinctions.
 """
 from __future__ import annotations
 
+import ast
 from dataclasses import dataclass, field
 from collections import Counter
 from fractions import Fraction
@@ -66,6 +67,34 @@ def rational(value: str) -> Fraction:
         return Fraction(value)
     except (ValueError, ZeroDivisionError) as error:
         raise ValueError(f"Invalid rational value: {value!r}") from error
+
+
+def _expression_form(value: str) -> str | None:
+    if len(value) > 120:
+        return None
+    expression = value.strip().lower().replace("times", "*").translate(
+        str.maketrans({"×": "*", "−": "-"}))
+    expression = re.sub(r"(?<=\d)\s*(?=\()", "*", expression)
+    expression = re.sub(r"(?<=\))\s*(?=[\d(])", "*", expression)
+    if not re.fullmatch(r"[0-9+*() \t\-]+", expression):
+        return None
+    try:
+        tree = ast.parse(expression, mode="eval")
+
+        def form(node: ast.AST) -> str:
+            if isinstance(node, ast.Constant) and type(node.value) is int and node.value >= 0:
+                return f"n:{node.value}"
+            if isinstance(node, ast.BinOp) and isinstance(node.op, (ast.Add, ast.Sub, ast.Mult)):
+                left, right = form(node.left), form(node.right)
+                operator = "+" if isinstance(node.op, ast.Add) else "-" if isinstance(node.op, ast.Sub) else "*"
+                if operator in ("+", "*") and left > right:
+                    left, right = right, left
+                return f"{operator}({left},{right})"
+            raise ValueError("Unsupported expression")
+
+        return form(tree.body) if isinstance(tree.body, ast.BinOp) else None
+    except (SyntaxError, ValueError, RecursionError):
+        return None
 
 
 @dataclass(frozen=True)
@@ -182,6 +211,7 @@ class Task:
     answer_multiples: tuple[int, ...] = field(default=(), repr=False)
     cards: tuple[str, ...] = ()
     answer: tuple[int, ...] = ()
+    order_dependencies: tuple[tuple[int, int], ...] = field(default=(), repr=False)
     columns: int = 0
     rows: int = 0
     counts: tuple[int, ...] = ()
@@ -228,6 +258,7 @@ class Task:
             "sequence": {"start", "stop", "step"},
         }
         optional: set[str] = ({"answer_denominators", "answer_formats", "answer_multiples"} if kind == "entry"
+                              else {"order_dependencies"} if kind == "order"
                               else {"row_counts", "column_counts", "dynamic_grid", "layout", "vertical_split", "blue_tens_rows"} if kind == "tiles"
                               else {"constraints", "curve"} if kind == "plot"
                               else {"partition"} if kind == "number_line"
@@ -245,9 +276,15 @@ class Task:
             multiples = (integers(data["answer_multiples"], 0, 10000, len(answers))
                          if "answer_multiples" in data else ())
             if formats and (len(formats) != len(answers) or any(
-                item not in ("any", "fraction", "decimal") for item in formats
+                item not in ("any", "fraction", "decimal", "expression") for item in formats
             )):
                 raise ValueError("Answer formats must match the fields and use supported notation")
+            for index, answer_format in enumerate(formats):
+                if answer_format == "expression" and (
+                    (denominators and denominators[index]) or (multiples and multiples[index])
+                    or _expression_form(answers[index]) is None
+                ):
+                    raise ValueError("Expression answers require a valid expression without numeric constraints")
             return cls(*base, labels=labels, answers=answers, answer_denominators=denominators,
                        answer_formats=formats, answer_multiples=multiples)
         if kind in ("select", "order"):
@@ -257,7 +294,19 @@ class Task:
                 raise ValueError("Cards and answer indices must be distinct and nonempty")
             if kind == "order" and set(answer) != set(range(len(cards))):
                 raise ValueError("Ordered answer must use every card exactly once")
-            return cls(*base, cards=cards, answer=answer)
+            dependencies: list[tuple[int, int]] = []
+            if "order_dependencies" in data:
+                raw_dependencies = data["order_dependencies"]
+                if not _list(raw_dependencies) or not raw_dependencies:
+                    raise ValueError("Order dependencies must be a nonempty list")
+                for raw_pair in raw_dependencies:
+                    pair = integers(raw_pair, 0, len(cards) - 1, 2)
+                    if pair[0] == pair[1] or answer.index(pair[0]) >= answer.index(pair[1]):
+                        raise ValueError("Order dependencies must agree with the authored order")
+                    dependencies.append((pair[0], pair[1]))
+                if len(set(dependencies)) != len(dependencies):
+                    raise ValueError("Order dependencies must be distinct")
+            return cls(*base, cards=cards, answer=answer, order_dependencies=tuple(dependencies))
         if kind == "tiles":
             columns, rows = integer(data["columns"], 1, 12), integer(data["rows"], 1, 10)
             counts = integers(data["counts"], 0, columns * rows)
@@ -413,6 +462,11 @@ def check(task: Task, response: Response) -> bool:
             elif answer_format == "decimal":
                 if re.fullmatch(r"\s*[+−-]?(?:\d+\.\d+|\.\d+)\s*", actual) is None:
                     return False
+            elif answer_format == "expression":
+                actual_form = _expression_form(actual)
+                if denominator or multiple or actual_form is None or actual_form != _expression_form(expected):
+                    return False
+                continue
             elif answer_format != "any":
                 return False
             if multiple:
@@ -431,8 +485,15 @@ def check(task: Task, response: Response) -> bool:
             return False
         if len(set(response.indices)) != len(response.indices):
             return False
-        return (tuple(response.indices) == task.answer if task.kind == "order"
-                else set(response.indices) == set(task.answer))
+        if task.kind == "select":
+            return set(response.indices) == set(task.answer)
+        if not task.order_dependencies:
+            return tuple(response.indices) == task.answer
+        if len(response.indices) != len(task.cards):
+            return False
+        positions = {index: position for position, index in enumerate(response.indices)}
+        return all(before in positions and after in positions and positions[before] < positions[after]
+                   for before, after in task.order_dependencies)
     if task.kind == "tiles":
         if task.dynamic_grid and (response.columns != task.columns or response.rows != task.rows):
             return False
