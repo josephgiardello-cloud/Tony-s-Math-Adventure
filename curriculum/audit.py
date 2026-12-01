@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Iterable, TypeGuard
 
 from . import CURRICULUM
+from .course import TASK_STAGES, load_course
 from .extension_scope import ACCESS_POLICY, ALGEBRA_I, ENRICHMENT
 from .standards import (
     APPENDIX_SOURCE, CONTENT_PAGES, CONTENT_SOURCE, GIFTED_SOURCE,
@@ -128,14 +129,14 @@ def parent_status(identifier: str, entries: Iterable[AuditEntry]) -> str:
 
 
 PRACTICE_GAPS = {
-    "MP.1": "Retries and hints support persistence, but no scored planning, monitoring, or strategy revision is elicited.",
-    "MP.2": "Some story quantities and diagrams are supplied; independently abstracting and interpreting a model is not assessed.",
-    "MP.3": "Worked explanations are supplied. Learner arguments, peer-argument critique, and counterexample rubrics are absent.",
-    "MP.4": "A story wrapper is not a learner-built model. Assumptions, model revision, and limitations are not assessed.",
-    "MP.5": "Blocks and fraction tools exist for selected skills; independent strategic tool choice and justification are not assessed.",
-    "MP.6": "Answer choices supply notation and units. Independent precise communication and suitable precision are not assessed.",
-    "MP.7": "Place-value trades and some patterns illustrate structure, but independent structural explanations are not assessed.",
-    "MP.8": "Repeated templates do not assess learner-generated generalizations or checking a general rule against new cases.",
+    "MP.1": "Staged tasks, retries and revision exist; explicit grade-specific planning, monitoring and strategy-revision rubrics remain incomplete.",
+    "MP.2": "Authored tasks connect story quantities, numeric models and diagrams; unrestricted abstraction and interpretation are not assessed.",
+    "MP.3": "Scaffolded argument ordering and critique now exist; unrestricted arguments and comprehensive grade-specific rubrics are not assessed.",
+    "MP.4": "Constrained models and transfer questions exist; arbitrary learner-built models, assumptions and limitations lack comprehensive rubrics.",
+    "MP.5": "Construction tools exist, but the task usually assigns the tool; independently choosing and justifying a suitable tool is not assessed.",
+    "MP.6": "Learners enter numbers and text instead of only selecting answers; precision and communication across contexts remain constrained.",
+    "MP.7": "Structure is practiced through place value, geometric constraints and reasoning cards; unrestricted structural explanations remain unassessed.",
+    "MP.8": "Sequences and finite rule checks are available; independently generating and defending general rules is not comprehensively assessed.",
 }
 
 
@@ -148,11 +149,14 @@ def render_report(entries: tuple[AuditEntry, ...]) -> str:
         {"id": e.id, "expectation": e.expectation, "practice_skills": list(e.practice_skills),
          "evidence": list(e.evidence), "gap": e.gap} for e in entries
     ])
+    course = load_course()
+    course_by_id = {lesson.id: lesson for lesson in course}
     lines = [
         "# Full K-8 curriculum audit and extension scope",
         "",
-        "**Result: no grade is currently a complete curriculum. The gifted/enrichment and Algebra I "
-        "sections below are scoped targets, not implemented programs.**",
+        "**Result: no grade is currently a complete curriculum. A playable authored course now has "
+        "lessons for all 287 K-8 leaf expectations, nine enrichment investigations and 60 Algebra I "
+        "targets. Lesson presence is not proof that every clause or Mathematical Practice is fulfilled.**",
         "",
         "## Baseline and method",
         "",
@@ -176,6 +180,13 @@ def render_report(entries: tuple[AuditEntry, ...]) -> str:
         "Evidence references are statically checked for existing files and symbols; that catches stale "
         "references, not mathematical correctness. Human content review and runtime tests remain necessary.",
         "",
+        "The original practice mappings below audit the legacy question catalog. The new Academy is "
+        "reported separately for each expectation so that a legacy gap is not mistaken for a claim "
+        "that a newly implemented tool is absent. Each course lesson contains original instruction, "
+        "a worked example, and distinct guided, independent, application and retention tasks. "
+        "All assessment is in-game; no adult review or external worksheet is required. Each lesson "
+        "retains an explicit scope note rather than treating an introductory example as full coverage.",
+        "",
         "A complete claim additionally requires accurate content across the required range, a discover/"
         "demonstrate/guided/independent/application/retention sequence, appropriate response modes, "
         "independent outcomes and misconception checks, and grade-appropriate Mathematical Practice "
@@ -183,22 +194,23 @@ def render_report(entries: tuple[AuditEntry, ...]) -> str:
         "",
         "## Grade inventory",
         "",
-        "| Grade | Numbered standards | Leaf expectations | Partial-practice leaves | No mapped independent practice | Complete curriculum |",
-        "| --- | ---: | ---: | ---: | ---: | --- |",
+        "| Grade | Numbered standards | Leaf expectations | Legacy partial-practice leaves | No legacy mapping | Authored course lessons | Complete curriculum |",
+        "| --- | ---: | ---: | ---: | ---: | ---: | --- |",
     ]
     for grade in range(9):
         subset = [entry for entry in entries if STANDARD_BY_ID[entry.id].grade == grade]
         parents = sum(s.grade == grade and s.parent is None for s in STANDARDS)
         partial = sum(bool(entry.practice_skills) for entry in subset)
         lines.append(f"| {'K' if grade == 0 else grade} | {parents} | {len(subset)} | "
-                     f"{partial} | {len(subset) - partial} | No |")
+                     f"{partial} | {len(subset) - partial} | "
+                     f"{sum(l.grade == grade and l.track == 'core' for l in course)} | No |")
     lines += [
         "",
-        "All nine grades lack complete independently assessed instructional sequences. Existing K-2 "
-        "place-value and selected Grade 1-2 arithmetic lessons are genuine but narrow pilots. Their "
-        "guided construction is not an independently assessed construction task. The fraction workshop "
-        "is exploration within one whole, not a complete fraction curriculum. Adaptive readiness is a "
-        "heuristic for a skill entry, not proof of fulfilling every clause of its standard.",
+        "The Academy is separate from the legacy story-practice deck and its earlier block lessons. "
+        "It supports numeric/text entry, counting sequences, reasoning cards, tile and geometric "
+        "construction, number lines, and data/function graphs. Scope still varies by expectation: "
+        "finite argument cards are not unrestricted proofs, and a bounded grid is not arbitrary "
+        "geometric construction. Neither Academy checks nor legacy adaptive readiness certify mastery.",
         "",
         "## Mathematical Practices: audited in every grade",
         "",
@@ -214,14 +226,14 @@ def render_report(entries: tuple[AuditEntry, ...]) -> str:
         lines.append(f"| {key} | {expectation} | {PRACTICE_GAPS[key]} |")
     lines += [
         "",
-        "## Gifted/enrichment segment: target scope, not playable content",
+        "## Gifted/enrichment segment: playable investigations and target scope",
         "",
         ACCESS_POLICY,
         "",
         "Depth means justification, nonroutine constraints, multiple representations, generalization, "
-        "counterexamples, and transfer, not merely larger numbers. Each target still needs authored "
-        "instruction, accessible interactions, feedback, independent assessment, and delayed checks. "
-        "The following nine targets are examples for the segment, not a complete gifted curriculum.",
+        "counterexamples, and transfer, not merely larger numbers. Nine introductory investigations "
+        "now have authored instruction and in-game assessment. The following broader targets "
+        "still need deeper, less constrained exploration; they are not a complete gifted curriculum.",
         "",
         "| Grade | Investigation | CCSS content | Practices | Required student evidence |",
         "| --- | --- | --- | --- | --- |",
@@ -232,20 +244,32 @@ def render_report(entries: tuple[AuditEntry, ...]) -> str:
                      f"{', '.join(target.practices)} | {target.evidence_required} |")
     lines += [
         "",
+        "### Implemented enrichment investigations",
+        "",
+        "| Grade | Playable lesson | Current scope limit |",
+        "| --- | --- | --- |",
+    ]
+    for lesson in course:
+        if lesson.track == "enrichment":
+            lines.append(f"| {'K' if lesson.grade == 0 else lesson.grade} | "
+                         f"{lesson.id}: {_cell(lesson.title)} | {_cell(lesson.support_note)} |")
+    lines += [
+        "",
         "### Optional acceleration through Algebra I",
         "",
         "Appendix A is a model course pathway, not a federal mandate. These five units retain the "
         "original pathway's restrictions; a listed high-school standard does not assign all its content "
-        "to this course. IDs use Appendix A's notation, distinct from the K-8 registry. Every unit is "
-        "**not implemented**: Grade 8 precursors are not an Algebra I course. All eight Mathematical "
-        "Practices must recur in its eventual instruction and assessment.",
+        "to this course. IDs use Appendix A's notation, distinct from the K-8 registry. All 60 unique "
+        "listed targets now have authored Academy lessons. Repeated standards occur in more than one "
+        "unit and are counted once. Each unit remains partial in scope; see the per-lesson limitations "
+        "below. All eight Mathematical Practices still require comprehensive performance rubrics.",
         "",
     ]
     for index, unit in enumerate(ALGEBRA_I, 1):
         lines += [
             f"#### Unit {index}: {unit.title}",
             "",
-            f"Source PDF pages {unit.pages[0]}-{unit.pages[1]}. Status: **not implemented**.",
+            f"Source PDF pages {unit.pages[0]}-{unit.pages[1]}. Status: **introductory lessons implemented; scope partial**.",
             "",
             f"Standards: {', '.join(unit.standards)}.",
             "",
@@ -253,11 +277,23 @@ def render_report(entries: tuple[AuditEntry, ...]) -> str:
             "",
         ]
     lines += [
+        "### Algebra I lesson-level scope",
+        "",
+        "| Target | Lesson | Assessment modes | Current limit |",
+        "| --- | --- | --- | --- |",
+    ]
+    for lesson in course:
+        if lesson.track == "algebra":
+            modes = ", ".join(sorted({lesson.task(stage).kind for stage in TASK_STAGES}))
+            lines.append(f"| {lesson.standards[0]} | {_cell(lesson.title)} | {modes} | {_cell(lesson.support_note)} |")
+    lines.append("")
+    lines += [
         "### Gifted-programming audit boundary",
         "",
         "NAGC guidance calls for differentiated, coherent, challenging content and varied assessment, "
         "including performance and product evidence; both enrichment and acceleration are appropriate "
-        "options. The current multiple-choice-centered evidence is insufficient. Individual needs, "
+        "options. Constructed responses improve the evidence, but bounded tasks alone do not validate "
+        "a complete gifted program. Individual needs, "
         "culturally responsive access, learner reflection, social-emotional support, and family "
         "communication also need deliberate design. A game cannot establish a school's identification "
         "quality, educator professional learning, or program effectiveness. No NAGC compliance, gifted "
@@ -265,10 +301,10 @@ def render_report(entries: tuple[AuditEntry, ...]) -> str:
         "",
         "## Standard-by-standard findings",
         "",
-        "No mapped independent practice means no adequate catalog activity was identified, even when "
-        "a passive explanation or related tool exists. Some related activities are intentionally mapped "
-        "across tags within the same grade. Every listed gap is additional to the shared instructional "
-        "and Mathematical Practice gaps above.",
+        "No legacy mapping means no adequate activity was identified in the original question deck, "
+        "not that an Academy lesson is absent. Some related legacy activities map across tags within "
+        "the same grade. The Academy column reports the actual new assessment modes and its current "
+        "scope note, additional to the shared Mathematical Practice limitations above.",
         "",
     ]
     for grade in range(9):
@@ -278,8 +314,8 @@ def render_report(entries: tuple[AuditEntry, ...]) -> str:
             "",
             f"Source: [CCSS-M PDF pages {first}-{last}]({CONTENT_SOURCE}#page={first}).",
             "",
-            "| Standard | Expected mathematics | Existing partial practice | Specific missing evidence/content | Source references |",
-            "| --- | --- | --- | --- | --- |",
+            "| Standard | Expected mathematics | Legacy partial practice | Legacy gap | Academy assessment and current limit | Legacy source references |",
+            "| --- | --- | --- | --- | --- | --- |",
         ]
         for entry in entries:
             if STANDARD_BY_ID[entry.id].grade != grade:
@@ -287,8 +323,11 @@ def render_report(entries: tuple[AuditEntry, ...]) -> str:
             source = STANDARD_BY_ID[entry.id].source_url
             practice = ", ".join(entry.practice_skills) or "**None mapped**"
             references = "; ".join(f"`{reference}`" for reference in entry.evidence) or "No supporting activity"
+            lesson = course_by_id[entry.id]
+            modes = ", ".join(sorted({lesson.task(stage).kind for stage in TASK_STAGES}))
+            academy = f"{modes}. {lesson.support_note}"
             lines.append(f"| [{entry.id}]({source}) | {_cell(entry.expectation)} | "
-                         f"{_cell(practice)} | {_cell(entry.gap)} | {references} |")
+                         f"{_cell(practice)} | {_cell(entry.gap)} | {_cell(academy)} | {references} |")
         lines.append("")
     lines += [
         "## Completion work still required",
@@ -297,16 +336,15 @@ def render_report(entries: tuple[AuditEntry, ...]) -> str:
         "Flat or Solid now includes both kinds, and Grade 5 decimal place values vary across seven "
         "places including zero digits. These repairs do not close the broader standards or instruction gaps.",
         "",
-        "1. Repair narrow or degenerate generators and fill entirely missing mathematical expectations. "
-        "Examples include Grade 2 operations within 1,000, Grade 5 adjacent-place reasoning, Grade 6 "
-        "histograms/box plots, and Grade 8 proof and converse reasoning.",
-        "2. Author the six instructional stages for every skill, with full ranges, multiple contexts, "
-        "alternative representations, misconception feedback, and independent constructed-response "
-        "checks where the standard requires making, drawing, explaining, or proving.",
+        "1. Close the specific Academy scope limits listed above rather than assuming that a lesson "
+        "for every ID fulfills every clause. Verify full mathematical ranges, representations and contexts.",
+        "2. Expand the finite authored task sets and verify independent transfer and retention with "
+        "more than one fixed example per stage. Extend unsupported constructions, measurement "
+        "interactions and unrestricted reasoning without substituting a numeric proxy for the required behavior.",
         "3. Add explicit grade-level performance rubrics for all eight Mathematical Practices; do not "
         "award them automatically from tool use, attempts, or story participation.",
-        "4. Implement and validate the open enrichment investigations and the five-unit Algebra I "
-        "course rather than relabeling ordinary practice as gifted content.",
+        "4. Deepen and validate the implemented open enrichment investigations and five-unit Algebra I "
+        "course, preserving its course restrictions and per-lesson scope limits.",
         "5. Review the completed instruction and assessments with qualified mathematics educators, "
         "test accessibility and grade appropriateness, and check retention and transfer before any "
         "complete-curriculum claim.",

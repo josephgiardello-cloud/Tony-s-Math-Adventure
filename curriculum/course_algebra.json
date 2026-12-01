@@ -1,0 +1,4299 @@
+[
+  {
+    "id": "ALG.A.APR.1",
+    "grade": 9,
+    "track": "algebra",
+    "standards": [
+      "A.APR.1"
+    ],
+    "title": "Add, subtract, and multiply polynomials",
+    "discover": "Polynomial operations combine like powers just as integer operations combine like units.",
+    "teaching": [
+      "Distribute products across every term; combine only terms with matching powers.",
+      "Check closure: sums, differences, and products remain polynomials."
+    ],
+    "worked": "(2x+3)(x-4)=2x^2-8x+3x-12=2x^2-5x-12.",
+    "guided": {
+      "kind": "entry",
+      "prompt": "(2x+3)+(x-5): give x coefficient and constant.",
+      "hint": "Distribute systematically and collect coefficients by power.",
+      "explanation": "Like powers combine; unlike powers remain separate, and every product term must be included.",
+      "labels": [
+        "x_coefficient",
+        "constant"
+      ],
+      "answers": [
+        "3",
+        "-2"
+      ]
+    },
+    "independent": {
+      "kind": "entry",
+      "prompt": "(5x^2+x-1)-(2x^2-3x+4): give x^2 coefficient, x coefficient, constant.",
+      "hint": "Distribute systematically and collect coefficients by power.",
+      "explanation": "Like powers combine; unlike powers remain separate, and every product term must be included.",
+      "labels": [
+        "x2_coefficient",
+        "x_coefficient",
+        "constant"
+      ],
+      "answers": [
+        "3",
+        "4",
+        "-5"
+      ]
+    },
+    "application": {
+      "kind": "entry",
+      "prompt": "(x+2)(x+3): give x^2, x, and constant coefficients.",
+      "hint": "Distribute systematically and collect coefficients by power.",
+      "explanation": "Like powers combine; unlike powers remain separate, and every product term must be included.",
+      "labels": [
+        "x2_coefficient",
+        "x_coefficient",
+        "constant"
+      ],
+      "answers": [
+        "1",
+        "5",
+        "6"
+      ]
+    },
+    "retention": {
+      "kind": "entry",
+      "prompt": "(2x-1)(x+4): give x^2, x, and constant coefficients.",
+      "hint": "Distribute systematically and collect coefficients by power.",
+      "explanation": "Like powers combine; unlike powers remain separate, and every product term must be included.",
+      "labels": [
+        "x2_coefficient",
+        "x_coefficient",
+        "constant"
+      ],
+      "answers": [
+        "2",
+        "7",
+        "-4"
+      ]
+    },
+    "misconception": "Only like powers combine, and every term must be distributed when multiplying.",
+    "support_note": "Polynomial arithmetic is practiced where results remain linear or quadratic in positive integer powers of x; higher-degree expansion is not a course focus."
+  },
+  {
+    "id": "ALG.A.CED.1",
+    "grade": 9,
+    "track": "algebra",
+    "standards": [
+      "A.CED.1"
+    ],
+    "title": "Build equations from linear and quadratic situations",
+    "discover": "A rectangular garden with width x and length x+3 has area x(x+3); a target area turns the story into a quadratic equation.",
+    "teaching": [
+      "Name the unknown and write the relationship before solving; include linear and integer-input exponential situations too.",
+      "For a quadratic, move all terms to one side, solve by an Algebra I method, and reject values violating the context."
+    ],
+    "worked": "Area 40 gives x(x+3)=40, so x^2+3x-40=0=(x+8)(x-5); x=5 is the nonnegative width.",
+    "guided": {
+      "kind": "entry",
+      "prompt": "A $15 fee plus $3 per visit totals $36. Find visits.",
+      "hint": "Define the unknown and write the relationship before solving; include linear, integer-input exponential, or quadratic structure as appropriate.",
+      "explanation": "Context can produce linear, quadratic, or simple exponential equations; solutions must be tested against restrictions.",
+      "labels": [
+        "visits"
+      ],
+      "answers": [
+        "7"
+      ]
+    },
+    "independent": {
+      "kind": "entry",
+      "prompt": "A ball height is h(t)=-5t^2+20t; when does it return to ground? Give positive time.",
+      "hint": "Translate a fixed amount plus a rate, or a product of dimensions, into an equation.",
+      "explanation": "Context can produce linear, quadratic, or simple exponential equations; solutions must be tested against restrictions.",
+      "labels": [
+        "time_s"
+      ],
+      "answers": [
+        "4"
+      ]
+    },
+    "application": {
+      "kind": "entry",
+      "prompt": "A rectangle has sides x and x+2 and area 48. Give positive x.",
+      "hint": "Translate a fixed amount plus a rate, or a product of dimensions, into an equation.",
+      "explanation": "Context can produce linear, quadratic, or simple exponential equations; solutions must be tested against restrictions.",
+      "labels": [
+        "x_m"
+      ],
+      "answers": [
+        "6"
+      ]
+    },
+    "retention": {
+      "kind": "entry",
+      "prompt": "A population doubles each year from 5. At which integer year is it 40?",
+      "hint": "Translate a fixed amount plus a rate, or a product of dimensions, into an equation.",
+      "explanation": "Context can produce linear, quadratic, or simple exponential equations; solutions must be tested against restrictions.",
+      "labels": [
+        "years"
+      ],
+      "answers": [
+        "3"
+      ]
+    },
+    "misconception": "A root can satisfy the equation but fail the situation, such as a negative length or time.",
+    "support_note": "The target covers linear and quadratic modeling/solving and integer-input exponential evaluation. One-variable inequalities and general rational-equation solving are not interactively assessed; nonreal roots are acknowledged, not calculated."
+  },
+  {
+    "id": "ALG.A.CED.2",
+    "grade": 9,
+    "track": "algebra",
+    "standards": [
+      "A.CED.2"
+    ],
+    "title": "Represent linear and quadratic relationships",
+    "discover": "A delivery charge follows a line, while a launched object traces a quadratic height-time relation; each equation pairs inputs and outputs.",
+    "teaching": [
+      "Define both quantities with units and express their relationship.",
+      "Build coordinate pairs by substitution, label axes, and choose a scale suited to the context."
+    ],
+    "worked": "For h(t)=-t^2+4t, t=0,1,2,3,4 gives heights 0,3,4,3,0; the pairs show a symmetric quadratic pattern.",
+    "guided": {
+      "kind": "entry",
+      "prompt": "For y=3x+2, find y when x=4 and give coordinates.",
+      "hint": "Substitute small inputs and include the input and output in each pair.",
+      "explanation": "Equation pairs are solutions of the relation; a graph must keep axes and scales tied to those quantities.",
+      "labels": [
+        "y",
+        "x_coordinate",
+        "y_coordinate"
+      ],
+      "answers": [
+        "14",
+        "4",
+        "14"
+      ]
+    },
+    "independent": {
+      "kind": "entry",
+      "prompt": "For h(t)=-t^2+4t, find h(3).",
+      "hint": "Substitute small inputs and include the input and output in each pair.",
+      "explanation": "Equation pairs are solutions of the relation; a graph must keep axes and scales tied to those quantities.",
+      "labels": [
+        "height_m"
+      ],
+      "answers": [
+        "3"
+      ]
+    },
+    "application": {
+      "kind": "entry",
+      "prompt": "A tank starts at 20 L and adds 4 L/min. Volume after 6 min?",
+      "hint": "Substitute small inputs and include the input and output in each pair.",
+      "explanation": "Equation pairs are solutions of the relation; a graph must keep axes and scales tied to those quantities.",
+      "labels": [
+        "volume_L"
+      ],
+      "answers": [
+        "44"
+      ]
+    },
+    "retention": {
+      "kind": "entry",
+      "prompt": "For y=-2x+8, find y at x=3.",
+      "hint": "Substitute small inputs and include the input and output in each pair.",
+      "explanation": "Equation pairs are solutions of the relation; a graph must keep axes and scales tied to those quantities.",
+      "labels": [
+        "y"
+      ],
+      "answers": [
+        "2"
+      ]
+    },
+    "misconception": "One computed pair is not the whole relationship; each valid input creates a solution pair.",
+    "support_note": "Tasks use integer-valued pairs from linear/quadratic models; graph interface snaps to integer points and does not assess arbitrary continuous curves."
+  },
+  {
+    "id": "ALG.A.CED.3",
+    "grade": 9,
+    "track": "algebra",
+    "standards": [
+      "A.CED.3"
+    ],
+    "title": "Model viable choices with constraints",
+    "discover": "A fundraiser sells two ticket types. Budget and capacity inequalities distinguish feasible combinations from impossible ones.",
+    "teaching": [
+      "Translate each restriction into an equation or inequality in defined variables.",
+      "Test candidate pairs in every constraint; feasible choices satisfy them all simultaneously."
+    ],
+    "worked": "If a room holds at most 40 people, a+c<=40. The pair (25,18) is not viable because 43>40.",
+    "guided": {
+      "kind": "entry",
+      "prompt": "A budget allows at most $60; tickets cost $5 each. Maximum whole tickets?",
+      "hint": "Substitute each candidate into each restriction.",
+      "explanation": "A solution is viable only when it meets all contextual constraints at once. Correct response: 12",
+      "labels": [
+        "tickets"
+      ],
+      "answers": [
+        "12"
+      ]
+    },
+    "independent": {
+      "kind": "entry",
+      "prompt": "At most 30 seats; 14 are occupied. Maximum additional people?",
+      "hint": "Substitute each candidate into each restriction.",
+      "explanation": "A solution is viable only when it meets all contextual constraints at once. Correct response: 16",
+      "labels": [
+        "people"
+      ],
+      "answers": [
+        "16"
+      ]
+    },
+    "application": {
+      "kind": "entry",
+      "prompt": "A pack needs 2 red and 3 blue pieces. If the supply has at least 8 red and 12 blue pieces, how many complete packs can be made?",
+      "hint": "Substitute each candidate into each restriction.",
+      "explanation": "A solution is viable only when it meets all contextual constraints at once. Correct response: 4",
+      "labels": [
+        "packs"
+      ],
+      "answers": [
+        "4"
+      ]
+    },
+    "retention": {
+      "kind": "entry",
+      "prompt": "A class needs at least 18 students; 11 enrolled. Minimum additions?",
+      "hint": "Substitute each candidate into each restriction.",
+      "explanation": "A solution is viable only when it meets all contextual constraints at once. Correct response: 7",
+      "labels": [
+        "students"
+      ],
+      "answers": [
+        "7"
+      ]
+    },
+    "misconception": "Satisfying the budget alone does not ensure capacity or every other constraint is met.",
+    "support_note": "Constraints are linear and checked numerically in simple settings; full half-plane/system-of-inequalities drawing is not interactively assessed here."
+  },
+  {
+    "id": "ALG.A.CED.4",
+    "grade": 9,
+    "track": "algebra",
+    "standards": [
+      "A.CED.4"
+    ],
+    "title": "Isolate a variable in linear and squared formulas",
+    "discover": "A=pi*r^2 can be rearranged to find a circle radius from its area, while d=rt isolates time with one division.",
+    "teaching": [
+      "Undo operations in reverse order while preserving equality; for a squared variable, first isolate its square.",
+      "Take the nonnegative square root when the variable represents a length, and verify in the original relation."
+    ],
+    "worked": "A=pi*r^2 gives r^2=A/pi and r=sqrt(A/pi) for r>=0; if A=49*pi, then r=7.",
+    "guided": {
+      "kind": "entry",
+      "prompt": "From V=IR, calculate R when V=12 and I=3.",
+      "hint": "Isolate the variable-s power before undoing that power.",
+      "explanation": "A formula solved for a squared measurement can have positive and negative square-root branches, but the physical domain selects a nonnegative length.",
+      "labels": [
+        "resistance_ohms"
+      ],
+      "answers": [
+        "4"
+      ]
+    },
+    "independent": {
+      "kind": "entry",
+      "prompt": "From A=lw solve for w when A=42 and l=6.",
+      "hint": "Isolate the variable-s power before undoing that power.",
+      "explanation": "A formula solved for a squared measurement can have positive and negative square-root branches, but the physical domain selects a nonnegative length.",
+      "labels": [
+        "width_m"
+      ],
+      "answers": [
+        "7"
+      ]
+    },
+    "application": {
+      "kind": "entry",
+      "prompt": "Square area A=s^2 with side s>=0; find side for A=81.",
+      "hint": "Isolate the variable-s power before undoing that power.",
+      "explanation": "A formula solved for a squared measurement can have positive and negative square-root branches, but the physical domain selects a nonnegative length.",
+      "labels": [
+        "side_m"
+      ],
+      "answers": [
+        "9"
+      ]
+    },
+    "retention": {
+      "kind": "entry",
+      "prompt": "If d=rt, find t for d=180 km and r=60 km/h.",
+      "hint": "Isolate the variable-s power before undoing that power.",
+      "explanation": "A formula solved for a squared measurement can have positive and negative square-root branches, but the physical domain selects a nonnegative length.",
+      "labels": [
+        "time_h"
+      ],
+      "answers": [
+        "3"
+      ]
+    },
+    "misconception": "Dividing by a quantity that could be zero or accepting a negative physical length can invalidate a rearrangement.",
+    "support_note": "Rearranging formulas linear in the variable, plus selected squared-variable formulas with contextual nonnegative roots; no unrestricted radical equation solving."
+  },
+  {
+    "id": "ALG.A.REI.1",
+    "grade": 9,
+    "track": "algebra",
+    "standards": [
+      "A.REI.1"
+    ],
+    "title": "Justify every equation-solving move",
+    "discover": "For 3x+5=20, subtracting 5 from both sides keeps both sides equal; each next line follows from the prior one.",
+    "teaching": [
+      "Name the equality property used at each step instead of treating steps as symbol shuffling.",
+      "Check the final value in the original equation and explain why reversible operations preserve solutions."
+    ],
+    "worked": "3x+5=20; subtract 5 from both sides gives 3x=15; divide by 3 gives x=5; substitution yields 20=20.",
+    "guided": {
+      "kind": "entry",
+      "prompt": "Solve 4x-3=13; enter x.",
+      "hint": "Ask what identical operation affected both sides.",
+      "explanation": "Applying the same reversible operation to both sides preserves the solution set. Correct response: 4",
+      "labels": [
+        "x"
+      ],
+      "answers": [
+        "4"
+      ]
+    },
+    "independent": {
+      "kind": "entry",
+      "prompt": "For 2(x+3)=14, after dividing both sides by 2, what right side remains?",
+      "hint": "Ask what identical operation affected both sides.",
+      "explanation": "Applying the same reversible operation to both sides preserves the solution set. Correct response: 7",
+      "labels": [
+        "right_side"
+      ],
+      "answers": [
+        "7"
+      ]
+    },
+    "application": {
+      "kind": "entry",
+      "prompt": "Solve 5x+10=0; enter x.",
+      "hint": "Ask what identical operation affected both sides.",
+      "explanation": "Applying the same reversible operation to both sides preserves the solution set. Correct response: -2",
+      "labels": [
+        "x"
+      ],
+      "answers": [
+        "-2"
+      ]
+    },
+    "retention": {
+      "kind": "entry",
+      "prompt": "A student changes x+4=9 to x=13. Is the operation valid? Answer yes or no.",
+      "hint": "Ask what identical operation affected both sides.",
+      "explanation": "Applying the same reversible operation to both sides preserves the solution set. Correct response: no",
+      "labels": [
+        "valid"
+      ],
+      "answers": [
+        "no"
+      ]
+    },
+    "misconception": "Changing only one side of an equation generally changes its solution set.",
+    "support_note": "Learners see a stepwise equality argument; the entry interface cannot evaluate an unrestricted written proof, so numeric checks are not claimed as proof assessment."
+  },
+  {
+    "id": "ALG.A.REI.10",
+    "grade": 9,
+    "track": "algebra",
+    "standards": [
+      "A.REI.10"
+    ],
+    "title": "An equation's graph is its solution set",
+    "discover": "A point belongs on y=2x+1 exactly when its coordinates make the equation true.",
+    "teaching": [
+      "Treat each ordered pair as a candidate solution and substitute both coordinates.",
+      "Plot verified integer points; explain that the complete graph contains all real solution pairs, not only sampled points."
+    ],
+    "worked": "For x=2, y=2(2)+1=5, so (2,5) is a solution point on the line.",
+    "guided": {
+      "kind": "plot",
+      "prompt": "Graph y=2x+1 with at least two different integer x-values. The game draws the continuous line. Bounds x:[-2,3], y:[-2,8].",
+      "hint": "Substitute x and y to test a point before plotting.",
+      "explanation": "Every point on the graph satisfies the equation, and every solution pair appears on the graph.",
+      "bounds": [
+        -2,
+        3,
+        -2,
+        8
+      ],
+      "points": [
+        [
+          -1,
+          -1
+        ],
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          3
+        ],
+        [
+          2,
+          5
+        ]
+      ],
+      "ordered": true,
+      "closed": false,
+      "curve": "linear"
+    },
+    "independent": {
+      "kind": "entry",
+      "prompt": "For 3x-y=4 and x=2, find y.",
+      "hint": "Substitute x and y to test a point before plotting.",
+      "explanation": "Every point on the graph satisfies the equation, and every solution pair appears on the graph.",
+      "labels": [
+        "y"
+      ],
+      "answers": [
+        "2"
+      ]
+    },
+    "application": {
+      "kind": "entry",
+      "prompt": "For y=x^2, give y at x=-2 and x=2.",
+      "hint": "Substitute x and y to test a point before plotting.",
+      "explanation": "Every point on the graph satisfies the equation, and every solution pair appears on the graph.",
+      "labels": [
+        "left_y",
+        "right_y"
+      ],
+      "answers": [
+        "4",
+        "4"
+      ]
+    },
+    "retention": {
+      "kind": "plot",
+      "prompt": "Graph y=x-2 with at least two different integer x-values. Bounds x:[-1,5], y:[-4,4].",
+      "hint": "Substitute x and y to test a point before plotting.",
+      "explanation": "Every point on the graph satisfies the equation, and every solution pair appears on the graph.",
+      "bounds": [
+        -1,
+        5,
+        -4,
+        4
+      ],
+      "points": [
+        [
+          0,
+          -2
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          4,
+          2
+        ]
+      ],
+      "ordered": true,
+      "closed": false,
+      "curve": "linear"
+    },
+    "misconception": "A point on the graph must satisfy the equation with both coordinates, not just match its x-value.",
+    "support_note": "Integer-snapped input points on a linear equation now construct its continuous line by exact interpolation. This is still a restricted graphing task, not approximate graphing technology or arbitrary curve plotting."
+  },
+  {
+    "id": "ALG.A.REI.11",
+    "grade": 9,
+    "track": "algebra",
+    "standards": [
+      "A.REI.11"
+    ],
+    "title": "Intersections solve equal-output equations",
+    "discover": "At an intersection, the same x produces the same y on both graphs, so f(x)=g(x).",
+    "teaching": [
+      "Set the two output expressions equal; solve for x and then find the shared y-value.",
+      "Check both coordinates in both relations; approximate graph/table methods are interpretations, not exact proof."
+    ],
+    "worked": "For f(x)=2x+1 and g(x)=x+4, equality gives x=3 and shared output y=7.",
+    "guided": {
+      "kind": "entry",
+      "prompt": "For f(x)=2x+1 and g(x)=x+4, find intersection x and y.",
+      "hint": "Set outputs equal before finding the coordinate pair.",
+      "explanation": "An intersection-s x-coordinate solves f(x)=g(x), and its y-coordinate is the common function value.",
+      "labels": [
+        "x",
+        "y"
+      ],
+      "answers": [
+        "3",
+        "7"
+      ]
+    },
+    "independent": {
+      "kind": "entry",
+      "prompt": "For f(x)=x^2 and g(x)=4, give both intersection x-values.",
+      "hint": "Set outputs equal before finding the coordinate pair.",
+      "explanation": "An intersection-s x-coordinate solves f(x)=g(x), and its y-coordinate is the common function value.",
+      "labels": [
+        "smaller_x",
+        "larger_x"
+      ],
+      "answers": [
+        "-2",
+        "2"
+      ]
+    },
+    "application": {
+      "kind": "entry",
+      "prompt": "Two lines y=3x-2 and y=x+4 intersect; find x and y.",
+      "hint": "Set outputs equal before finding the coordinate pair.",
+      "explanation": "An intersection-s x-coordinate solves f(x)=g(x), and its y-coordinate is the common function value.",
+      "labels": [
+        "x",
+        "y"
+      ],
+      "answers": [
+        "3",
+        "7"
+      ]
+    },
+    "retention": {
+      "kind": "entry",
+      "prompt": "For f(x)=x^2 and g(x)=2x, give the nonzero intersection point.",
+      "hint": "Set outputs equal before finding the coordinate pair.",
+      "explanation": "An intersection-s x-coordinate solves f(x)=g(x), and its y-coordinate is the common function value.",
+      "labels": [
+        "x",
+        "y"
+      ],
+      "answers": [
+        "2",
+        "4"
+      ]
+    },
+    "misconception": "At an intersection the outputs are equal; the x-coordinate alone is not the complete point.",
+    "support_note": "Focuses on linear/exponential cases plus selected real quadratic comparisons. No live graphing technology or successive-approximation interaction is available; logarithmic/rational/polynomial cases are not generalized."
+  },
+  {
+    "id": "ALG.A.REI.12",
+    "grade": 9,
+    "track": "algebra",
+    "standards": [
+      "A.REI.12"
+    ],
+    "title": "Inequalities describe half-planes",
+    "discover": "A point satisfies y>x+1 only when it lies above the boundary line and is not on that line.",
+    "teaching": [
+      "Graph the equality boundary first; use a dashed boundary for strict inequalities and solid for inclusive ones.",
+      "Test a point such as (0,0) to choose the correct side; a system keeps the intersection of all half-planes."
+    ],
+    "worked": "For y>=x+1, boundary point (0,1) is included; (0,2) satisfies the inequality, while (0,0) does not.",
+    "guided": {
+      "kind": "select",
+      "prompt": "Which listed points satisfy y>x+1? Select every valid point.",
+      "hint": "Test candidate points in the original inequality, not just against the boundary.",
+      "explanation": "Strictness controls boundary inclusion, and multiple constraints require points to satisfy every inequality.",
+      "cards": [
+        "(0,0)",
+        "(0,2)",
+        "(2,2)",
+        "(2,5)"
+      ],
+      "answer": [
+        1,
+        3
+      ]
+    },
+    "independent": {
+      "kind": "entry",
+      "prompt": "For y>=2x-1, does (1,1) satisfy the inequality? Answer yes or no.",
+      "hint": "Test candidate points in the original inequality, not just against the boundary.",
+      "explanation": "Strictness controls boundary inclusion, and multiple constraints require points to satisfy every inequality.",
+      "labels": [
+        "satisfies"
+      ],
+      "answers": [
+        "yes"
+      ]
+    },
+    "application": {
+      "kind": "select",
+      "prompt": "For x>=0 and y>=0, select the listed points in the feasible region.",
+      "hint": "Test candidate points in the original inequality, not just against the boundary.",
+      "explanation": "Strictness controls boundary inclusion, and multiple constraints require points to satisfy every inequality.",
+      "cards": [
+        "(-1,2)",
+        "(0,3)",
+        "(2,-1)",
+        "(2,4)"
+      ],
+      "answer": [
+        1,
+        3
+      ]
+    },
+    "retention": {
+      "kind": "entry",
+      "prompt": "For y<-x, is boundary point (1,-1) included? Answer yes or no.",
+      "hint": "Test candidate points in the original inequality, not just against the boundary.",
+      "explanation": "Strictness controls boundary inclusion, and multiple constraints require points to satisfy every inequality.",
+      "labels": [
+        "included"
+      ],
+      "answers": [
+        "no"
+      ]
+    },
+    "misconception": "A strict inequality excludes its boundary, and shading the wrong side can include false solutions.",
+    "support_note": "Selection tasks test membership only; the UI has no half-plane shading, dashed-boundary, or intersection-region drawing tool, so it does not claim to fulfill interactive graph construction."
+  },
+  {
+    "id": "ALG.A.REI.3",
+    "grade": 9,
+    "track": "algebra",
+    "standards": [
+      "A.REI.3"
+    ],
+    "title": "Solve linear equations and inequalities",
+    "discover": "A variable may appear on both sides; collecting variable terms and constants exposes the solution.",
+    "teaching": [
+      "Use inverse operations to isolate the variable, including letter coefficients when given values.",
+      "For inequalities, reverse the sign only when multiplying or dividing by a negative number."
+    ],
+    "worked": "2x+3=11 gives x=4. For -2x<6, division by -2 reverses <, so x>-3.",
+    "guided": {
+      "kind": "entry",
+      "prompt": "Solve 3x+4=19.",
+      "hint": "Collect variable terms on one side and track inequality direction.",
+      "explanation": "Equation operations preserve equality; multiplying an inequality by a negative reverses order. Correct response: 5",
+      "labels": [
+        "x"
+      ],
+      "answers": [
+        "5"
+      ]
+    },
+    "independent": {
+      "kind": "entry",
+      "prompt": "Solve 5-2x=11.",
+      "hint": "Collect variable terms on one side and track inequality direction.",
+      "explanation": "Equation operations preserve equality; multiplying an inequality by a negative reverses order. Correct response: -3",
+      "labels": [
+        "x"
+      ],
+      "answers": [
+        "-3"
+      ]
+    },
+    "application": {
+      "kind": "entry",
+      "prompt": "Solve -3x<=12; give boundary and direction symbol.",
+      "hint": "Collect variable terms on one side and track inequality direction.",
+      "explanation": "Equation operations preserve equality; multiplying an inequality by a negative reverses order. Correct response: -4, >=",
+      "labels": [
+        "boundary",
+        "direction"
+      ],
+      "answers": [
+        "-4",
+        ">="
+      ]
+    },
+    "retention": {
+      "kind": "entry",
+      "prompt": "Solve 2(x-1)=10.",
+      "hint": "Collect variable terms on one side and track inequality direction.",
+      "explanation": "Equation operations preserve equality; multiplying an inequality by a negative reverses order. Correct response: 6",
+      "labels": [
+        "x"
+      ],
+      "answers": [
+        "6"
+      ]
+    },
+    "misconception": "Adding a negative does not reverse an inequality; reversal happens when multiplying or dividing by a negative.",
+    "support_note": "Tasks use numeric linear coefficients, linear inequalities, and simple integer-exponent equations. Abstract letter-coefficient cases and general nonlinear equation methods are not interactively assessed."
+  },
+  {
+    "id": "ALG.A.REI.4a",
+    "grade": 9,
+    "track": "algebra",
+    "standards": [
+      "A.REI.4a"
+    ],
+    "title": "Complete the square and derive the quadratic formula",
+    "discover": "Completing the square turns a general quadratic equation into a square equal to a constant.",
+    "teaching": [
+      "Normalize by a when a!=0, move the constant, and add (b/(2a))^2 to both sides.",
+      "Take square roots and isolate x; simplifying the general result yields the quadratic formula."
+    ],
+    "worked": "x^2+6x+5=0 gives x^2+6x=-5; add 9: (x+3)^2=4. Thus x+3=+/-2 and x=-1 or -5.",
+    "guided": {
+      "kind": "entry",
+      "prompt": "For x^2+4x-5=0, give p and q in (x-p)^2=q.",
+      "hint": "Use half the linear coefficient after normalizing the leading coefficient.",
+      "explanation": "The same added quantity must appear on both sides; taking square roots gives both positive and negative choices when the right side is positive.",
+      "labels": [
+        "p",
+        "q"
+      ],
+      "answers": [
+        "-2",
+        "9"
+      ]
+    },
+    "independent": {
+      "kind": "entry",
+      "prompt": "For x^2-6x+2=0, give p and q in (x-p)^2=q.",
+      "hint": "Use half the linear coefficient after normalizing the leading coefficient.",
+      "explanation": "The same added quantity must appear on both sides; taking square roots gives both positive and negative choices when the right side is positive.",
+      "labels": [
+        "p",
+        "q"
+      ],
+      "answers": [
+        "3",
+        "7"
+      ]
+    },
+    "application": {
+      "kind": "entry",
+      "prompt": "For x^2+2x-8=0, give the two real roots.",
+      "hint": "Use half the linear coefficient after normalizing the leading coefficient.",
+      "explanation": "The same added quantity must appear on both sides; taking square roots gives both positive and negative choices when the right side is positive.",
+      "labels": [
+        "smaller_root",
+        "larger_root"
+      ],
+      "answers": [
+        "-4",
+        "2"
+      ]
+    },
+    "retention": {
+      "kind": "entry",
+      "prompt": "For x^2-9x+14=0, give the two real roots.",
+      "hint": "Use half the linear coefficient after normalizing the leading coefficient.",
+      "explanation": "The same added quantity must appear on both sides; taking square roots gives both positive and negative choices when the right side is positive.",
+      "labels": [
+        "smaller_root",
+        "larger_root"
+      ],
+      "answers": [
+        "2",
+        "7"
+      ]
+    },
+    "misconception": "Completing the square uses half the normalized linear coefficient, squared, on both sides.",
+    "support_note": "Completing-square work and formula derivation are taught, while the entry tasks assess p,q and real roots; a full written derivation is not machine-graded."
+  },
+  {
+    "id": "ALG.A.REI.4b",
+    "grade": 9,
+    "track": "algebra",
+    "standards": [
+      "A.REI.4b"
+    ],
+    "title": "Choose a method for real quadratic solutions",
+    "discover": "Factored equations invite zero-product reasoning; x^2=49 invites square roots; other equations may require the quadratic formula.",
+    "teaching": [
+      "Select inspection, square roots, completing square, formula, or factoring based on the equation's form.",
+      "Use the discriminant to recognize no-real-root cases; do not calculate nonreal roots in this Algebra I lesson."
+    ],
+    "worked": "x^2-5x+6=0 factors as (x-2)(x-3)=0, so real roots are 2 and 3. For x^2+1=0, D=-4 and there are no real roots.",
+    "guided": {
+      "kind": "entry",
+      "prompt": "Solve x^2=36; give both real roots.",
+      "hint": "Inspect the equation's structure, then verify every real root.",
+      "explanation": "A negative discriminant means no real solutions; writing a complex pair is deferred to Algebra II.",
+      "labels": [
+        "smaller_root",
+        "larger_root"
+      ],
+      "answers": [
+        "-6",
+        "6"
+      ]
+    },
+    "independent": {
+      "kind": "entry",
+      "prompt": "For x^2-7x+10=0, give both real roots.",
+      "hint": "Inspect the equation's structure, then verify every real root.",
+      "explanation": "A negative discriminant means no real solutions; writing a complex pair is deferred to Algebra II.",
+      "labels": [
+        "smaller_root",
+        "larger_root"
+      ],
+      "answers": [
+        "2",
+        "5"
+      ]
+    },
+    "application": {
+      "kind": "entry",
+      "prompt": "For x^2+2x+5=0, give discriminant and real-root count.",
+      "hint": "Inspect the equation's structure, then verify every real root.",
+      "explanation": "A negative discriminant means no real solutions; writing a complex pair is deferred to Algebra II.",
+      "labels": [
+        "discriminant",
+        "real_roots"
+      ],
+      "answers": [
+        "-16",
+        "0"
+      ]
+    },
+    "retention": {
+      "kind": "entry",
+      "prompt": "For 2x^2-8=0, give both real roots.",
+      "hint": "Inspect the equation's structure, then verify every real root.",
+      "explanation": "A negative discriminant means no real solutions; writing a complex pair is deferred to Algebra II.",
+      "labels": [
+        "smaller_root",
+        "larger_root"
+      ],
+      "answers": [
+        "-2",
+        "2"
+      ]
+    },
+    "misconception": "A negative discriminant means no real roots; it does not produce real square-root solutions.",
+    "support_note": "Real solutions are solved by Algebra I methods; nonreal solutions are identified by a negative discriminant only. No complex-root calculations or a plus bi answers are required."
+  },
+  {
+    "id": "ALG.A.REI.5",
+    "grade": 9,
+    "track": "algebra",
+    "standards": [
+      "A.REI.5"
+    ],
+    "title": "Replace equations without changing a system-s solutions",
+    "discover": "For a system, adding a multiple of one equation to another creates a consequence but does not lose the original shared solutions.",
+    "teaching": [
+      "If (x,y) satisfies both equations, it satisfies their sum; subtracting the same multiple recovers the replaced equation.",
+      "Use this reversible argument to justify elimination, not just to perform it."
+    ],
+    "worked": "From x+y=5 and x-y=1, replace the first by its sum with the second: 2x=6. Any original solution gives 2x=6; together with x-y=1 it recovers x+y=5.",
+    "guided": {
+      "kind": "order",
+      "prompt": "Arrange the justification for replacing E1 by E1+2E2.",
+      "hint": "Order the forward consequence, unchanged equation, and recovery argument.",
+      "explanation": "Reversibility proves that the transformed system has exactly the same solutions.",
+      "cards": [
+        "Assume (x,y) satisfies E1 and E2",
+        "Then it satisfies E1+2E2 by addition",
+        "Keep E2 unchanged",
+        "Subtract 2E2 from the new equation to recover E1"
+      ],
+      "answer": [
+        0,
+        1,
+        2,
+        3
+      ]
+    },
+    "independent": {
+      "kind": "entry",
+      "prompt": "For x+y=7 and x-y=1, solve for x and y.",
+      "hint": "Order the forward consequence, unchanged equation, and recovery argument.",
+      "explanation": "Reversibility proves that the transformed system has exactly the same solutions.",
+      "labels": [
+        "x",
+        "y"
+      ],
+      "answers": [
+        "4",
+        "3"
+      ]
+    },
+    "application": {
+      "kind": "entry",
+      "prompt": "In E1: x+2y=8 and E2: x-y=2, what is E1+E2? Give x coefficient, y coefficient, RHS.",
+      "hint": "Order the forward consequence, unchanged equation, and recovery argument.",
+      "explanation": "Reversibility proves that the transformed system has exactly the same solutions.",
+      "labels": [
+        "x_coefficient",
+        "y_coefficient",
+        "right_side"
+      ],
+      "answers": [
+        "2",
+        "1",
+        "10"
+      ]
+    },
+    "retention": {
+      "kind": "entry",
+      "prompt": "For x+y=6 and x-y=0, solve for x and y.",
+      "hint": "Order the forward consequence, unchanged equation, and recovery argument.",
+      "explanation": "Reversibility proves that the transformed system has exactly the same solutions.",
+      "labels": [
+        "x",
+        "y"
+      ],
+      "answers": [
+        "3",
+        "3"
+      ]
+    },
+    "misconception": "A transformed equation alone is not enough; the unchanged equation must make the replacement reversible.",
+    "support_note": "The order task scaffolds the reversible argument; the UI cannot assess an original free-form proof, so the proof proxy is explicitly limited."
+  },
+  {
+    "id": "ALG.A.REI.6",
+    "grade": 9,
+    "track": "algebra",
+    "standards": [
+      "A.REI.6"
+    ],
+    "title": "Solve linear systems and interpret all cases",
+    "discover": "Two lines can cross once, coincide, or remain parallel; algebra reveals whether a system has one, infinitely many, or no solutions.",
+    "teaching": [
+      "Use substitution or elimination and preserve equality in each step.",
+      "Check both coordinates in both equations; classify dependent and inconsistent systems."
+    ],
+    "worked": "x+y=7 and x-y=1 add to 2x=8, so x=4 and y=3; both equations check.",
+    "guided": {
+      "kind": "entry",
+      "prompt": "Solve x+y=9 and x-y=3.",
+      "hint": "Eliminate one variable, then substitute back into each original equation.",
+      "explanation": "A valid system solution is an ordered pair satisfying every equation, not just one of them.",
+      "labels": [
+        "x",
+        "y"
+      ],
+      "answers": [
+        "6",
+        "3"
+      ]
+    },
+    "independent": {
+      "kind": "entry",
+      "prompt": "Solve 2x+y=7 and x-y=2.",
+      "hint": "Eliminate one variable, then substitute back into each original equation.",
+      "explanation": "A valid system solution is an ordered pair satisfying every equation, not just one of them.",
+      "labels": [
+        "x",
+        "y"
+      ],
+      "answers": [
+        "3",
+        "1"
+      ]
+    },
+    "application": {
+      "kind": "entry",
+      "prompt": "For 2x+2y=8 and x+y=4, classify solution count as 0, 1, or infinite.",
+      "hint": "Eliminate one variable, then substitute back into each original equation.",
+      "explanation": "A valid system solution is an ordered pair satisfying every equation, not just one of them.",
+      "labels": [
+        "solution_count"
+      ],
+      "answers": [
+        "infinite"
+      ]
+    },
+    "retention": {
+      "kind": "entry",
+      "prompt": "For y=2x+1 and y=2x-3, classify solution count as 0, 1, or infinite.",
+      "hint": "Eliminate one variable, then substitute back into each original equation.",
+      "explanation": "A valid system solution is an ordered pair satisfying every equation, not just one of them.",
+      "labels": [
+        "solution_count"
+      ],
+      "answers": [
+        "0"
+      ]
+    },
+    "misconception": "A system solution must satisfy both original equations; parallel and coincident lines are different cases.",
+    "support_note": "Exact and approximate linear systems are introduced with small examples, including coincident and parallel lines. Tasks grade exact integer solutions; the graph interaction does not provide approximate technology-based solving."
+  },
+  {
+    "id": "ALG.A.REI.7",
+    "grade": 9,
+    "track": "algebra",
+    "standards": [
+      "A.REI.7"
+    ],
+    "title": "Find intersections of a line and a quadratic",
+    "discover": "Substituting a line into a parabola turns their intersection problem into a one-variable quadratic.",
+    "teaching": [
+      "Substitute the linear expression for one variable into the quadratic relation.",
+      "Solve the resulting real quadratic and use each input to recover its paired coordinate."
+    ],
+    "worked": "For y=x+2 and y=x^2, x^2=x+2 gives (x-2)(x+1)=0; x=2 or -1, so intersections are (2,4) and (-1,1).",
+    "guided": {
+      "kind": "entry",
+      "prompt": "Find intersection of y=x+1 and y=x^2-1 with positive x; give x and y.",
+      "hint": "Substitute once, solve for x, then compute y from the line.",
+      "explanation": "Each intersection must satisfy both original equations; quadratic roots alone are only the x-coordinates.",
+      "labels": [
+        "x",
+        "y"
+      ],
+      "answers": [
+        "2",
+        "3"
+      ]
+    },
+    "independent": {
+      "kind": "entry",
+      "prompt": "For y=2x and y=x^2, give the nonzero intersection point.",
+      "hint": "Substitute once, solve for x, then compute y from the line.",
+      "explanation": "Each intersection must satisfy both original equations; quadratic roots alone are only the x-coordinates.",
+      "labels": [
+        "x",
+        "y"
+      ],
+      "answers": [
+        "2",
+        "4"
+      ]
+    },
+    "application": {
+      "kind": "entry",
+      "prompt": "For y=x-2 and y=x^2-4, give both intersection x-coordinates.",
+      "hint": "Substitute once, solve for x, then compute y from the line.",
+      "explanation": "Each intersection must satisfy both original equations; quadratic roots alone are only the x-coordinates.",
+      "labels": [
+        "smaller_x",
+        "larger_x"
+      ],
+      "answers": [
+        "-1",
+        "2"
+      ]
+    },
+    "retention": {
+      "kind": "entry",
+      "prompt": "For y=-x and y=x^2-2, give positive intersection x and its y.",
+      "hint": "Substitute once, solve for x, then compute y from the line.",
+      "explanation": "Each intersection must satisfy both original equations; quadratic roots alone are only the x-coordinates.",
+      "labels": [
+        "x",
+        "y"
+      ],
+      "answers": [
+        "1",
+        "-1"
+      ]
+    },
+    "misconception": "A quadratic root gives an x-coordinate only; substitute it into the line to recover y.",
+    "support_note": "Simple line-quadratic systems are solved algebraically and checked at integer-coordinate intersections. Point plotting does not draw either curve; irrational intersections are not exhaustively assessed."
+  },
+  {
+    "id": "ALG.A.SSE.1a",
+    "grade": 9,
+    "track": "algebra",
+    "standards": [
+      "A.SSE.1a"
+    ],
+    "title": "Read coefficients and terms in context",
+    "discover": "In 5x+12, the 5 describes amount per x-unit while 12 is an amount already present.",
+    "teaching": [
+      "Separate terms at addition/subtraction signs; identify each coefficient and constant.",
+      "Interpret factors and coefficients with variable meanings and units, including quadratic terms."
+    ],
+    "worked": "For C=8n+15 dollars, 8 is dollars per item and 15 is fixed; at n=4, C=47 dollars.",
+    "guided": {
+      "kind": "entry",
+      "prompt": "In C=7x+20, identify the coefficient of x and the constant.",
+      "hint": "Identify which part changes when the input changes.",
+      "explanation": "A coefficient scales its variable quantity, whereas a constant term does not vary with it. Correct response: 7, 20",
+      "labels": [
+        "coefficient",
+        "constant"
+      ],
+      "answers": [
+        "7",
+        "20"
+      ]
+    },
+    "independent": {
+      "kind": "entry",
+      "prompt": "A plan costs 9 dollars per month plus 25 dollars setup. Cost after 6 months?",
+      "hint": "Identify which part changes when the input changes.",
+      "explanation": "A coefficient scales its variable quantity, whereas a constant term does not vary with it. Correct response: 79",
+      "labels": [
+        "cost_dollars"
+      ],
+      "answers": [
+        "79"
+      ]
+    },
+    "application": {
+      "kind": "entry",
+      "prompt": "In 4(a+3), find the inner factor value when a=2.",
+      "hint": "Identify which part changes when the input changes.",
+      "explanation": "A coefficient scales its variable quantity, whereas a constant term does not vary with it. Correct response: 5",
+      "labels": [
+        "factor_value"
+      ],
+      "answers": [
+        "5"
+      ]
+    },
+    "retention": {
+      "kind": "entry",
+      "prompt": "For h(t)=-5t^2+20t+1, identify the coefficient of t^2 and the constant.",
+      "hint": "Identify which part changes when the input changes.",
+      "explanation": "A coefficient scales its variable quantity, whereas a constant term does not vary with it. Correct response: -5, 1",
+      "labels": [
+        "quadratic_coefficient",
+        "constant"
+      ],
+      "answers": [
+        "-5",
+        "1"
+      ]
+    },
+    "misconception": "The constant term is not a per-unit rate; only the coefficient scales the variable.",
+    "support_note": "Includes linear and quadratic terms and integer/rational-exponent expression parts; only selected structures are interpreted, not every expression type."
+  },
+  {
+    "id": "ALG.A.SSE.1b",
+    "grade": 9,
+    "track": "algebra",
+    "standards": [
+      "A.SSE.1b"
+    ],
+    "title": "Treat a repeated factor as one quantity",
+    "discover": "In P(1+r)^n, the growth factor is repeated n times, so it reads as one multiplier on P.",
+    "teaching": [
+      "Group a meaningful subexpression as one entity before interpreting the whole expression.",
+      "Substitute small inputs to distinguish initial amount, repeated factor, and added quadratic parts."
+    ],
+    "worked": "For P=100, r=0.1, n=2, multiplier (1.1)^2=1.21; final amount is 121.",
+    "guided": {
+      "kind": "entry",
+      "prompt": "For 50(1.2)^2, give repeated factor value and final amount.",
+      "hint": "Evaluate the grouped factor first, then apply it to the initial amount.",
+      "explanation": "Grouping makes the roles of the initial amount and repeated growth factor visible. Correct response: 1.44, 72",
+      "labels": [
+        "factor",
+        "amount_dollars"
+      ],
+      "answers": [
+        "1.44",
+        "72"
+      ]
+    },
+    "independent": {
+      "kind": "entry",
+      "prompt": "In 4(3x+2), find the inner expression value when x=2.",
+      "hint": "Evaluate the grouped factor first, then apply it to the initial amount.",
+      "explanation": "Grouping makes the roles of the initial amount and repeated growth factor visible. Correct response: 8",
+      "labels": [
+        "inner_value"
+      ],
+      "answers": [
+        "8"
+      ]
+    },
+    "application": {
+      "kind": "entry",
+      "prompt": "An account has $200 multiplied by (1.05)^3. Give multiplier to 3 decimals and amount to cents.",
+      "hint": "Evaluate the grouped factor first, then apply it to the initial amount.",
+      "explanation": "Grouping makes the roles of the initial amount and repeated growth factor visible. Correct response: 1.158, 231.53",
+      "labels": [
+        "multiplier",
+        "amount_dollars"
+      ],
+      "answers": [
+        "1.158",
+        "231.53"
+      ]
+    },
+    "retention": {
+      "kind": "entry",
+      "prompt": "For q(x)=2x^2+3x+1, find value at x=2.",
+      "hint": "Evaluate the grouped factor first, then apply it to the initial amount.",
+      "explanation": "Grouping makes the roles of the initial amount and repeated growth factor visible. Correct response: 15",
+      "labels": [
+        "q_value"
+      ],
+      "answers": [
+        "15"
+      ]
+    },
+    "misconception": "The exponent counts repeated multiplication; it does not multiply the base by the exponent.",
+    "support_note": "Grouped-expression interpretation covers linear/integer-exponent exponential forms and selected quadratic/rational-exponent structures; not all advanced forms."
+  },
+  {
+    "id": "ALG.A.SSE.2",
+    "grade": 9,
+    "track": "algebra",
+    "standards": [
+      "A.SSE.2"
+    ],
+    "title": "Use structure to choose a rewrite",
+    "discover": "The expression x^4-16 hides a difference of squares twice: (x^2)^2-4^2.",
+    "teaching": [
+      "Look for a familiar structure such as a common factor, perfect square, or difference of squares.",
+      "Rewrite one layer at a time; use numeric roots or substitutions to verify, not an ungraded symbolic string."
+    ],
+    "worked": "x^4-16=(x^2-4)(x^2+4)=(x-2)(x+2)(x^2+4); over the reals the zeros are -2 and 2.",
+    "guided": {
+      "kind": "entry",
+      "prompt": "For x^2-25, enter its real zeros in increasing order.",
+      "hint": "Compare the expression with a^2-b^2 and apply the identity carefully.",
+      "explanation": "A useful rewrite exposes structure while preserving values; a numeric check does not replace the symbolic reasoning.",
+      "labels": [
+        "smaller_zero",
+        "larger_zero"
+      ],
+      "answers": [
+        "-5",
+        "5"
+      ]
+    },
+    "independent": {
+      "kind": "entry",
+      "prompt": "For 3x^2-12, after factoring out 3, give the positive root of the remaining equation.",
+      "hint": "Compare the expression with a^2-b^2 and apply the identity carefully.",
+      "explanation": "A useful rewrite exposes structure while preserving values; a numeric check does not replace the symbolic reasoning.",
+      "labels": [
+        "positive_root"
+      ],
+      "answers": [
+        "2"
+      ]
+    },
+    "application": {
+      "kind": "entry",
+      "prompt": "For (x-4)^2, give the repeated real zero and multiplicity.",
+      "hint": "Compare the expression with a^2-b^2 and apply the identity carefully.",
+      "explanation": "A useful rewrite exposes structure while preserving values; a numeric check does not replace the symbolic reasoning.",
+      "labels": [
+        "zero",
+        "multiplicity"
+      ],
+      "answers": [
+        "4",
+        "2"
+      ]
+    },
+    "retention": {
+      "kind": "entry",
+      "prompt": "For x^2-9, enter the two real zeros.",
+      "hint": "Compare the expression with a^2-b^2 and apply the identity carefully.",
+      "explanation": "A useful rewrite exposes structure while preserving values; a numeric check does not replace the symbolic reasoning.",
+      "labels": [
+        "smaller_zero",
+        "larger_zero"
+      ],
+      "answers": [
+        "-3",
+        "3"
+      ]
+    },
+    "misconception": "A sum of squares is not a difference of squares; identify the structure before factoring.",
+    "support_note": "Teaches structural rewrites, including selected quadratic/exponential forms; entry tasks check numeric consequences because arbitrary symbolic-expression equivalence is unsupported."
+  },
+  {
+    "id": "ALG.A.SSE.3a",
+    "grade": 9,
+    "track": "algebra",
+    "standards": [
+      "A.SSE.3a"
+    ],
+    "title": "Factor to reveal quadratic zeros",
+    "discover": "A factored quadratic shows directly where the product becomes zero.",
+    "teaching": [
+      "Set each factor equal to zero and connect the roots to x-intercepts of the related function.",
+      "Choose factoring when the structure is simple; verify each root in the original quadratic."
+    ],
+    "worked": "x^2-5x+6=(x-2)(x-3); zeros are 2 and 3, so the graph crosses the x-axis at those inputs.",
+    "guided": {
+      "kind": "entry",
+      "prompt": "Find both zeros of x^2-7x+12.",
+      "hint": "Factor the trinomial, then set each factor to zero.",
+      "explanation": "A zero product equals zero only when at least one factor is zero.",
+      "labels": [
+        "smaller_zero",
+        "larger_zero"
+      ],
+      "answers": [
+        "3",
+        "4"
+      ]
+    },
+    "independent": {
+      "kind": "entry",
+      "prompt": "Find the repeated zero of x^2+6x+9.",
+      "hint": "Factor the trinomial, then set each factor to zero.",
+      "explanation": "A zero product equals zero only when at least one factor is zero.",
+      "labels": [
+        "zero"
+      ],
+      "answers": [
+        "-3"
+      ]
+    },
+    "application": {
+      "kind": "entry",
+      "prompt": "For x^2-16, give the positive zero.",
+      "hint": "Factor the trinomial, then set each factor to zero.",
+      "explanation": "A zero product equals zero only when at least one factor is zero.",
+      "labels": [
+        "positive_zero"
+      ],
+      "answers": [
+        "4"
+      ]
+    },
+    "retention": {
+      "kind": "entry",
+      "prompt": "For x^2+5x+6, give the two positive integer constants in its linear factors.",
+      "hint": "Factor the trinomial, then set each factor to zero.",
+      "explanation": "The factor pair multiplies to 6 and adds to 5; numeric entries check the two constants.",
+      "labels": [
+        "first_constant",
+        "second_constant"
+      ],
+      "answers": [
+        "2",
+        "3"
+      ]
+    },
+    "misconception": "A product is zero only when at least one factor is zero.",
+    "support_note": "Focuses on factorable real quadratics and the connection between factors and zeros; no general polynomial factorization is claimed."
+  },
+  {
+    "id": "ALG.A.SSE.3b",
+    "grade": 9,
+    "track": "algebra",
+    "standards": [
+      "A.SSE.3b"
+    ],
+    "title": "Complete the square to reveal a vertex",
+    "discover": "A quadratic in vertex form shows its extreme value without scanning a table.",
+    "teaching": [
+      "Take half the x-coefficient, square it, and add/subtract that amount to preserve equality.",
+      "Rewrite as a(x-h)^2+k; identify the axis x=h and maximum/minimum k from the sign of a."
+    ],
+    "worked": "x^2+6x+2=(x+3)^2-7; the parabola opens up, has vertex (-3,-7), and minimum -7.",
+    "guided": {
+      "kind": "entry",
+      "prompt": "For x^2-4x+1, give vertex x-coordinate and minimum value.",
+      "hint": "Half the linear coefficient determines the horizontal shift.",
+      "explanation": "Completing the square preserves the expression while exposing symmetry and the extreme value.",
+      "labels": [
+        "vertex_x",
+        "minimum"
+      ],
+      "answers": [
+        "2",
+        "-3"
+      ]
+    },
+    "independent": {
+      "kind": "entry",
+      "prompt": "For -x^2+10x-17, give vertex x-coordinate and maximum.",
+      "hint": "Half the linear coefficient determines the horizontal shift.",
+      "explanation": "Completing the square preserves the expression while exposing symmetry and the extreme value.",
+      "labels": [
+        "vertex_x",
+        "maximum"
+      ],
+      "answers": [
+        "5",
+        "8"
+      ]
+    },
+    "application": {
+      "kind": "entry",
+      "prompt": "For x^2+2x+4, give vertex coordinates.",
+      "hint": "Half the linear coefficient determines the horizontal shift.",
+      "explanation": "Completing the square preserves the expression while exposing symmetry and the extreme value.",
+      "labels": [
+        "vertex_x",
+        "vertex_y"
+      ],
+      "answers": [
+        "-1",
+        "3"
+      ]
+    },
+    "retention": {
+      "kind": "entry",
+      "prompt": "For 2(x+3)^2-1, give axis of symmetry x-value and minimum.",
+      "hint": "Half the linear coefficient determines the horizontal shift.",
+      "explanation": "Completing the square preserves the expression while exposing symmetry and the extreme value.",
+      "labels": [
+        "axis_x",
+        "minimum"
+      ],
+      "answers": [
+        "-3",
+        "-1"
+      ]
+    },
+    "misconception": "The vertex value is not the x-coordinate; the sign of the leading coefficient determines max versus min.",
+    "support_note": "Focuses on completing the square for real quadratic extrema; numeric fields check vertex data, not a symbolic rewrite as a separately graded response."
+  },
+  {
+    "id": "ALG.A.SSE.3c",
+    "grade": 9,
+    "track": "algebra",
+    "standards": [
+      "A.SSE.3c"
+    ],
+    "title": "Transform exponential expressions without changing value",
+    "discover": "An annual factor of 1.21 over two years can also be expressed as a per-year factor 1.1 repeated twice.",
+    "teaching": [
+      "Apply exponent rules to rewrite a base or exponent while keeping equal values.",
+      "Interpret base changes carefully; use exact perfect powers where possible and explain approximate rates only with stated precision."
+    ],
+    "worked": "1.21^t=(1.1^2)^t=1.1^(2t); at t=3 both equal 1.1^6.",
+    "guided": {
+      "kind": "entry",
+      "prompt": "Evaluate 4^3 and 2^6 to confirm equality.",
+      "hint": "Express one base as a power of another, then multiply exponents.",
+      "explanation": "Exponent laws preserve values when applied to the entire power; rounding a base can make a model approximate.",
+      "labels": [
+        "first_value",
+        "second_value"
+      ],
+      "answers": [
+        "64",
+        "64"
+      ]
+    },
+    "independent": {
+      "kind": "entry",
+      "prompt": "For 9^2=(3^2)^2, give the exponent on 3.",
+      "hint": "Express one base as a power of another, then multiply exponents.",
+      "explanation": "Exponent laws preserve values when applied to the entire power; rounding a base can make a model approximate.",
+      "labels": [
+        "exponent"
+      ],
+      "answers": [
+        "4"
+      ]
+    },
+    "application": {
+      "kind": "entry",
+      "prompt": "An annual growth factor is 1.21. Give its positive per-year factor.",
+      "hint": "Express one base as a power of another, then multiply exponents.",
+      "explanation": "Exponent laws preserve values when applied to the entire power; rounding a base can make a model approximate.",
+      "labels": [
+        "factor"
+      ],
+      "answers": [
+        "1.1"
+      ]
+    },
+    "retention": {
+      "kind": "entry",
+      "prompt": "Evaluate (5^2)^3.",
+      "hint": "Express one base as a power of another, then multiply exponents.",
+      "explanation": "Exponent laws preserve values when applied to the entire power; rounding a base can make a model approximate.",
+      "labels": [
+        "value"
+      ],
+      "answers": [
+        "15625"
+      ]
+    },
+    "misconception": "Changing the base requires changing the exponent consistently; rounded bases make only approximate equivalences.",
+    "support_note": "Uses exponent transformations and selected rational powers; approximate monthly-rate reinterpretation is discussed but no unsupported precision is promised."
+  },
+  {
+    "id": "ALG.F.BF.1a",
+    "grade": 9,
+    "track": "algebra",
+    "standards": [
+      "F.BF.1a"
+    ],
+    "title": "Build a function from a changing situation",
+    "discover": "A plant begins at 4 cm and grows 2 cm each week; a starting amount plus repeated change gives a rule.",
+    "teaching": [
+      "Define input/output, then determine an explicit rule, recurrence, or calculation steps.",
+      "Check at least two input-output cases and preserve domain restrictions."
+    ],
+    "worked": "Initial height 4 cm plus 2 cm/week gives h(w)=4+2w; at w=3, h=10 cm.",
+    "guided": {
+      "kind": "entry",
+      "prompt": "A tank starts at 10 L and gains 3 L/min. Find volume at 8 min.",
+      "hint": "Identify the starting value and change per input step.",
+      "explanation": "A rule must reproduce the contextual starting value and change pattern.",
+      "labels": [
+        "volume_L"
+      ],
+      "answers": [
+        "34"
+      ]
+    },
+    "independent": {
+      "kind": "entry",
+      "prompt": "A square has side 5 m. Find its area.",
+      "hint": "Identify the starting value and change per input step.",
+      "explanation": "A rule must reproduce the contextual starting value and change pattern.",
+      "labels": [
+        "area_m2"
+      ],
+      "answers": [
+        "25"
+      ]
+    },
+    "application": {
+      "kind": "entry",
+      "prompt": "h(t)=-5t^2+20t. Find height at t=1.",
+      "hint": "Identify the starting value and change per input step.",
+      "explanation": "A rule must reproduce the contextual starting value and change pattern.",
+      "labels": [
+        "height_m"
+      ],
+      "answers": [
+        "15"
+      ]
+    },
+    "retention": {
+      "kind": "entry",
+      "prompt": "A sequence starts at 7 and gains 4 per step. Find term 6, counting first term as 7.",
+      "hint": "Identify the starting value and change per input step.",
+      "explanation": "A rule must reproduce the contextual starting value and change pattern.",
+      "labels": [
+        "term_6"
+      ],
+      "answers": [
+        "27"
+      ]
+    },
+    "misconception": "A model must include the initial value and the correct change rule, not just a plausible formula.",
+    "support_note": "Contexts build selected linear, exponential, and quadratic functions. Numeric evaluation is graded; arbitrary symbolic formula entry is unsupported."
+  },
+  {
+    "id": "ALG.F.BF.1b",
+    "grade": 9,
+    "track": "algebra",
+    "standards": [
+      "F.BF.1b"
+    ],
+    "title": "Combine familiar functions into one model",
+    "discover": "A temperature total can combine room temperature with a changing excess; function operations combine outputs by a stated rule.",
+    "teaching": [
+      "Identify component functions and the operation that combines them.",
+      "Evaluate components at the same input before adding, subtracting, or multiplying; preserve units."
+    ],
+    "worked": "Room temperature 20 degrees C plus excess 30(0.8)^t degrees C gives total 44 degrees C at t=1.",
+    "guided": {
+      "kind": "entry",
+      "prompt": "f(x)=x^2 and g(x)=3x. Find f(2)+g(2).",
+      "hint": "Evaluate each component at the same input, then apply the operation.",
+      "explanation": "Function addition combines outputs at the same input; units must be compatible.",
+      "labels": [
+        "sum"
+      ],
+      "answers": [
+        "10"
+      ]
+    },
+    "independent": {
+      "kind": "entry",
+      "prompt": "Fixed cost $12 plus $4n variable cost. Find total at n=7.",
+      "hint": "Evaluate each component at the same input, then apply the operation.",
+      "explanation": "Function addition combines outputs at the same input; units must be compatible.",
+      "labels": [
+        "cost_dollars"
+      ],
+      "answers": [
+        "40"
+      ]
+    },
+    "application": {
+      "kind": "entry",
+      "prompt": "Room 18 degrees C plus excess 25(0.8)^t. Find total at t=1.",
+      "hint": "Evaluate each component at the same input, then apply the operation.",
+      "explanation": "Function addition combines outputs at the same input; units must be compatible.",
+      "labels": [
+        "temperature_C"
+      ],
+      "answers": [
+        "38"
+      ]
+    },
+    "retention": {
+      "kind": "entry",
+      "prompt": "f(x)=2x and g(x)=x+5. Find f(3)*g(3).",
+      "hint": "Evaluate each component at the same input, then apply the operation.",
+      "explanation": "Function addition combines outputs at the same input; units must be compatible.",
+      "labels": [
+        "product"
+      ],
+      "answers": [
+        "66"
+      ]
+    },
+    "misconception": "Function operations combine outputs at the same input; quantities with incompatible units cannot be added.",
+    "support_note": "Combines selected linear, quadratic, constant, and exponential components; numeric tasks check evaluated combinations, not symbolic expression equivalence."
+  },
+  {
+    "id": "ALG.F.BF.2",
+    "grade": 9,
+    "track": "algebra",
+    "standards": [
+      "F.BF.2"
+    ],
+    "title": "Translate between recursive and explicit sequences",
+    "discover": "A sequence can say add 4 each time, recursively, or give a direct rule for the nth term.",
+    "teaching": [
+      "For arithmetic sequences, identify first term and common difference; express recurrence and explicit form.",
+      "For geometric sequences, identify first term and common ratio; use integer indices in context."
+    ],
+    "worked": "3,7,11,... has first term 3 and difference 4; nth term is 3+4(n-1), and next term is previous term plus 4.",
+    "guided": {
+      "kind": "sequence",
+      "prompt": "Display arithmetic terms beginning at 3 and increasing by 4 through 23.",
+      "hint": "Compare consecutive terms to identify a constant difference or ratio.",
+      "explanation": "Recursive rules need a starting value; explicit rules give a term directly from its index.",
+      "start": 3,
+      "stop": 23,
+      "step": 4
+    },
+    "independent": {
+      "kind": "entry",
+      "prompt": "Arithmetic sequence starts 5 with difference 3. Find term 8.",
+      "hint": "Compare consecutive terms to identify a constant difference or ratio.",
+      "explanation": "Recursive rules need a starting value; explicit rules give a term directly from its index.",
+      "labels": [
+        "term_8"
+      ],
+      "answers": [
+        "26"
+      ]
+    },
+    "application": {
+      "kind": "entry",
+      "prompt": "Geometric sequence starts 2 with ratio 3. Find term 5.",
+      "hint": "Compare consecutive terms to identify a constant difference or ratio.",
+      "explanation": "Recursive rules need a starting value; explicit rules give a term directly from its index.",
+      "labels": [
+        "term_5"
+      ],
+      "answers": [
+        "162"
+      ]
+    },
+    "retention": {
+      "kind": "entry",
+      "prompt": "Sequence 10,7,4,... has what common difference?",
+      "hint": "Compare consecutive terms to identify a constant difference or ratio.",
+      "explanation": "Recursive rules need a starting value; explicit rules give a term directly from its index.",
+      "labels": [
+        "difference"
+      ],
+      "answers": [
+        "-3"
+      ]
+    },
+    "misconception": "A recursive rule needs a starting term, while an explicit rule uses the index directly.",
+    "support_note": "Teaches recursive and explicit arithmetic/geometric forms. Sequence widget displays arithmetic progressions only; geometric examples are evaluated numerically, not entered as unrestricted formulas."
+  },
+  {
+    "id": "ALG.F.BF.3",
+    "grade": 9,
+    "track": "algebra",
+    "standards": [
+      "F.BF.3"
+    ],
+    "title": "Predict how changing a rule moves its graph",
+    "discover": "Adding outside a function moves outputs; changing the input shifts the graph horizontally, opposite the sign inside.",
+    "teaching": [
+      "Compare f(x)+k, kf(x), f(kx), and f(x+k) for positive and negative k.",
+      "Verify the effect using a known point and recognize even/odd symmetry from paired values."
+    ],
+    "worked": "For f(x)=x^2, f(x-2) moves vertex (0,0) to (2,0): right 2.",
+    "guided": {
+      "kind": "entry",
+      "prompt": "For f(x)=x^2, vertex y-coordinate of f(x)+3?",
+      "hint": "Track the old point through the transformed input-output rule.",
+      "explanation": "An inside change has the opposite horizontal direction; an outside change affects outputs directly.",
+      "labels": [
+        "vertex_y"
+      ],
+      "answers": [
+        "3"
+      ]
+    },
+    "independent": {
+      "kind": "entry",
+      "prompt": "For f(x)=x^2, f(x-4) shifts vertex to what x?",
+      "hint": "Track the old point through the transformed input-output rule.",
+      "explanation": "An inside change has the opposite horizontal direction; an outside change affects outputs directly.",
+      "labels": [
+        "vertex_x"
+      ],
+      "answers": [
+        "4"
+      ]
+    },
+    "application": {
+      "kind": "entry",
+      "prompt": "If f(2)=5, find 3f(2).",
+      "hint": "Track the old point through the transformed input-output rule.",
+      "explanation": "An inside change has the opposite horizontal direction; an outside change affects outputs directly.",
+      "labels": [
+        "value"
+      ],
+      "answers": [
+        "15"
+      ]
+    },
+    "retention": {
+      "kind": "entry",
+      "prompt": "For f(x)=x^2, are f(-3) and f(3) equal?",
+      "hint": "Track the old point through the transformed input-output rule.",
+      "explanation": "An inside change has the opposite horizontal direction; an outside change affects outputs directly.",
+      "labels": [
+        "equal"
+      ],
+      "answers": [
+        "yes"
+      ]
+    },
+    "misconception": "An inside horizontal shift acts in the opposite direction from its sign; outside shifts act vertically.",
+    "support_note": "Includes vertical translations of lines/exponentials and selected quadratic transformations, plus even/odd recognition. Continuous transformation animation and arbitrary function-string entry are unsupported."
+  },
+  {
+    "id": "ALG.F.BF.4a",
+    "grade": 9,
+    "track": "algebra",
+    "standards": [
+      "F.BF.4a"
+    ],
+    "title": "Find an inverse by undoing a function",
+    "discover": "An inverse reverses input and output: if a rule doubles then adds 3, its inverse subtracts 3 then halves.",
+    "teaching": [
+      "Solve y=f(x) for x and exchange input/output roles; verify with a composition.",
+      "Restrict the original domain when needed so each output corresponds to one input."
+    ],
+    "worked": "f(x)=2x+3 gives x=(y-3)/2; at y=11 the inverse output is 4.",
+    "guided": {
+      "kind": "entry",
+      "prompt": "For f(x)=3x+2, find f inverse at 14.",
+      "hint": "Undo operations in reverse order and check the round trip.",
+      "explanation": "An inverse is a function only when the original rule is one-to-one on its domain.",
+      "labels": [
+        "inverse_value"
+      ],
+      "answers": [
+        "4"
+      ]
+    },
+    "independent": {
+      "kind": "entry",
+      "prompt": "For f(x)=(x-5)/2, find f inverse at 3.",
+      "hint": "Undo operations in reverse order and check the round trip.",
+      "explanation": "An inverse is a function only when the original rule is one-to-one on its domain.",
+      "labels": [
+        "inverse_value"
+      ],
+      "answers": [
+        "11"
+      ]
+    },
+    "application": {
+      "kind": "entry",
+      "prompt": "For f(x)=x^2 restricted to x>=0, find inverse at 49.",
+      "hint": "Undo operations in reverse order and check the round trip.",
+      "explanation": "An inverse is a function only when the original rule is one-to-one on its domain.",
+      "labels": [
+        "inverse_value"
+      ],
+      "answers": [
+        "7"
+      ]
+    },
+    "retention": {
+      "kind": "entry",
+      "prompt": "For f(x)=4x-1, find inverse at 11.",
+      "hint": "Undo operations in reverse order and check the round trip.",
+      "explanation": "An inverse is a function only when the original rule is one-to-one on its domain.",
+      "labels": [
+        "inverse_value"
+      ],
+      "answers": [
+        "3"
+      ]
+    },
+    "misconception": "A quadratic inverse is not a function on its full symmetric domain unless the domain is restricted.",
+    "support_note": "Introductory inverse work emphasizes linear functions and the restricted square function. No general inverse-notation algebra or unrestricted quadratic inverse is claimed."
+  },
+  {
+    "id": "ALG.F.IF.1",
+    "grade": 9,
+    "track": "algebra",
+    "standards": [
+      "F.IF.1"
+    ],
+    "title": "A function assigns one output per input",
+    "discover": "A machine that sends input 2 to both 5 and 7 is not a function; one input must have exactly one output.",
+    "teaching": [
+      "Identify the domain as allowed inputs and the range as resulting outputs.",
+      "Check repeated inputs in a relation; repeated outputs are allowed, repeated inputs with different outputs are not."
+    ],
+    "worked": "The pairs {(1,4),(2,5),(3,5)} define a function: each input appears once, although output 5 repeats.",
+    "guided": {
+      "kind": "entry",
+      "prompt": "Relation {(1,3),(2,4),(3,4)}: is it a function? Answer yes or no.",
+      "hint": "Scan inputs and check whether any input has two different outputs.",
+      "explanation": "Function status depends on uniqueness of output for each input, not uniqueness of outputs.",
+      "labels": [
+        "is_function"
+      ],
+      "answers": [
+        "yes"
+      ]
+    },
+    "independent": {
+      "kind": "entry",
+      "prompt": "Relation {(1,2),(1,5),(3,7)}: is it a function? Answer yes or no.",
+      "hint": "Scan inputs and check whether any input has two different outputs.",
+      "explanation": "Function status depends on uniqueness of output for each input, not uniqueness of outputs.",
+      "labels": [
+        "is_function"
+      ],
+      "answers": [
+        "no"
+      ]
+    },
+    "application": {
+      "kind": "entry",
+      "prompt": "For f(x)=3x-2, find f(4).",
+      "hint": "Scan inputs and check whether any input has two different outputs.",
+      "explanation": "Function status depends on uniqueness of output for each input, not uniqueness of outputs.",
+      "labels": [
+        "output"
+      ],
+      "answers": [
+        "10"
+      ]
+    },
+    "retention": {
+      "kind": "entry",
+      "prompt": "For y=x^2, compare outputs at inputs -3 and 3.",
+      "hint": "Scan inputs and check whether any input has two different outputs.",
+      "explanation": "Function status depends on uniqueness of output for each input, not uniqueness of outputs.",
+      "labels": [
+        "output_at_negative",
+        "output_at_positive"
+      ],
+      "answers": [
+        "9",
+        "9"
+      ]
+    },
+    "misconception": "Different inputs may share an output; the restriction is one output per input.",
+    "support_note": "Finite relations and simple formulas illustrate the definition; no unrestricted relation-table editor is available."
+  },
+  {
+    "id": "ALG.F.IF.2",
+    "grade": 9,
+    "track": "algebra",
+    "standards": [
+      "F.IF.2"
+    ],
+    "title": "Use function notation as an input-output rule",
+    "discover": "The notation f(3) means evaluate the rule at input 3, not multiply f by 3.",
+    "teaching": [
+      "Substitute the input for every occurrence of the variable.",
+      "Interpret the result with context and check that the input belongs to the domain."
+    ],
+    "worked": "If f(x)=2x+5, then f(3)=2(3)+5=11.",
+    "guided": {
+      "kind": "entry",
+      "prompt": "For f(x)=4x-1, find f(3).",
+      "hint": "Replace x with the stated input and simplify.",
+      "explanation": "Parentheses name the function input; they do not mean multiplication.",
+      "labels": [
+        "f_of_3"
+      ],
+      "answers": [
+        "11"
+      ]
+    },
+    "independent": {
+      "kind": "entry",
+      "prompt": "For C(n)=12+5n dollars, find C(4).",
+      "hint": "Replace x with the stated input and simplify.",
+      "explanation": "Parentheses name the function input; they do not mean multiplication.",
+      "labels": [
+        "cost_dollars"
+      ],
+      "answers": [
+        "32"
+      ]
+    },
+    "application": {
+      "kind": "entry",
+      "prompt": "For h(t)=-t^2+6t, find h(2).",
+      "hint": "Replace x with the stated input and simplify.",
+      "explanation": "Parentheses name the function input; they do not mean multiplication.",
+      "labels": [
+        "height_m"
+      ],
+      "answers": [
+        "8"
+      ]
+    },
+    "retention": {
+      "kind": "entry",
+      "prompt": "For p(x)=3x+7, find the output at input 5.",
+      "hint": "Replace x with the stated input and simplify.",
+      "explanation": "Parentheses name the function input; they do not mean multiplication.",
+      "labels": [
+        "p_of_5"
+      ],
+      "answers": [
+        "22"
+      ]
+    },
+    "misconception": "f(3) means the output at input 3, not three times the function.",
+    "support_note": "Function notation and contextual evaluation are emphasized. Entry tasks grade selected numeric evaluations, not unrestricted free-form interpretation or domain-set entry."
+  },
+  {
+    "id": "ALG.F.IF.3",
+    "grade": 9,
+    "track": "algebra",
+    "standards": [
+      "F.IF.3"
+    ],
+    "title": "Sequences are functions on integer inputs",
+    "discover": "A sequence assigns a term to each allowed integer index; an arithmetic sequence can be viewed as a linear rule on integer inputs.",
+    "teaching": [
+      "Label the index n and term a(n); distinguish a recursive next-term rule from an explicit rule.",
+      "Use only integer indices and notice that a sequence graph consists of discrete points."
+    ],
+    "worked": "For a(n)=3n+2 at n=0,1,2, terms are 2,5,8; the domain here is nonnegative integers.",
+    "guided": {
+      "kind": "sequence",
+      "prompt": "Show the arithmetic sequence beginning at 2 and increasing by 3 through 14.",
+      "hint": "Track each integer index and its corresponding term.",
+      "explanation": "A sequence is not automatically defined at every real input; its index domain matters.",
+      "start": 2,
+      "stop": 14,
+      "step": 3
+    },
+    "independent": {
+      "kind": "entry",
+      "prompt": "For a(n)=4n+1 with n=0,1,2, give a(2).",
+      "hint": "Track each integer index and its corresponding term.",
+      "explanation": "A sequence is not automatically defined at every real input; its index domain matters.",
+      "labels": [
+        "a_of_2"
+      ],
+      "answers": [
+        "9"
+      ]
+    },
+    "application": {
+      "kind": "entry",
+      "prompt": "A sequence begins 5, 8, 11. Find its fourth term.",
+      "hint": "Track each integer index and its corresponding term.",
+      "explanation": "A sequence is not automatically defined at every real input; its index domain matters.",
+      "labels": [
+        "fourth_term"
+      ],
+      "answers": [
+        "14"
+      ]
+    },
+    "retention": {
+      "kind": "entry",
+      "prompt": "For a(n)=2-3^n, find a(2).",
+      "hint": "Track each integer index and its corresponding term.",
+      "explanation": "A sequence is not automatically defined at every real input; its index domain matters.",
+      "labels": [
+        "a_of_2"
+      ],
+      "answers": [
+        "18"
+      ]
+    },
+    "misconception": "A sequence domain is usually integer indices, not every real number between them.",
+    "support_note": "Sequence representation is limited to displayed arithmetic patterns and integer-input evaluations; recursive/explicit formula authorship is not accepted as arbitrary symbolic text."
+  },
+  {
+    "id": "ALG.F.IF.4",
+    "grade": 9,
+    "track": "algebra",
+    "standards": [
+      "F.IF.4"
+    ],
+    "title": "Read key features from a function model",
+    "discover": "A height graph can show launch height, return time, and a maximum; those features answer different contextual questions.",
+    "teaching": [
+      "Locate intercepts, increases/decreases, extrema, and symmetry from a table or model.",
+      "Translate each graph feature back into units and context; choose a plausible sketch from verbal change."
+    ],
+    "worked": "For h(t)=-(t-2)^2+9, maximum is 9 m at t=2 s; the graph increases before 2 and decreases after 2.",
+    "guided": {
+      "kind": "entry",
+      "prompt": "For h(t)=-(t-3)^2+12, give time and height at the maximum.",
+      "hint": "Identify the coordinate first, then state what each coordinate means.",
+      "explanation": "A graph feature is meaningful only when input/output units and the function's domain are respected.",
+      "labels": [
+        "time_s",
+        "height_m"
+      ],
+      "answers": [
+        "3",
+        "12"
+      ]
+    },
+    "independent": {
+      "kind": "entry",
+      "prompt": "For f(x)=x^2-4, give both x-intercepts.",
+      "hint": "Identify the coordinate first, then state what each coordinate means.",
+      "explanation": "A graph feature is meaningful only when input/output units and the function's domain are respected.",
+      "labels": [
+        "smaller_intercept",
+        "larger_intercept"
+      ],
+      "answers": [
+        "-2",
+        "2"
+      ]
+    },
+    "application": {
+      "kind": "entry",
+      "prompt": "A model C(n)=5n+20 describes cost in dollars. Find C(6).",
+      "hint": "Identify the coordinate first, then state what each coordinate means.",
+      "explanation": "A graph feature is meaningful only when input/output units and the function's domain are respected.",
+      "labels": [
+        "cost_dollars"
+      ],
+      "answers": [
+        "50"
+      ]
+    },
+    "retention": {
+      "kind": "entry",
+      "prompt": "For q(x)=-2(x+1)^2+6, give x-coordinate of its maximum.",
+      "hint": "Identify the coordinate first, then state what each coordinate means.",
+      "explanation": "A graph feature is meaningful only when input/output units and the function's domain are respected.",
+      "labels": [
+        "x"
+      ],
+      "answers": [
+        "-1"
+      ]
+    },
+    "misconception": "A maximum on a graph is an output value paired with an input location, and context may restrict the domain.",
+    "support_note": "Interprets linear, exponential, and quadratic features with selected integer-coordinate data. Periodic/trigonometric behavior and arbitrary graph sketching are outside this course scope; the tasks do not grade free-form sketches."
+  },
+  {
+    "id": "ALG.F.IF.5",
+    "grade": 9,
+    "track": "algebra",
+    "standards": [
+      "F.IF.5"
+    ],
+    "title": "Choose a domain that matches the situation",
+    "discover": "A model for number of assembled engines cannot use half an engine, even if its formula accepts decimals.",
+    "teaching": [
+      "Separate the algebraic domain from the contextually meaningful domain.",
+      "Use graph/table endpoints and restrictions such as whole-number counts or nonnegative time."
+    ],
+    "worked": "If h(n)=3n+2 person-hours for n engines, a relevant domain is nonnegative integers, not all real n.",
+    "guided": {
+      "kind": "entry",
+      "prompt": "A count of boxes can be 0 through 12 whole boxes. How many allowed integer inputs?",
+      "hint": "Ask which inputs can actually occur and when the model applies.",
+      "explanation": "A formula may allow inputs that the real situation does not.",
+      "labels": [
+        "input_count"
+      ],
+      "answers": [
+        "13"
+      ]
+    },
+    "independent": {
+      "kind": "entry",
+      "prompt": "A rental model applies from day 2 through day 9 inclusive. How many integer day inputs are in its domain?",
+      "hint": "Ask which inputs can actually occur and when the model applies.",
+      "explanation": "A formula may allow inputs that the real situation does not.",
+      "labels": [
+        "input_count"
+      ],
+      "answers": [
+        "8"
+      ]
+    },
+    "application": {
+      "kind": "entry",
+      "prompt": "A distance model starts at time 0 and runs for 5 seconds; can t=-1 be in its context domain? Answer yes or no.",
+      "hint": "Ask which inputs can actually occur and when the model applies.",
+      "explanation": "A formula may allow inputs that the real situation does not.",
+      "labels": [
+        "allowed"
+      ],
+      "answers": [
+        "no"
+      ]
+    },
+    "retention": {
+      "kind": "entry",
+      "prompt": "A student count ranges from 0 to 30. Maximum allowed input?",
+      "hint": "Ask which inputs can actually occur and when the model applies.",
+      "explanation": "A formula may allow inputs that the real situation does not.",
+      "labels": [
+        "maximum_students"
+      ],
+      "answers": [
+        "30"
+      ]
+    },
+    "misconception": "An algebraically allowed input can be impossible in context, such as half a person or negative elapsed time.",
+    "support_note": "The lessons distinguish contextual from algebraic domains; interval/domain shading is not an available interaction, so tasks use explicit numeric restrictions."
+  },
+  {
+    "id": "ALG.F.IF.6",
+    "grade": 9,
+    "track": "algebra",
+    "standards": [
+      "F.IF.6"
+    ],
+    "title": "Measure average rate of change",
+    "discover": "The average rate between two table entries is the change in output divided by the change in input.",
+    "teaching": [
+      "Compute [f(b)-f(a)]/(b-a) with units.",
+      "For nonlinear models, the average rate depends on the interval; it is not necessarily a constant slope."
+    ],
+    "worked": "For f(x)=x^2 on [1,3], rate=(9-1)/(3-1)=4 output units per input unit.",
+    "guided": {
+      "kind": "entry",
+      "prompt": "For f(x)=3x+2, find average rate from x=1 to x=5.",
+      "hint": "Subtract outputs and inputs in matching endpoint order.",
+      "explanation": "Average rate compares two endpoints; it does not claim the function changes at that rate at every point.",
+      "labels": [
+        "rate"
+      ],
+      "answers": [
+        "3"
+      ]
+    },
+    "independent": {
+      "kind": "entry",
+      "prompt": "For f(x)=x^2, find average rate from x=1 to x=3.",
+      "hint": "Subtract outputs and inputs in matching endpoint order.",
+      "explanation": "Average rate compares two endpoints; it does not claim the function changes at that rate at every point.",
+      "labels": [
+        "rate"
+      ],
+      "answers": [
+        "4"
+      ]
+    },
+    "application": {
+      "kind": "entry",
+      "prompt": "Table: (2,7) and (6,19). Find average rate.",
+      "hint": "Subtract outputs and inputs in matching endpoint order.",
+      "explanation": "Average rate compares two endpoints; it does not claim the function changes at that rate at every point.",
+      "labels": [
+        "rate"
+      ],
+      "answers": [
+        "3"
+      ]
+    },
+    "retention": {
+      "kind": "entry",
+      "prompt": "For h(t)=-t^2+8t, find average rate from t=1 to t=3.",
+      "hint": "Subtract outputs and inputs in matching endpoint order.",
+      "explanation": "Average rate compares two endpoints; it does not claim the function changes at that rate at every point.",
+      "labels": [
+        "rate"
+      ],
+      "answers": [
+        "4"
+      ]
+    },
+    "misconception": "Average rate over an interval is not necessarily the instantaneous or constant rate at every point.",
+    "support_note": "Computes rates from formulas and tables; estimates from images of graphs are not graded because the plot interaction snaps to integer points."
+  },
+  {
+    "id": "ALG.F.IF.7a",
+    "grade": 9,
+    "track": "algebra",
+    "standards": [
+      "F.IF.7a"
+    ],
+    "title": "Plot lines and quadratics from rules",
+    "discover": "A line with constant first differences and a parabola with symmetric values need different tables but share the same plane.",
+    "teaching": [
+      "Generate values from the symbolic rule and label important intercepts or extrema.",
+      "Plot integer points accurately, then describe the line or quadratic shape and its key features."
+    ],
+    "worked": "For y=x^2-1, x=-2,-1,0,1,2 gives y=3,0,-1,0,3; vertex is (0,-1).",
+    "guided": {
+      "kind": "plot",
+      "prompt": "Graph y=x+1 with at least two different integer x-values. The game draws the continuous line. Bounds x:[-3,2], y:[-2,3].",
+      "hint": "Substitute each x-value before plotting its ordered pair.",
+      "explanation": "A small set of correct points suggests a graph but does not replace checking the function's shape and domain.",
+      "bounds": [
+        -3,
+        2,
+        -2,
+        3
+      ],
+      "points": [
+        [
+          -2,
+          -1
+        ],
+        [
+          -1,
+          0
+        ],
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          2
+        ]
+      ],
+      "ordered": true,
+      "closed": false,
+      "curve": "linear"
+    },
+    "independent": {
+      "kind": "plot",
+      "prompt": "Graph y=x^2-1 with at least three different integer x-values. The game draws the continuous curve. Bounds x:[-3,3], y:[-2,5].",
+      "hint": "Substitute each x-value before plotting its ordered pair.",
+      "explanation": "A small set of correct points suggests a graph but does not replace checking the function's shape and domain.",
+      "bounds": [
+        -3,
+        3,
+        -2,
+        5
+      ],
+      "points": [
+        [
+          -2,
+          3
+        ],
+        [
+          -1,
+          0
+        ],
+        [
+          0,
+          -1
+        ],
+        [
+          1,
+          0
+        ],
+        [
+          2,
+          3
+        ]
+      ],
+      "ordered": true,
+      "closed": false,
+      "curve": "quadratic"
+    },
+    "application": {
+      "kind": "entry",
+      "prompt": "For y=-x^2+4x+1, give x-coordinate and value of its maximum.",
+      "hint": "Substitute each x-value before plotting its ordered pair.",
+      "explanation": "A small set of correct points suggests a graph but does not replace checking the function's shape and domain.",
+      "labels": [
+        "vertex_x",
+        "maximum"
+      ],
+      "answers": [
+        "2",
+        "5"
+      ]
+    },
+    "retention": {
+      "kind": "entry",
+      "prompt": "For y=2x-6, give both intercepts.",
+      "hint": "Substitute each x-value before plotting its ordered pair.",
+      "explanation": "A small set of correct points suggests a graph but does not replace checking the function's shape and domain.",
+      "labels": [
+        "x_intercept",
+        "y_intercept"
+      ],
+      "answers": [
+        "3",
+        "-6"
+      ]
+    },
+    "misconception": "A few plotted points do not alone establish the complete curve or its behavior outside the table.",
+    "support_note": "Guided linear and independent quadratic tasks accept any sufficient distinct-x integer points on the same target function and display its exact continuous interpolated curve. Other supported tasks use discrete points; integer-grid bounds remain a limitation."
+  },
+  {
+    "id": "ALG.F.IF.7b",
+    "grade": 9,
+    "track": "algebra",
+    "standards": [
+      "F.IF.7b"
+    ],
+    "title": "Graph roots, absolute-value, step, and piecewise rules",
+    "discover": "A square-root graph begins at its endpoint, while absolute-value graphs reflect around a vertex and step graphs hold constant on intervals.",
+    "teaching": [
+      "Build a table from the rule, respecting its real domain and any piecewise conditions.",
+      "Plot integer-coordinate points and compare endpoints, symmetry, jumps, and constant intervals."
+    ],
+    "worked": "For y=|x-1|, x=-1,0,1,2,3 yields y=2,1,0,1,2; vertex is (1,0).",
+    "guided": {
+      "kind": "plot",
+      "prompt": "Plot y=sqrt(x) at x=0,1,4,9. Bounds x:[-1,10], y:[-1,4].",
+      "hint": "Select x-values from each branch and evaluate only its stated rule.",
+      "explanation": "Piecewise definitions apply different rules on different domains; do not use one branch everywhere.",
+      "bounds": [
+        -1,
+        10,
+        -1,
+        4
+      ],
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          1,
+          1
+        ],
+        [
+          4,
+          2
+        ],
+        [
+          9,
+          3
+        ]
+      ],
+      "ordered": true,
+      "closed": false
+    },
+    "independent": {
+      "kind": "plot",
+      "prompt": "Plot y=|x-1| for x=-1,0,1,2,3. Bounds x:[-2,4], y:[-1,4].",
+      "hint": "Select x-values from each branch and evaluate only its stated rule.",
+      "explanation": "Piecewise definitions apply different rules on different domains; do not use one branch everywhere.",
+      "bounds": [
+        -2,
+        4,
+        -1,
+        4
+      ],
+      "points": [
+        [
+          -1,
+          2
+        ],
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          0
+        ],
+        [
+          2,
+          1
+        ],
+        [
+          3,
+          2
+        ]
+      ],
+      "ordered": true,
+      "closed": false
+    },
+    "application": {
+      "kind": "plot",
+      "prompt": "Plot y=cuberoot(x) for x=-8,-1,0,1,8. Bounds x:[-9,9], y:[-3,3].",
+      "hint": "Select x-values from each branch and evaluate only its stated rule.",
+      "explanation": "Piecewise definitions apply different rules on different domains; do not use one branch everywhere.",
+      "bounds": [
+        -9,
+        9,
+        -3,
+        3
+      ],
+      "points": [
+        [
+          -8,
+          -2
+        ],
+        [
+          -1,
+          -1
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          1,
+          1
+        ],
+        [
+          8,
+          2
+        ]
+      ],
+      "ordered": true,
+      "closed": false
+    },
+    "retention": {
+      "kind": "entry",
+      "prompt": "A piecewise rule is 3x for x<0 and x+2 for x>=0. Find its value at x=4.",
+      "hint": "Select x-values from each branch and evaluate only its stated rule.",
+      "explanation": "Piecewise definitions apply different rules on different domains; do not use one branch everywhere.",
+      "labels": [
+        "f_of_4"
+      ],
+      "answers": [
+        "6"
+      ]
+    },
+    "misconception": "Each piecewise branch applies only on its stated domain; square roots also require nonnegative inputs.",
+    "support_note": "Tasks sample square-root, cube-root, absolute-value and step functions at integer points. The UI cannot draw continuous branches, open/closed endpoints, or full piecewise intervals, so graph construction coverage is partial."
+  },
+  {
+    "id": "ALG.F.IF.7e",
+    "grade": 9,
+    "track": "algebra",
+    "standards": [
+      "F.IF.7e"
+    ],
+    "title": "Plot exponential growth with integer inputs",
+    "discover": "A quantity that doubles per step has outputs 1,2,4,8 at consecutive integer inputs; plotting reveals multiplicative growth.",
+    "teaching": [
+      "Make a table using integer inputs and evaluate the base power exactly.",
+      "Mark the intercept and describe end behavior without treating a few points as the entire curve."
+    ],
+    "worked": "For y=2^x, x=0,1,2,3 gives 1,2,4,8; the y-intercept is 1 and values grow as x increases.",
+    "guided": {
+      "kind": "plot",
+      "prompt": "Plot y=2^x at x=0,1,2,3. Bounds x:[-1,4], y:[0,9].",
+      "hint": "Evaluate integer powers and label both axes.",
+      "explanation": "Exponentials change by a constant factor, unlike lines have constant differences.",
+      "bounds": [
+        -1,
+        4,
+        0,
+        9
+      ],
+      "points": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          2,
+          4
+        ],
+        [
+          3,
+          8
+        ]
+      ],
+      "ordered": true,
+      "closed": false
+    },
+    "independent": {
+      "kind": "entry",
+      "prompt": "For y=3^x, find y at x=2.",
+      "hint": "Evaluate integer powers and label both axes.",
+      "explanation": "Exponentials change by a constant factor, unlike lines have constant differences.",
+      "labels": [
+        "y"
+      ],
+      "answers": [
+        "9"
+      ]
+    },
+    "application": {
+      "kind": "entry",
+      "prompt": "For y=2^x-1, find y-intercept.",
+      "hint": "Evaluate integer powers and label both axes.",
+      "explanation": "Exponentials change by a constant factor, unlike lines have constant differences.",
+      "labels": [
+        "intercept"
+      ],
+      "answers": [
+        "0"
+      ]
+    },
+    "retention": {
+      "kind": "plot",
+      "prompt": "Plot y=3^x at x=0,1,2. Bounds x:[-1,3], y:[0,10].",
+      "hint": "Evaluate integer powers and label both axes.",
+      "explanation": "Exponentials change by a constant factor, unlike lines have constant differences.",
+      "bounds": [
+        -1,
+        3,
+        0,
+        10
+      ],
+      "points": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          3
+        ],
+        [
+          2,
+          9
+        ]
+      ],
+      "ordered": true,
+      "closed": false
+    },
+    "misconception": "Exponential growth has a multiplicative pattern; a few points are not a full curve, and this is not logarithmic graphing.",
+    "support_note": "Only exponential point tables at integer inputs and simple vertical shifts are covered. Although the standard names logarithmic and trigonometric graphs, this Algebra I pathway does not teach full log or trig graphing."
+  },
+  {
+    "id": "ALG.F.IF.8a",
+    "grade": 9,
+    "track": "algebra",
+    "standards": [
+      "F.IF.8a"
+    ],
+    "title": "Choose a quadratic form to show its features",
+    "discover": "Factored form makes intercepts visible, while vertex form reveals symmetry and an extreme value.",
+    "teaching": [
+      "Factor to identify zeros; complete the square to find vertex and symmetry.",
+      "Translate roots and vertex coordinates into model meaning; verify the forms represent the same function."
+    ],
+    "worked": "x^2-4x+3=(x-1)(x-3) reveals zeros 1,3; it also equals (x-2)^2-1, showing minimum -1 at x=2.",
+    "guided": {
+      "kind": "entry",
+      "prompt": "For x^2-6x+8, give both zeros and axis of symmetry.",
+      "hint": "Use factors for zeros and vertex form for extrema.",
+      "explanation": "Equivalent forms reveal different properties, but each must represent the same quadratic.",
+      "labels": [
+        "smaller_zero",
+        "larger_zero",
+        "axis_x"
+      ],
+      "answers": [
+        "2",
+        "4",
+        "3"
+      ]
+    },
+    "independent": {
+      "kind": "entry",
+      "prompt": "For -x^2+4x+5, give vertex x-coordinate, maximum, and symmetry axis.",
+      "hint": "Use factors for zeros and vertex form for extrema.",
+      "explanation": "Equivalent forms reveal different properties, but each must represent the same quadratic.",
+      "labels": [
+        "vertex_x",
+        "maximum",
+        "axis_x"
+      ],
+      "answers": [
+        "2",
+        "9",
+        "2"
+      ]
+    },
+    "application": {
+      "kind": "entry",
+      "prompt": "For h(t)=-t^2+8t+9, give peak time and maximum height.",
+      "hint": "Use factors for zeros and vertex form for extrema.",
+      "explanation": "Equivalent forms reveal different properties, but each must represent the same quadratic.",
+      "labels": [
+        "time_s",
+        "height_m"
+      ],
+      "answers": [
+        "4",
+        "25"
+      ]
+    },
+    "retention": {
+      "kind": "entry",
+      "prompt": "For x^2+4x+4, give repeated zero and vertex y-value.",
+      "hint": "Use factors for zeros and vertex form for extrema.",
+      "explanation": "Equivalent forms reveal different properties, but each must represent the same quadratic.",
+      "labels": [
+        "zero",
+        "minimum"
+      ],
+      "answers": [
+        "-2",
+        "0"
+      ]
+    },
+    "misconception": "Factored form reveals zeros while vertex form reveals extrema; neither feature should be read from the wrong form.",
+    "support_note": "Equivalent-form reasoning covers real quadratic zeros and extrema; numeric tasks do not grade arbitrary equivalent symbolic expressions. Nonreal roots are acknowledged elsewhere only."
+  },
+  {
+    "id": "ALG.F.IF.8b",
+    "grade": 9,
+    "track": "algebra",
+    "standards": [
+      "F.IF.8b"
+    ],
+    "title": "Read growth or decay from an exponential rule",
+    "discover": "The base shows repeated percentage change: 1.02 multiplies by 1.02 each period, while 0.97 multiplies by less than one.",
+    "teaching": [
+      "Rewrite the base as 1+r for growth or 1-r for decay.",
+      "Track exponent units and recognize that changing the time unit changes the per-unit factor."
+    ],
+    "worked": "For y=500(1.04)^t, initial amount is 500 and growth is 4% each period.",
+    "guided": {
+      "kind": "entry",
+      "prompt": "For P(t)=200(1.05)^t, give initial amount and percent growth.",
+      "hint": "Compare the base with 1 and connect the difference to percent rate.",
+      "explanation": "Base above 1 signals growth; a positive base below 1 signals decay.",
+      "labels": [
+        "initial_units",
+        "growth_percent"
+      ],
+      "answers": [
+        "200",
+        "5"
+      ]
+    },
+    "independent": {
+      "kind": "entry",
+      "prompt": "For Q(t)=80(0.96)^t, give percent decay.",
+      "hint": "Compare the base with 1 and connect the difference to percent rate.",
+      "explanation": "Base above 1 signals growth; a positive base below 1 signals decay.",
+      "labels": [
+        "decay_percent"
+      ],
+      "answers": [
+        "4"
+      ]
+    },
+    "application": {
+      "kind": "entry",
+      "prompt": "For A(t)=100(1.01)^(12t), give monthly factor and percent growth.",
+      "hint": "Compare the base with 1 and connect the difference to percent rate.",
+      "explanation": "Base above 1 signals growth; a positive base below 1 signals decay.",
+      "labels": [
+        "monthly_factor",
+        "monthly_percent"
+      ],
+      "answers": [
+        "1.01",
+        "1"
+      ]
+    },
+    "retention": {
+      "kind": "entry",
+      "prompt": "For R(t)=40(0.8)^t, give percent decrease.",
+      "hint": "Compare the base with 1 and connect the difference to percent rate.",
+      "explanation": "Base above 1 signals growth; a positive base below 1 signals decay.",
+      "labels": [
+        "decrease_percent"
+      ],
+      "answers": [
+        "20"
+      ]
+    },
+    "misconception": "A base below one is decay only when the base is positive; percent change is not the base itself.",
+    "support_note": "Interprets integer-exponent exponentials and selected time-unit changes; no calculator or continuous logarithmic methods are assumed."
+  },
+  {
+    "id": "ALG.F.IF.9",
+    "grade": 9,
+    "track": "algebra",
+    "standards": [
+      "F.IF.9"
+    ],
+    "title": "Compare functions across representations",
+    "discover": "A table, graph, verbal description, and formula can describe different models; compare the same property before deciding.",
+    "teaching": [
+      "Choose a shared feature such as rate, intercept, maximum, or a value at a specified input.",
+      "Compute or read the feature from each representation, then state which is larger and why."
+    ],
+    "worked": "y=2x+3 has intercept 3; a table with (0,5),(1,7) has intercept 5, so the table model starts 2 higher.",
+    "guided": {
+      "kind": "entry",
+      "prompt": "Find the slopes of line A through (1,4),(3,10) and line B with rule y=2x+5.",
+      "hint": "Name the property, evaluate it for both functions, then compare.",
+      "explanation": "The same feature is compared in both forms: rise over run for A and the x-coefficient for B.",
+      "labels": [
+        "slope_A",
+        "slope_B"
+      ],
+      "answers": [
+        "3",
+        "2"
+      ]
+    },
+    "independent": {
+      "kind": "entry",
+      "prompt": "For y=-x^2+8x-3, give the maximum.",
+      "hint": "Name the property, evaluate it for both functions, then compare.",
+      "explanation": "A fair comparison uses the same feature and compatible units.",
+      "labels": [
+        "maximum"
+      ],
+      "answers": [
+        "13"
+      ]
+    },
+    "application": {
+      "kind": "entry",
+      "prompt": "A table for model A gives (0,4); formula B is y=3x+2. By how much does A's initial value exceed B's?",
+      "hint": "Name the property, evaluate it for both functions, then compare.",
+      "explanation": "At input zero the models start at 4 and 2, so A exceeds B by 2.",
+      "labels": [
+        "difference"
+      ],
+      "answers": [
+        "2"
+      ]
+    },
+    "retention": {
+      "kind": "entry",
+      "prompt": "For f(x)=2^x and g(x)=3x, give both values at x=3.",
+      "hint": "Name the property, evaluate it for both functions, then compare.",
+      "explanation": "A fair comparison uses the same feature and compatible units.",
+      "labels": [
+        "f_value",
+        "g_value"
+      ],
+      "answers": [
+        "8",
+        "9"
+      ]
+    },
+    "misconception": "Comparing different functions requires the same property and compatible units.",
+    "support_note": "Compares selected linear, exponential, and quadratic properties; no full graph digitization or free-form symbolic comparison."
+  },
+  {
+    "id": "ALG.F.LE.1a",
+    "grade": 9,
+    "track": "algebra",
+    "standards": [
+      "F.LE.1a"
+    ],
+    "title": "Distinguish equal differences from equal factors",
+    "discover": "A savings account adding $5 monthly has equal differences; a balance growing 5% monthly has equal factors.",
+    "teaching": [
+      "Compare successive outputs over equal input intervals.",
+      "Explain that linear functions have constant differences and exponential functions have constant ratios."
+    ],
+    "worked": "10,15,20,25 differ by 5 each step; 10,20,40,80 have factor 2 each step.",
+    "guided": {
+      "kind": "entry",
+      "prompt": "For 4,9,14,19, give common difference.",
+      "hint": "Subtract or divide consecutive outputs over equal intervals.",
+      "explanation": "Constant additive change signals linear; constant multiplicative change signals exponential.",
+      "labels": [
+        "difference"
+      ],
+      "answers": [
+        "5"
+      ]
+    },
+    "independent": {
+      "kind": "entry",
+      "prompt": "For 3,6,12,24, give common factor.",
+      "hint": "Subtract or divide consecutive outputs over equal intervals.",
+      "explanation": "Constant additive change signals linear; constant multiplicative change signals exponential.",
+      "labels": [
+        "factor"
+      ],
+      "answers": [
+        "2"
+      ]
+    },
+    "application": {
+      "kind": "entry",
+      "prompt": "A balance multiplies by 1.08 each year. Give percent increase.",
+      "hint": "Subtract or divide consecutive outputs over equal intervals.",
+      "explanation": "Constant additive change signals linear; constant multiplicative change signals exponential.",
+      "labels": [
+        "percent"
+      ],
+      "answers": [
+        "8"
+      ]
+    },
+    "retention": {
+      "kind": "entry",
+      "prompt": "For 20,17,14,11, give common difference.",
+      "hint": "Subtract or divide consecutive outputs over equal intervals.",
+      "explanation": "Constant additive change signals linear; constant multiplicative change signals exponential.",
+      "labels": [
+        "difference"
+      ],
+      "answers": [
+        "-3"
+      ]
+    },
+    "misconception": "Equal differences signal additive change; equal factors, not equal differences, signal exponential change.",
+    "support_note": "Numerical patterns and explanations of change; interaction checks a parameter, not a fully written general proof."
+  },
+  {
+    "id": "ALG.F.LE.1b",
+    "grade": 9,
+    "track": "algebra",
+    "standards": [
+      "F.LE.1b"
+    ],
+    "title": "Recognize a constant rate per unit",
+    "discover": "A machine that fills 12 liters each minute adds the same amount during each equal minute.",
+    "teaching": [
+      "Translate \"per unit interval\" into a constant rate and test equal input steps.",
+      "Model constant additive change with a linear function; distinguish an initial amount from the rate."
+    ],
+    "worked": "A tank starting at 8 L and gaining 12 L/min follows V(t)=8+12t.",
+    "guided": {
+      "kind": "entry",
+      "prompt": "A car travels 150 km in 3 h at constant speed. Find speed.",
+      "hint": "Compare output changes over equal time steps.",
+      "explanation": "Constant rate means equal output differences for equal input intervals, not a constant percentage.",
+      "labels": [
+        "speed_km_per_h"
+      ],
+      "answers": [
+        "50"
+      ]
+    },
+    "independent": {
+      "kind": "entry",
+      "prompt": "A tank starts at 6 L and gains 4 L/min. Amount after 9 min?",
+      "hint": "Compare output changes over equal time steps.",
+      "explanation": "Constant rate means equal output differences for equal input intervals, not a constant percentage.",
+      "labels": [
+        "volume_L"
+      ],
+      "answers": [
+        "42"
+      ]
+    },
+    "application": {
+      "kind": "entry",
+      "prompt": "A candle loses 2 cm/h from 18 cm. How many hours until 8 cm?",
+      "hint": "Compare output changes over equal time steps.",
+      "explanation": "Constant rate means equal output differences for equal input intervals, not a constant percentage.",
+      "labels": [
+        "hours"
+      ],
+      "answers": [
+        "5"
+      ]
+    },
+    "retention": {
+      "kind": "entry",
+      "prompt": "A worker earns $17/h. Pay for 8 h?",
+      "hint": "Compare output changes over equal time steps.",
+      "explanation": "Constant rate means equal output differences for equal input intervals, not a constant percentage.",
+      "labels": [
+        "pay_dollars"
+      ],
+      "answers": [
+        "136"
+      ]
+    },
+    "misconception": "A constant rate means equal additive change per equal input interval, not a constant percentage.",
+    "support_note": "Uses constant-rate linear contexts; irregular rates or nonlinear intervals are not generalized."
+  },
+  {
+    "id": "ALG.F.LE.1c",
+    "grade": 9,
+    "track": "algebra",
+    "standards": [
+      "F.LE.1c"
+    ],
+    "title": "Recognize constant-percent change",
+    "discover": "A balance growing 10% yearly is multiplied by 1.10 each year, so its dollar increase is not constant.",
+    "teaching": [
+      "Convert percent increase p to factor 1+p and decrease p to factor 1-r.",
+      "Check ratios between equal-time outputs and distinguish percent change from fixed addition."
+    ],
+    "worked": "$200 growing 5% becomes $210 after one year; the next year adds more dollars because the base is larger.",
+    "guided": {
+      "kind": "entry",
+      "prompt": "A population of 500 grows 4% in a year. Find new population.",
+      "hint": "Write the multiplier as one plus or minus the rate as a decimal.",
+      "explanation": "A constant percent produces a constant multiplier, not a constant difference.",
+      "labels": [
+        "population"
+      ],
+      "answers": [
+        "520"
+      ]
+    },
+    "independent": {
+      "kind": "entry",
+      "prompt": "An $80 item is discounted 25%. Find sale price.",
+      "hint": "Write the multiplier as one plus or minus the rate as a decimal.",
+      "explanation": "A constant percent produces a constant multiplier, not a constant difference.",
+      "labels": [
+        "price_dollars"
+      ],
+      "answers": [
+        "60"
+      ]
+    },
+    "application": {
+      "kind": "entry",
+      "prompt": "A culture starts at 100 and doubles each hour. Find amount after 4 h.",
+      "hint": "Write the multiplier as one plus or minus the rate as a decimal.",
+      "explanation": "A constant percent produces a constant multiplier, not a constant difference.",
+      "labels": [
+        "amount"
+      ],
+      "answers": [
+        "1600"
+      ]
+    },
+    "retention": {
+      "kind": "entry",
+      "prompt": "A value of 240 decays by 10%. Find new value.",
+      "hint": "Write the multiplier as one plus or minus the rate as a decimal.",
+      "explanation": "A constant percent produces a constant multiplier, not a constant difference.",
+      "labels": [
+        "value"
+      ],
+      "answers": [
+        "216"
+      ]
+    },
+    "misconception": "A constant percent creates a constant ratio, not a constant dollar increase.",
+    "support_note": "Focuses constant-percent models at discrete intervals; continuous compounding and logarithmic solving are outside this pathway."
+  },
+  {
+    "id": "ALG.F.LE.2",
+    "grade": 9,
+    "track": "algebra",
+    "standards": [
+      "F.LE.2"
+    ],
+    "title": "Build a linear or exponential rule from data",
+    "discover": "Two input-output pairs can determine a line, while equal input steps and a common ratio can determine an exponential pattern.",
+    "teaching": [
+      "For a line, calculate rate and intercept; for an exponential model, use initial value and factor.",
+      "Substitute both supplied points to verify the constructed parameters."
+    ],
+    "worked": "Points (0,3),(2,11) give slope 4 and intercept 3; both check in y=4x+3.",
+    "guided": {
+      "kind": "entry",
+      "prompt": "A line passes through (0,2),(3,11). Give slope and intercept.",
+      "hint": "Use differences for a linear model and ratios for an exponential model.",
+      "explanation": "The chosen model type must fit the observed relationship, not merely pass through two points.",
+      "labels": [
+        "slope",
+        "intercept"
+      ],
+      "answers": [
+        "3",
+        "2"
+      ]
+    },
+    "independent": {
+      "kind": "entry",
+      "prompt": "A line passes through (1,5),(3,9). Give slope and y-intercept.",
+      "hint": "Use differences for a linear model and ratios for an exponential model.",
+      "explanation": "The chosen model type must fit the observed relationship, not merely pass through two points.",
+      "labels": [
+        "slope",
+        "intercept"
+      ],
+      "answers": [
+        "2",
+        "3"
+      ]
+    },
+    "application": {
+      "kind": "entry",
+      "prompt": "An exponential rule has value 3 at x=0 and 12 at x=2 with equal factors. Give initial value and base.",
+      "hint": "Use differences for a linear model and ratios for an exponential model.",
+      "explanation": "The chosen model type must fit the observed relationship, not merely pass through two points.",
+      "labels": [
+        "initial_value",
+        "base"
+      ],
+      "answers": [
+        "3",
+        "2"
+      ]
+    },
+    "retention": {
+      "kind": "entry",
+      "prompt": "Exponential values are 5 at n=0 and 20 at n=2. Give initial value and factor.",
+      "hint": "Use differences for a linear model and ratios for an exponential model.",
+      "explanation": "The chosen model type must fit the observed relationship, not merely pass through two points.",
+      "labels": [
+        "initial_value",
+        "factor"
+      ],
+      "answers": [
+        "5",
+        "2"
+      ]
+    },
+    "misconception": "Two points determine a line, but do not by themselves establish that a real context is linear.",
+    "support_note": "Constructs small exact linear/exponential models; arbitrary graph reading and exponential-equation solving beyond integer inputs are not included."
+  },
+  {
+    "id": "ALG.F.LE.3",
+    "grade": 9,
+    "track": "algebra",
+    "standards": [
+      "F.LE.3"
+    ],
+    "title": "Compare eventual exponential and polynomial growth",
+    "discover": "An exponential may start below a quadratic yet eventually pass it; a table reveals the crossover.",
+    "teaching": [
+      "Evaluate both models at increasing integer inputs and compare outputs.",
+      "Distinguish \"eventually exceeds\" from \"larger at every input\"; include linear, quadratic, and polynomial comparisons."
+    ],
+    "worked": "For n>=1, 2^n and n^2 tie at n=2,4; at n=5, 32>25, so the exponential has overtaken this quadratic.",
+    "guided": {
+      "kind": "entry",
+      "prompt": "For integer n>=1, find the first n for which 2^n>n^2.",
+      "hint": "Build an integer table around where the order switches.",
+      "explanation": "A model can be larger early and smaller later; eventually concerns sufficiently large inputs.",
+      "labels": [
+        "n"
+      ],
+      "answers": [
+        "5"
+      ]
+    },
+    "independent": {
+      "kind": "entry",
+      "prompt": "Find the smallest integer n>=1 where 2^n>3n.",
+      "hint": "Build an integer table around where the order switches.",
+      "explanation": "A model can be larger early and smaller later; eventually concerns sufficiently large inputs.",
+      "labels": [
+        "n"
+      ],
+      "answers": [
+        "4"
+      ]
+    },
+    "application": {
+      "kind": "entry",
+      "prompt": "At n=6, give 2^n and n^2.",
+      "hint": "Build an integer table around where the order switches.",
+      "explanation": "A model can be larger early and smaller later; eventually concerns sufficiently large inputs.",
+      "labels": [
+        "exponential",
+        "quadratic"
+      ],
+      "answers": [
+        "64",
+        "36"
+      ]
+    },
+    "retention": {
+      "kind": "entry",
+      "prompt": "At n=5, give 3^n and n^2.",
+      "hint": "Build an integer table around where the order switches.",
+      "explanation": "A model can be larger early and smaller later; eventually concerns sufficiently large inputs.",
+      "labels": [
+        "exponential",
+        "quadratic"
+      ],
+      "answers": [
+        "243",
+        "25"
+      ]
+    },
+    "misconception": "An exponential may be smaller at early inputs before eventually exceeding a polynomial model.",
+    "support_note": "Uses integer tables for linear, quadratic, and exponential comparisons; no asymptotic proof or high-degree polynomial computation is asserted."
+  },
+  {
+    "id": "ALG.F.LE.5",
+    "grade": 9,
+    "track": "algebra",
+    "standards": [
+      "F.LE.5"
+    ],
+    "title": "Interpret parameters in linear and exponential models",
+    "discover": "In a cost rule, slope is cost per item and intercept is a fixed fee; in b^x+k, base controls growth and k shifts outputs.",
+    "teaching": [
+      "Read parameter roles directly from the form and check values at x=0 and x=1.",
+      "Use context units and distinguish starting output from base when there is a vertical shift."
+    ],
+    "worked": "C(n)=7n+12 has $12 fixed and $7 per item. f(x)=2^x+3 has f(0)=4, base 2, shift 3.",
+    "guided": {
+      "kind": "entry",
+      "prompt": "For C(n)=5n+18 dollars, give rate and fixed fee.",
+      "hint": "Evaluate at input zero, then compare consecutive outputs.",
+      "explanation": "The exponential y-intercept includes the vertical shift; it is not simply the base.",
+      "labels": [
+        "dollars_per_item",
+        "fixed_dollars"
+      ],
+      "answers": [
+        "5",
+        "18"
+      ]
+    },
+    "independent": {
+      "kind": "entry",
+      "prompt": "A model has form f(x)=b^x+k, with f(0)=4 and f(1)=9. Find base b and shift k.",
+      "hint": "Evaluate at input zero, then compare consecutive outputs.",
+      "explanation": "The exponential y-intercept includes the vertical shift; it is not simply the base.",
+      "labels": [
+        "base",
+        "shift"
+      ],
+      "answers": [
+        "6",
+        "3"
+      ]
+    },
+    "application": {
+      "kind": "entry",
+      "prompt": "For g(t)=100(0.9)^t, find g(3).",
+      "hint": "Evaluate at input zero, then compare consecutive outputs.",
+      "explanation": "The exponential y-intercept includes the vertical shift; it is not simply the base.",
+      "labels": [
+        "amount_units"
+      ],
+      "answers": [
+        "72.9"
+      ]
+    },
+    "retention": {
+      "kind": "entry",
+      "prompt": "A line passes through (2,11) and (4,17). Find its y-intercept.",
+      "hint": "Evaluate at input zero, then compare consecutive outputs.",
+      "explanation": "The exponential y-intercept includes the vertical shift; it is not simply the base.",
+      "labels": [
+        "intercept"
+      ],
+      "answers": [
+        "5"
+      ]
+    },
+    "misconception": "In b^x+k, the y-intercept is 1+k, not simply b or k.",
+    "support_note": "Parameters are interpreted for linear rules and exponential forms b^x+k; wider exponential structures are not claimed as the only course focus."
+  },
+  {
+    "id": "ALG.N.Q.1",
+    "grade": 9,
+    "track": "algebra",
+    "standards": [
+      "N.Q.1"
+    ],
+    "title": "Units keep a model meaningful",
+    "discover": "A tank gains 3 liters each minute. An unlabeled graph cannot tell whether its slope is liters per minute or minutes per liter.",
+    "teaching": [
+      "Name each quantity and unit before calculating; write the rate as output-units per input-unit.",
+      "Choose graph scale and origin to show the measured range without hiding a meaningful zero."
+    ],
+    "worked": "For 4 minutes at 3 L/min, added volume=(3 L/min)(4 min)=12 L; minutes cancel.",
+    "guided": {
+      "kind": "entry",
+      "prompt": "A cyclist travels 18 km in 2 h. Give speed and distance after 5 h at that speed.",
+      "hint": "Track units through multiplication and check the axis labels.",
+      "explanation": "Multiply the rate by elapsed time and retain the output unit; check graph labels against context. Correct response: 9, 45",
+      "labels": [
+        "speed_km_per_h",
+        "distance_km"
+      ],
+      "answers": [
+        "9",
+        "45"
+      ]
+    },
+    "independent": {
+      "kind": "entry",
+      "prompt": "A recipe uses 250 g flour per batch. For 3 batches, how many grams?",
+      "hint": "Track units through multiplication and check the axis labels.",
+      "explanation": "Multiply the rate by elapsed time and retain the output unit; check graph labels against context. Correct response: 750",
+      "labels": [
+        "flour_g"
+      ],
+      "answers": [
+        "750"
+      ]
+    },
+    "application": {
+      "kind": "entry",
+      "prompt": "A plot uses 1 grid square=2 m. A point is 5 squares above zero; state its value.",
+      "hint": "Track units through multiplication and check the axis labels.",
+      "explanation": "Multiply the rate by elapsed time and retain the output unit; check graph labels against context. Correct response: 10",
+      "labels": [
+        "height_m"
+      ],
+      "answers": [
+        "10"
+      ]
+    },
+    "retention": {
+      "kind": "entry",
+      "prompt": "A car uses 6 L per 100 km. How many liters for 250 km at that rate?",
+      "hint": "Track units through multiplication and check the axis labels.",
+      "explanation": "Multiply the rate by elapsed time and retain the output unit; check graph labels against context. Correct response: 15",
+      "labels": [
+        "fuel_L"
+      ],
+      "answers": [
+        "15"
+      ]
+    },
+    "misconception": "Using minutes per liter instead of liters per minute reverses the rate; check which units cancel.",
+    "support_note": "This focuses unit conversion, scales, and dimensional interpretation; it does not cover every N.Q.1 context."
+  },
+  {
+    "id": "ALG.N.Q.2",
+    "grade": 9,
+    "track": "algebra",
+    "standards": [
+      "N.Q.2"
+    ],
+    "title": "Define quantities before modeling",
+    "discover": "A school event charges a fixed room fee plus a per-ticket price. Naming quantities clarifies which variable is fixed and which changes.",
+    "teaching": [
+      "Define variables with meanings and units; distinguish measured inputs from outputs and fixed quantities.",
+      "Translate the relationship only after deciding what each quantity represents."
+    ],
+    "worked": "If the room costs $40 and each ticket brings $6, then net after n tickets is 6n-40 dollars.",
+    "guided": {
+      "kind": "entry",
+      "prompt": "A taxi charges a $4 start fee and $2 per mile. Find cost for 7 miles.",
+      "hint": "Ask what varies, what is fixed, and in what units.",
+      "explanation": "A useful model starts with quantities that match the question; variable meanings determine what the equation says. Correct response: 18",
+      "labels": [
+        "cost_dollars"
+      ],
+      "answers": [
+        "18"
+      ]
+    },
+    "independent": {
+      "kind": "entry",
+      "prompt": "A club has 12 members and gains 3 each week. How many after 5 weeks?",
+      "hint": "Ask what varies, what is fixed, and in what units.",
+      "explanation": "A useful model starts with quantities that match the question; variable meanings determine what the equation says. Correct response: 27",
+      "labels": [
+        "members"
+      ],
+      "answers": [
+        "27"
+      ]
+    },
+    "application": {
+      "kind": "entry",
+      "prompt": "A tank starts with 80 L and loses 5 L/min. How much after 6 min?",
+      "hint": "Ask what varies, what is fixed, and in what units.",
+      "explanation": "A useful model starts with quantities that match the question; variable meanings determine what the equation says. Correct response: 50",
+      "labels": [
+        "liters"
+      ],
+      "answers": [
+        "50"
+      ]
+    },
+    "retention": {
+      "kind": "entry",
+      "prompt": "A print shop charges $10 setup plus $0.20 per page. Cost for 30 pages?",
+      "hint": "Ask what varies, what is fixed, and in what units.",
+      "explanation": "A useful model starts with quantities that match the question; variable meanings determine what the equation says. Correct response: 16",
+      "labels": [
+        "cost_dollars"
+      ],
+      "answers": [
+        "16"
+      ]
+    },
+    "misconception": "Treating a fixed fee as a per-item amount changes the relationship; name what is fixed and what varies.",
+    "support_note": "Models emphasize defining variables and units; contexts are simplified and do not assess full descriptive modeling."
+  },
+  {
+    "id": "ALG.N.Q.3",
+    "grade": 9,
+    "track": "algebra",
+    "standards": [
+      "N.Q.3"
+    ],
+    "title": "Report precision honestly",
+    "discover": "A board measured as about 2.4 m should not be reported as 2.400000 m if the tool cannot resolve those digits.",
+    "teaching": [
+      "Identify the measurement resolution or uncertainty given by the tool.",
+      "Round derived results no more precisely than the context supports, and state units."
+    ],
+    "worked": "A length measured to the nearest 0.1 m as 2.4 m should not be reported as 2.400 m; added digits imply unsupported precision.",
+    "guided": {
+      "kind": "entry",
+      "prompt": "A scale reads whole kilograms. Round 17.6 kg to the nearest kilogram.",
+      "hint": "Check the smallest measurement increment before rounding.",
+      "explanation": "The right accuracy is limited by the measurement, not by how many digits a calculator can display. Correct response: 18",
+      "labels": [
+        "mass_kg"
+      ],
+      "answers": [
+        "18"
+      ]
+    },
+    "independent": {
+      "kind": "entry",
+      "prompt": "A ruler measures to the nearest centimeter. Report 8.46 cm to its supported precision.",
+      "hint": "Check the smallest measurement increment before rounding.",
+      "explanation": "The right accuracy is limited by the measurement, not by how many digits a calculator can display. Correct response: 8",
+      "labels": [
+        "length_cm"
+      ],
+      "answers": [
+        "8"
+      ]
+    },
+    "application": {
+      "kind": "entry",
+      "prompt": "A distance is 3.2 km, measured to the nearest 0.1 km. How many decimal places are supported?",
+      "hint": "Check the smallest measurement increment before rounding.",
+      "explanation": "The right accuracy is limited by the measurement, not by how many digits a calculator can display. Correct response: 1",
+      "labels": [
+        "decimal_places"
+      ],
+      "answers": [
+        "1"
+      ]
+    },
+    "retention": {
+      "kind": "entry",
+      "prompt": "A thermometer reads to the nearest degree. Round 21.7 degrees C.",
+      "hint": "Check the smallest measurement increment before rounding.",
+      "explanation": "The right accuracy is limited by the measurement, not by how many digits a calculator can display. Correct response: 22",
+      "labels": [
+        "temperature_C"
+      ],
+      "answers": [
+        "22"
+      ]
+    },
+    "misconception": "Reporting more decimal places does not create precision beyond the measuring tool.",
+    "support_note": "Examples teach measurement-limited reporting; no instrument-specific uncertainty model is included."
+  },
+  {
+    "id": "ALG.N.RN.1",
+    "grade": 9,
+    "track": "algebra",
+    "standards": [
+      "N.RN.1"
+    ],
+    "title": "Rational exponents preserve power laws",
+    "discover": "To make (8^(1/3))^3 equal 8 under the integer power rules, the exponent 1/3 must denote the cube root.",
+    "teaching": [
+      "Use the power-of-a-power rule to connect a fractional exponent to a root.",
+      "Check the definition by raising the proposed value to the denominator power."
+    ],
+    "worked": "8^(1/3)=2 because 2^3=8; therefore 8^(2/3)=(8^(1/3))^2=2^2=4.",
+    "guided": {
+      "kind": "entry",
+      "prompt": "Evaluate 27^(1/3).",
+      "hint": "Rewrite the exponent as numerator over denominator and check the root first.",
+      "explanation": "The denominator specifies the root and the numerator specifies the integer power; verify using integer exponent laws.",
+      "labels": [
+        "value"
+      ],
+      "answers": [
+        "3"
+      ]
+    },
+    "independent": {
+      "kind": "entry",
+      "prompt": "Evaluate 16^(1/2).",
+      "hint": "Rewrite the exponent as numerator over denominator and check the root first.",
+      "explanation": "The denominator specifies the root and the numerator specifies the integer power; verify using integer exponent laws.",
+      "labels": [
+        "value"
+      ],
+      "answers": [
+        "4"
+      ]
+    },
+    "application": {
+      "kind": "entry",
+      "prompt": "Evaluate 125^(2/3).",
+      "hint": "Rewrite the exponent as numerator over denominator and check the root first.",
+      "explanation": "The denominator specifies the root and the numerator specifies the integer power; verify using integer exponent laws.",
+      "labels": [
+        "value"
+      ],
+      "answers": [
+        "25"
+      ]
+    },
+    "retention": {
+      "kind": "entry",
+      "prompt": "Evaluate 81^(3/4).",
+      "hint": "Rewrite the exponent as numerator over denominator and check the root first.",
+      "explanation": "The denominator specifies the root and the numerator specifies the integer power; verify using integer exponent laws.",
+      "labels": [
+        "value"
+      ],
+      "answers": [
+        "27"
+      ]
+    },
+    "misconception": "The denominator gives the root index and the numerator gives the integer power.",
+    "support_note": "Introduces rational exponents through square/cube roots of nonnegative perfect powers; does not develop continuous exponential functions here."
+  },
+  {
+    "id": "ALG.N.RN.2",
+    "grade": 9,
+    "track": "algebra",
+    "standards": [
+      "N.RN.2"
+    ],
+    "title": "Rewrite exact radicals with rational exponents",
+    "discover": "A square root and exponent 1/2 name the same positive root; exponent rules can simplify exact perfect powers.",
+    "teaching": [
+      "Match root index to denominator and integer power to numerator.",
+      "Simplify only when the radicand supports an exact real root; preserve exact values instead of decimal approximations."
+    ],
+    "worked": "sqrt(49)=49^(1/2)=7. Also 27^(2/3)=(cuberoot(27))^2=3^2=9.",
+    "guided": {
+      "kind": "entry",
+      "prompt": "Evaluate sqrt(121).",
+      "hint": "Look for a perfect square or cube before approximating.",
+      "explanation": "Equivalent radical and rational-exponent forms agree by the power laws, but the grader checks exact numeric results, not arbitrary symbolic forms.",
+      "labels": [
+        "value"
+      ],
+      "answers": [
+        "11"
+      ]
+    },
+    "independent": {
+      "kind": "entry",
+      "prompt": "Evaluate cuberoot(-64).",
+      "hint": "Look for a perfect square or cube before approximating.",
+      "explanation": "Equivalent radical and rational-exponent forms agree by the power laws, but the grader checks exact numeric results, not arbitrary symbolic forms.",
+      "labels": [
+        "value"
+      ],
+      "answers": [
+        "-4"
+      ]
+    },
+    "application": {
+      "kind": "entry",
+      "prompt": "Evaluate 32^(2/5).",
+      "hint": "Look for a perfect square or cube before approximating.",
+      "explanation": "Equivalent radical and rational-exponent forms agree by the power laws, but the grader checks exact numeric results, not arbitrary symbolic forms.",
+      "labels": [
+        "value"
+      ],
+      "answers": [
+        "4"
+      ]
+    },
+    "retention": {
+      "kind": "entry",
+      "prompt": "Evaluate sqrt(9/16) as a rational number.",
+      "hint": "Look for a perfect square or cube before approximating.",
+      "explanation": "Equivalent radical and rational-exponent forms agree by the power laws, but the grader checks exact numeric results, not arbitrary symbolic forms.",
+      "labels": [
+        "value"
+      ],
+      "answers": [
+        "3/4"
+      ]
+    },
+    "misconception": "A principal square root is nonnegative; decimal approximation can hide an exact rational result.",
+    "support_note": "Work is limited to exact square/cube roots and simple rational exponents; no general symbolic-equivalence grading or irrational decimal approximation."
+  },
+  {
+    "id": "ALG.N.RN.3",
+    "grade": 9,
+    "track": "algebra",
+    "standards": [
+      "N.RN.3"
+    ],
+    "title": "Reason about rational and irrational sums",
+    "discover": "Adding an irrational length such as sqrt(2) to a rational length such as 3 cannot produce a rational sum.",
+    "teaching": [
+      "Use closure of rationals under addition/multiplication and contradiction for rational-plus-irrational.",
+      "For products, distinguish a nonzero rational factor from zero; zero times an irrational is rational."
+    ],
+    "worked": "If 3+sqrt(2) were rational, subtracting rational 3 would make sqrt(2) rational, a contradiction. So 3+sqrt(2) is irrational.",
+    "guided": {
+      "kind": "entry",
+      "prompt": "Classify 2+sqrt(3) as rational or irrational.",
+      "hint": "Assume the result rational and use rational closure to isolate the irrational term.",
+      "explanation": "The claims depend on rational closure and the nonzero condition for the product rule.",
+      "labels": [
+        "classification"
+      ],
+      "answers": [
+        "irrational"
+      ]
+    },
+    "independent": {
+      "kind": "entry",
+      "prompt": "Classify (1/2)*sqrt(5) as rational or irrational.",
+      "hint": "Assume the result rational and use rational closure to isolate the irrational term.",
+      "explanation": "The claims depend on rational closure and the nonzero condition for the product rule.",
+      "labels": [
+        "classification"
+      ],
+      "answers": [
+        "irrational"
+      ]
+    },
+    "application": {
+      "kind": "entry",
+      "prompt": "Classify 0*sqrt(7) as rational or irrational.",
+      "hint": "Assume the result rational and use rational closure to isolate the irrational term.",
+      "explanation": "The claims depend on rational closure and the nonzero condition for the product rule.",
+      "labels": [
+        "classification"
+      ],
+      "answers": [
+        "rational"
+      ]
+    },
+    "retention": {
+      "kind": "entry",
+      "prompt": "Classify 4/5+2/3 as rational or irrational.",
+      "hint": "Assume the result rational and use rational closure to isolate the irrational term.",
+      "explanation": "The claims depend on rational closure and the nonzero condition for the product rule.",
+      "labels": [
+        "classification"
+      ],
+      "answers": [
+        "rational"
+      ]
+    },
+    "misconception": "The product rule requires a nonzero rational factor; zero times an irrational is rational.",
+    "support_note": "Lessons develop explanation through examples and contradiction; the entry interaction checks classifications, not a fully written proof."
+  },
+  {
+    "id": "ALG.S.ID.1",
+    "grade": 9,
+    "track": "algebra",
+    "standards": [
+      "S.ID.1"
+    ],
+    "title": "Display data on a number line",
+    "discover": "A dot plot shows repeated measurements as stacks at their actual values, making clusters and gaps visible.",
+    "teaching": [
+      "Choose a number-line scale that includes all observations without distorting spacing.",
+      "Place one mark per observation; inspect clusters, gaps, and extremes."
+    ],
+    "worked": "Data 1,2,2,4 has one dot at 1, two at 2, and one at 4; the repeated 2 is a stack, not a new value.",
+    "guided": {
+      "kind": "dot_plot",
+      "prompt": "Build a dot plot of observations 1, 2, 2, and 4.",
+      "hint": "Count repeated values and choose a scale that includes them.",
+      "explanation": "A display must preserve the scale and count every observation exactly once.",
+      "minimum": 0,
+      "maximum": 5,
+      "denominator": 1,
+      "values": [
+        "1",
+        "2",
+        "2",
+        "4"
+      ]
+    },
+    "independent": {
+      "kind": "entry",
+      "prompt": "Data 3,3,5,7: how many observations equal 3?",
+      "hint": "Count repeated values and choose a scale that includes them.",
+      "explanation": "A display must preserve the scale and count every observation exactly once.",
+      "labels": [
+        "count"
+      ],
+      "answers": [
+        "2"
+      ]
+    },
+    "application": {
+      "kind": "bars",
+      "prompt": "Build a histogram for observations 1, 2, 3, 3, 4, 5, 7 using bins [0,2), [2,4), [4,6), [6,8).",
+      "hint": "Use each observation once; a histogram bin counts every value in its half-open interval.",
+      "explanation": "The consecutive bins contain 1, 3, 2, and 1 observations, respectively.",
+      "labels": [
+        "[0,2)",
+        "[2,4)",
+        "[4,6)",
+        "[6,8)"
+      ],
+      "values": [
+        1,
+        3,
+        2,
+        1
+      ],
+      "maximum": 3,
+      "histogram": true
+    },
+    "retention": {
+      "kind": "box_plot",
+      "prompt": "Construct a box plot for sorted data 1, 1, 3, 4, 4, 7, 7, 9, 9 using the median of each half for quartiles.",
+      "hint": "Mark minimum, lower-half median, overall median, upper-half median, then maximum.",
+      "explanation": "The five-number summary is 1, 2, 4, 8, 9.",
+      "minimum": 0,
+      "maximum": 10,
+      "denominator": 1,
+      "values": [
+        "1",
+        "2",
+        "4",
+        "8",
+        "9"
+      ]
+    },
+    "misconception": "Repeated observations stack at the same value; do not omit duplicates or distort the scale.",
+    "support_note": "Dot plots allow repeated observations; histogram bars now use touching authored bins, and box plots place the exact five-number summary. These interactions use small integer data and authored scales/bins, so choosing an optimal display for arbitrary data remains outside the interaction."
+  },
+  {
+    "id": "ALG.S.ID.2",
+    "grade": 9,
+    "track": "algebra",
+    "standards": [
+      "S.ID.2"
+    ],
+    "title": "Choose center and spread to compare distributions",
+    "discover": "Two data sets can share a mean but differ in variability; summary choice should match shape and outliers.",
+    "teaching": [
+      "Calculate mean and median, then compare interquartile range and standard deviation as spread measures.",
+      "Use the data shape and extreme values to decide which summary is informative; identify the population/sample convention."
+    ],
+    "worked": "A={3,3,5,5} and B={2,2,6,6}: both mean and median are 4, but population SDs are 1 and 2, and IQRs are 2 and 4.",
+    "guided": {
+      "kind": "entry",
+      "prompt": "For 3,3,5,5, give mean, median, IQR (median-of-halves), and population SD.",
+      "hint": "Compute center first, then compare a consistent spread measure.",
+      "explanation": "Equal centers do not imply equal distributions; spread needs its own measure.",
+      "labels": [
+        "mean",
+        "median",
+        "IQR",
+        "population_SD"
+      ],
+      "answers": [
+        "4",
+        "4",
+        "2",
+        "1"
+      ]
+    },
+    "independent": {
+      "kind": "entry",
+      "prompt": "For 1,1,7,7, give mean, median, and population standard deviation.",
+      "hint": "Compute center first, then compare a consistent spread measure.",
+      "explanation": "Equal centers do not imply equal distributions; spread needs its own measure.",
+      "labels": [
+        "mean",
+        "median",
+        "population_SD"
+      ],
+      "answers": [
+        "4",
+        "4",
+        "3"
+      ]
+    },
+    "application": {
+      "kind": "entry",
+      "prompt": "Data A has IQR 2 and data B has IQR 5. Find how many units wider B's IQR is.",
+      "hint": "Compute center first, then compare a consistent spread measure.",
+      "explanation": "The difference in the two interquartile ranges is 5-2=3.",
+      "labels": [
+        "IQR_difference"
+      ],
+      "answers": [
+        "3"
+      ]
+    },
+    "retention": {
+      "kind": "entry",
+      "prompt": "For 1,4,7,10, give median and range.",
+      "hint": "Compute center first, then compare a consistent spread measure.",
+      "explanation": "Equal centers do not imply equal distributions; spread needs its own measure.",
+      "labels": [
+        "median",
+        "range"
+      ],
+      "answers": [
+        "5.5",
+        "9"
+      ]
+    },
+    "misconception": "Same center does not imply same spread; choose a spread measure suited to the shape and outliers.",
+    "support_note": "Numerical examples use small exact data and define population SD/quartiles; no automated large-data or technology-assisted standard-deviation computation."
+  },
+  {
+    "id": "ALG.S.ID.3",
+    "grade": 9,
+    "track": "algebra",
+    "standards": [
+      "S.ID.3"
+    ],
+    "title": "Describe shape, center, spread, and outliers",
+    "discover": "A very large observation can pull the mean while leaving the median comparatively stable.",
+    "teaching": [
+      "Compare shape, mean/median, and a spread statistic before and after a potential outlier.",
+      "Explain the difference using the context and avoid deleting a point without evidence."
+    ],
+    "worked": "For 2,3,4, mean and median are 3. Adding 20 gives mean 7.25 and median 3.5; the extreme value shifts the mean more.",
+    "guided": {
+      "kind": "entry",
+      "prompt": "For 2,3,4,20, find mean and median.",
+      "hint": "Reorder the values, then recompute mean and median.",
+      "explanation": "An outlier may affect summaries differently; it is not automatically an error.",
+      "labels": [
+        "mean",
+        "median"
+      ],
+      "answers": [
+        "7.25",
+        "3.5"
+      ]
+    },
+    "independent": {
+      "kind": "entry",
+      "prompt": "For 1,2,2,3, identify mode and range.",
+      "hint": "Reorder the values, then recompute mean and median.",
+      "explanation": "An outlier may affect summaries differently; it is not automatically an error.",
+      "labels": [
+        "mode",
+        "range"
+      ],
+      "answers": [
+        "2",
+        "2"
+      ]
+    },
+    "application": {
+      "kind": "entry",
+      "prompt": "For data 2,3,4 with an added observation 20, give the new mean and median.",
+      "hint": "Reorder the values, then recompute mean and median.",
+      "explanation": "The added extreme value shifts the mean more than the median; the ordered values make both summaries checkable.",
+      "labels": [
+        "new_mean",
+        "new_median"
+      ],
+      "answers": [
+        "7.25",
+        "3.5"
+      ]
+    },
+    "retention": {
+      "kind": "entry",
+      "prompt": "For 4,5,6,7, find range and median.",
+      "hint": "Reorder the values, then recompute mean and median.",
+      "explanation": "An outlier may affect summaries differently; it is not automatically an error.",
+      "labels": [
+        "range",
+        "median"
+      ],
+      "answers": [
+        "3",
+        "5.5"
+      ]
+    },
+    "misconception": "An outlier can affect mean and median differently, but it is not automatically a measurement error.",
+    "support_note": "Uses small numeric sets to examine shape/center/spread and outlier effects; full visual distribution displays are limited by available graph tools."
+  },
+  {
+    "id": "ALG.S.ID.5",
+    "grade": 9,
+    "track": "algebra",
+    "standards": [
+      "S.ID.5"
+    ],
+    "title": "Read joint and conditional frequencies",
+    "discover": "A two-way table separates joint counts, marginal totals, and conditional proportions; each answers a different question.",
+    "teaching": [
+      "Find row/column totals and the grand total before computing relative frequencies.",
+      "For conditional frequency, restrict the denominator to the stated subgroup."
+    ],
+    "worked": "Of 20 group-A students, 12 chose sport: conditional sport frequency is 12/20=3/5; the joint share uses the grand total instead.",
+    "guided": {
+      "kind": "entry",
+      "prompt": "Table: 12 of 40 students are group A and sport. Give joint relative frequency.",
+      "hint": "Use the subgroup named after \"among\" as the conditional denominator.",
+      "explanation": "Joint, marginal, and conditional frequencies use different denominators.",
+      "labels": [
+        "relative_frequency"
+      ],
+      "answers": [
+        "3/10"
+      ]
+    },
+    "independent": {
+      "kind": "entry",
+      "prompt": "In a group of 20, 12 choose sport. Give conditional relative frequency.",
+      "hint": "Use the subgroup named after \"among\" as the conditional denominator.",
+      "explanation": "Joint, marginal, and conditional frequencies use different denominators.",
+      "labels": [
+        "relative_frequency"
+      ],
+      "answers": [
+        "3/5"
+      ]
+    },
+    "application": {
+      "kind": "entry",
+      "prompt": "Of 40 students, 21 choose sport. Give marginal relative frequency.",
+      "hint": "Use the subgroup named after \"among\" as the conditional denominator.",
+      "explanation": "Joint, marginal, and conditional frequencies use different denominators.",
+      "labels": [
+        "relative_frequency"
+      ],
+      "answers": [
+        "21/40"
+      ]
+    },
+    "retention": {
+      "kind": "entry",
+      "prompt": "Among 15 students who bike, 6 wear helmets. Give conditional relative frequency.",
+      "hint": "Use the subgroup named after \"among\" as the conditional denominator.",
+      "explanation": "Joint, marginal, and conditional frequencies use different denominators.",
+      "labels": [
+        "relative_frequency"
+      ],
+      "answers": [
+        "2/5"
+      ]
+    },
+    "misconception": "Joint, marginal, and conditional frequencies use different denominators.",
+    "support_note": "Lessons calculate joint, marginal, and conditional frequencies from stated counts; the interface has no editable two-way table, so table construction is not interactively assessed."
+  },
+  {
+    "id": "ALG.S.ID.6a",
+    "grade": 9,
+    "track": "algebra",
+    "standards": [
+      "S.ID.6a"
+    ],
+    "title": "Fit a model and use it within its context",
+    "discover": "A scatter plot with steady additive change suggests a line; a repeated ratio may suggest an exponential model.",
+    "teaching": [
+      "Use a model supplied or suggested by context; identify whether linear or exponential is reasonable.",
+      "Evaluate the fitted function for a contextual question and check its units and data range."
+    ],
+    "worked": "If a supplied fit is y=2x+5, then at x=4 the predicted value is 13; it is an estimate, not necessarily an observed value.",
+    "guided": {
+      "kind": "entry",
+      "prompt": "A supplied linear fit is y=2x+5. Predict y at x=4.",
+      "hint": "Substitute the input, then describe the result as predicted.",
+      "explanation": "A fitted value is a model prediction and may differ from actual data.",
+      "labels": [
+        "predicted_y"
+      ],
+      "answers": [
+        "13"
+      ]
+    },
+    "independent": {
+      "kind": "entry",
+      "prompt": "A supplied exponential model is P(t)=3-2^t. Find P(4).",
+      "hint": "Substitute the input, then describe the result as predicted.",
+      "explanation": "A fitted value is a model prediction and may differ from actual data.",
+      "labels": [
+        "predicted_population"
+      ],
+      "answers": [
+        "48"
+      ]
+    },
+    "application": {
+      "kind": "entry",
+      "prompt": "A line predicts 18 units at x=5. If actual is 21, give actual-predicted.",
+      "hint": "Substitute the input, then describe the result as predicted.",
+      "explanation": "A fitted value is a model prediction and may differ from actual data.",
+      "labels": [
+        "residual"
+      ],
+      "answers": [
+        "3"
+      ]
+    },
+    "retention": {
+      "kind": "entry",
+      "prompt": "A scatter of values doubles each equal step; choose linear or exponential model.",
+      "hint": "Substitute the input, then describe the result as predicted.",
+      "explanation": "A fitted value is a model prediction and may differ from actual data.",
+      "labels": [
+        "model_type"
+      ],
+      "answers": [
+        "exponential"
+      ]
+    },
+    "misconception": "A fitted prediction is not necessarily an observed value, and extrapolation may be unreliable.",
+    "support_note": "Focuses linear/exponential fitting and predictions from supplied models. No external calculator or regression-fit tool is available; technology-based model fitting is not claimed."
+  },
+  {
+    "id": "ALG.S.ID.6b",
+    "grade": 9,
+    "track": "algebra",
+    "standards": [
+      "S.ID.6b"
+    ],
+    "title": "Use residuals to judge a fit",
+    "discover": "Residual is observed minus predicted; a positive residual means the model underpredicted that observation.",
+    "teaching": [
+      "Compute observed-predicted for each point and retain its sign.",
+      "Look for residuals scattered around zero versus a systematic curve or trend; residuals are not correlations."
+    ],
+    "worked": "Observed 14 and predicted 12 gives residual 14-12=2; the model underpredicted by 2 units.",
+    "guided": {
+      "kind": "entry",
+      "prompt": "Observed 19, predicted 16. Give residual.",
+      "hint": "Subtract predicted from observed, in that order.",
+      "explanation": "Residuals measure vertical prediction error; a pattern can reveal an unsuitable model.",
+      "labels": [
+        "residual"
+      ],
+      "answers": [
+        "3"
+      ]
+    },
+    "independent": {
+      "kind": "entry",
+      "prompt": "Observed 8, predicted 11. Give residual.",
+      "hint": "Subtract predicted from observed, in that order.",
+      "explanation": "Residuals measure vertical prediction error; a pattern can reveal an unsuitable model.",
+      "labels": [
+        "residual"
+      ],
+      "answers": [
+        "-3"
+      ]
+    },
+    "application": {
+      "kind": "plot",
+      "prompt": "Plot residuals (1,2),(2,-1),(3,1). Bounds x:[0,4], y:[-3,3].",
+      "hint": "Subtract predicted from observed, in that order.",
+      "explanation": "Residuals measure vertical prediction error; a pattern can reveal an unsuitable model.",
+      "bounds": [
+        0,
+        4,
+        -3,
+        3
+      ],
+      "points": [
+        [
+          1,
+          2
+        ],
+        [
+          2,
+          -1
+        ],
+        [
+          3,
+          1
+        ]
+      ],
+      "ordered": true,
+      "closed": false
+    },
+    "retention": {
+      "kind": "entry",
+      "prompt": "If residuals form a clear U-shape, is a straight-line model likely missing a pattern? Answer yes or no.",
+      "hint": "Subtract predicted from observed, in that order.",
+      "explanation": "Residuals measure vertical prediction error; a pattern can reveal an unsuitable model.",
+      "labels": [
+        "missing_pattern"
+      ],
+      "answers": [
+        "yes"
+      ]
+    },
+    "misconception": "Residual equals observed minus predicted; reversing the order reverses its sign.",
+    "support_note": "Residual calculations and selected integer residual plots are supported; arbitrary fitted lines and technology regression are not. Residual analysis is distinct from correlation."
+  },
+  {
+    "id": "ALG.S.ID.6c",
+    "grade": 9,
+    "track": "algebra",
+    "standards": [
+      "S.ID.6c"
+    ],
+    "title": "Fit a line to a linear-looking scatter",
+    "discover": "When points follow a straight trend, two exact points determine a line that can summarize their association.",
+    "teaching": [
+      "Use two representative points to calculate slope and intercept for an exact linear pattern.",
+      "For noisy data, a fitted line is a model estimate; do not claim a hand-picked line is the computed regression."
+    ],
+    "worked": "Through (1,4) and (3,8), slope=(8-4)/(3-1)=2 and intercept=2, so y=2x+2.",
+    "guided": {
+      "kind": "entry",
+      "prompt": "Find slope and intercept through (0,3) and (2,7).",
+      "hint": "Find rise over run, then use one point for the intercept.",
+      "explanation": "Exact constructed lines and statistical regression fits are related but not identical procedures.",
+      "labels": [
+        "slope",
+        "intercept"
+      ],
+      "answers": [
+        "2",
+        "3"
+      ]
+    },
+    "independent": {
+      "kind": "entry",
+      "prompt": "Find slope and intercept through (1,5) and (3,9).",
+      "hint": "Find rise over run, then use one point for the intercept.",
+      "explanation": "Exact constructed lines and statistical regression fits are related but not identical procedures.",
+      "labels": [
+        "slope",
+        "intercept"
+      ],
+      "answers": [
+        "2",
+        "3"
+      ]
+    },
+    "application": {
+      "kind": "entry",
+      "prompt": "A perfect scatter follows points (0,10),(4,2). Give slope.",
+      "hint": "Find rise over run, then use one point for the intercept.",
+      "explanation": "Exact constructed lines and statistical regression fits are related but not identical procedures.",
+      "labels": [
+        "slope"
+      ],
+      "answers": [
+        "-2"
+      ]
+    },
+    "retention": {
+      "kind": "entry",
+      "prompt": "For line y=3x-1, give y at x=4.",
+      "hint": "Find rise over run, then use one point for the intercept.",
+      "explanation": "Exact constructed lines and statistical regression fits are related but not identical procedures.",
+      "labels": [
+        "y"
+      ],
+      "answers": [
+        "11"
+      ]
+    },
+    "misconception": "A hand-drawn or two-point line is not automatically the least-squares regression line.",
+    "support_note": "Teaches exact lines and explains fitted-line limitations. No least-squares or technology regression computation is available, so regression fitting itself is not claimed as interactively fulfilled."
+  },
+  {
+    "id": "ALG.S.ID.7",
+    "grade": 9,
+    "track": "algebra",
+    "standards": [
+      "S.ID.7"
+    ],
+    "title": "Interpret slope and intercept in data context",
+    "discover": "For a model of water volume over time, slope is liters per minute and intercept is initial liters.",
+    "teaching": [
+      "Attach units to slope and intercept from the variables' meanings.",
+      "Interpret intercept only when input zero is within the model's context domain."
+    ],
+    "worked": "V(t)=5t+12 means an initial 12 L and an increase of 5 L per minute.",
+    "guided": {
+      "kind": "entry",
+      "prompt": "C(n)=4n+9 dollars. Give rate per item and fixed cost.",
+      "hint": "Use output-units per input-unit for slope; evaluate at zero for intercept.",
+      "explanation": "A numerical slope or intercept without units and context is incomplete interpretation.",
+      "labels": [
+        "dollars_per_item",
+        "fixed_dollars"
+      ],
+      "answers": [
+        "4",
+        "9"
+      ]
+    },
+    "independent": {
+      "kind": "entry",
+      "prompt": "A model d(t)=60t gives distance rate in km/h. Give rate.",
+      "hint": "Use output-units per input-unit for slope; evaluate at zero for intercept.",
+      "explanation": "A numerical slope or intercept without units and context is incomplete interpretation.",
+      "labels": [
+        "speed_km_per_h"
+      ],
+      "answers": [
+        "60"
+      ]
+    },
+    "application": {
+      "kind": "entry",
+      "prompt": "For y=-3x+8, give slope and intercept.",
+      "hint": "Use output-units per input-unit for slope; evaluate at zero for intercept.",
+      "explanation": "A numerical slope or intercept without units and context is incomplete interpretation.",
+      "labels": [
+        "slope",
+        "intercept"
+      ],
+      "answers": [
+        "-3",
+        "8"
+      ]
+    },
+    "retention": {
+      "kind": "entry",
+      "prompt": "A line passes through (2,19) and (4,31). Find its y-intercept.",
+      "hint": "Use output-units per input-unit for slope; evaluate at zero for intercept.",
+      "explanation": "A numerical slope or intercept without units and context is incomplete interpretation.",
+      "labels": [
+        "intercept_units"
+      ],
+      "answers": [
+        "7"
+      ]
+    },
+    "misconception": "Slope needs output-per-input units, and an intercept interpretation may be meaningless outside the domain.",
+    "support_note": "Interprets line parameters in context; causal interpretation is handled separately, and extrapolation beyond the data domain is not endorsed."
+  },
+  {
+    "id": "ALG.S.ID.8",
+    "grade": 9,
+    "track": "algebra",
+    "standards": [
+      "S.ID.8"
+    ],
+    "title": "Interpret correlation without overclaiming",
+    "discover": "A correlation coefficient near 1 indicates strong positive linear association; it does not prove that one variable causes the other.",
+    "teaching": [
+      "Read sign for direction and magnitude for strength of linear association.",
+      "Connect r to scatterplot form and remember outliers can affect it; distinguish association from causation."
+    ],
+    "worked": "r=-0.9 indicates a strong negative linear association, not a causal mechanism.",
+    "guided": {
+      "kind": "entry",
+      "prompt": "Given r=0.92, describe the direction and strength of the linear association.",
+      "hint": "Use sign for direction and distance from zero for strength.",
+      "explanation": "Correlation describes linear association, not causation or every kind of relationship.",
+      "labels": [
+        "description"
+      ],
+      "answers": [
+        "positive strong"
+      ]
+    },
+    "independent": {
+      "kind": "entry",
+      "prompt": "Given r=-0.15, describe the direction and strength of the linear association.",
+      "hint": "Use sign for direction and distance from zero for strength.",
+      "explanation": "Correlation describes linear association, not causation or every kind of relationship.",
+      "labels": [
+        "description"
+      ],
+      "answers": [
+        "negative weak"
+      ]
+    },
+    "application": {
+      "kind": "entry",
+      "prompt": "Given r=0, describe the linear association.",
+      "hint": "Use sign for direction and distance from zero for strength.",
+      "explanation": "Correlation describes linear association, not causation or every kind of relationship.",
+      "labels": [
+        "linear_association"
+      ],
+      "answers": [
+        "no linear association"
+      ]
+    },
+    "retention": {
+      "kind": "entry",
+      "prompt": "Given r=-0.80, describe the direction and strength of the linear association.",
+      "hint": "Use sign for direction and distance from zero for strength.",
+      "explanation": "Correlation describes linear association, not causation or every kind of relationship.",
+      "labels": [
+        "description"
+      ],
+      "answers": [
+        "negative strong"
+      ]
+    },
+    "misconception": "Correlation measures linear association; its sign and magnitude do not establish cause.",
+    "support_note": "The lessons interpret supplied coefficients. Computing r using technology is unsupported here; no calculator is provided, and interpretation is not a causal claim."
+  },
+  {
+    "id": "ALG.S.ID.9",
+    "grade": 9,
+    "track": "algebra",
+    "standards": [
+      "S.ID.9"
+    ],
+    "title": "Separate correlation from causation",
+    "discover": "Ice-cream sales and swimming incidents may rise together in warm weather without one causing the other.",
+    "teaching": [
+      "Describe an observed association and propose possible confounding or alternative explanations.",
+      "To claim causation, look for a design that rules out alternatives, not merely a large correlation."
+    ],
+    "worked": "More sunscreen sales may accompany more sunburns; increased sun exposure can contribute to both, so association alone does not establish cause.",
+    "guided": {
+      "kind": "entry",
+      "prompt": "Ice cream sales and swimming incidents rise in summer. Does this alone prove ice cream causes incidents? Answer yes or no.",
+      "hint": "Ask whether the data design rules out other explanations.",
+      "explanation": "A third variable or coincidence can explain correlated measurements.",
+      "labels": [
+        "proves_cause"
+      ],
+      "answers": [
+        "no"
+      ]
+    },
+    "independent": {
+      "kind": "entry",
+      "prompt": "A controlled randomized experiment finds treatment changes outcome. Is causal evidence stronger than an observational correlation? Answer yes or no.",
+      "hint": "Ask whether the data design rules out other explanations.",
+      "explanation": "A third variable or coincidence can explain correlated measurements.",
+      "labels": [
+        "stronger_causal_evidence"
+      ],
+      "answers": [
+        "yes"
+      ]
+    },
+    "application": {
+      "kind": "entry",
+      "prompt": "More umbrellas and traffic delays happen on rainy days. State whether rain is a plausible common cause, yes or no.",
+      "hint": "Ask whether the data design rules out other explanations.",
+      "explanation": "A third variable or coincidence can explain correlated measurements.",
+      "labels": [
+        "common_cause"
+      ],
+      "answers": [
+        "yes"
+      ]
+    },
+    "retention": {
+      "kind": "entry",
+      "prompt": "Two variables have r=0.9 from observational records. Does r alone establish causation? Answer yes or no.",
+      "hint": "Ask whether the data design rules out other explanations.",
+      "explanation": "A third variable or coincidence can explain correlated measurements.",
+      "labels": [
+        "establishes_causation"
+      ],
+      "answers": [
+        "no"
+      ]
+    },
+    "misconception": "Two variables moving together do not establish that one causes the other.",
+    "support_note": "Uses concise scenarios to distinguish association and causation; tasks do not evaluate full experimental design or causal inference."
+  }
+]

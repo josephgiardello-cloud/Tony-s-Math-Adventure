@@ -8,8 +8,9 @@ import tempfile
 
 from learning import JSONValue, LearnerProfile
 from expeditions import ExpeditionProgress
+from course_progress import CourseProgress
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 
 
 class SaveError(Exception):
@@ -22,7 +23,7 @@ class SaveVersionError(SaveError):
 
 def new_save() -> dict[str, JSONValue]:
     return {"schema_version": SCHEMA_VERSION, "worlds": {}, "stars": 0, "learning": {},
-            "expeditions": ExpeditionProgress().to_data()}
+            "expeditions": ExpeditionProgress().to_data(), "course": {}}
 
 
 def validate_save(data: JSONValue) -> dict[str, JSONValue]:
@@ -46,8 +47,10 @@ def validate_save(data: JSONValue) -> dict[str, JSONValue]:
     LearnerProfile.from_data(learning)
     expeditions = data.get("expeditions", {"skills": []}) if version < 3 else data.get("expeditions")
     ExpeditionProgress.from_data(expeditions)
+    course = data.get("course", {}) if version < 4 else data.get("course")
+    CourseProgress.from_data(course)
     return dict(data, schema_version=SCHEMA_VERSION, stars=stars, worlds=worlds, learning=learning,
-                expeditions=expeditions)
+                expeditions=expeditions, course=course)
 
 
 class SaveStore:

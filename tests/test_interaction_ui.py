@@ -17,6 +17,8 @@ from lesson_ui import PlaceValueLessonTool
 from lessons import ArithmeticLesson
 from manipulatives import BaseTenBoard, BaseTenSpec, FractionStrip, FractionStripBoard, FractionStripSpec
 from storage import SaveStore, new_save
+from course_progress import CourseProgress
+from course_ui import CourseTool
 
 
 class BaseTenInteractionTests(unittest.TestCase):
@@ -235,6 +237,41 @@ class GuidedGameIntegrationTests(unittest.TestCase):
             self.game.session = ma.MathSession(grade=2, seed=3, learner=self.game.learner)
         self.game.go("play")
         self.game.fade = 0
+
+    def test_academy_routes_text_events_and_local_evidence_without_changing_story_results(self):
+        game = self.game
+        game.course_progress = CourseProgress()
+        game.go("select")
+        game.focus = 3
+        game.speaker.reset_mock()
+        before = game.learner.to_data()
+        game.handle_key(pygame.K_c)
+        tool = game.interaction
+        self.assertIsInstance(tool, CourseTool)
+        current = next(lesson for lesson in tool.lessons if lesson.id == "3.NF.A.1")
+        tool.open(current, 4)
+        for index, value in enumerate(current.independent.answers):
+            tool.field = index
+            game.handle_event(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_1))
+            game.handle_event(pygame.event.Event(pygame.TEXTINPUT, text=value))
+        game.handle_key(pygame.K_F3)
+        self.assertTrue(tool.solved)
+        game.draw()
+        game.present()
+        restored = CourseProgress.from_data(SaveStore(game_ui.SAVE_PATH).load()["course"])
+        self.assertTrue(restored.evidence(current, "independent").first_unaided)
+        self.assertEqual(game.learner.to_data(), before)
+        self.assertEqual(game.session.total_stars, 0)
+        game.speaker.say.assert_not_called()
+        game.handle_key(pygame.K_ESCAPE)
+        game.handle_key(pygame.K_ESCAPE)
+        self.assertIsNone(game.interaction)
+        game.course_progress = restored
+        game.go("parent")
+        game.report_grade = 4
+        game.on_button("academy")
+        self.assertEqual(game.interaction.grade, 4)
+        game.close_interaction()
 
     def test_locked_expeditions_leave_all_grades_and_regular_practice_open(self):
         game = self.game

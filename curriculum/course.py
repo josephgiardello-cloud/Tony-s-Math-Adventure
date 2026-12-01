@@ -1,0 +1,491 @@
+"""Authored course lessons and display-independent constructed-response checks.
+
+Course tasks are finite in-game assessments, not unrestricted proof or speech
+recognition. A lesson's support note must retain those distinctions.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from collections import Counter
+from fractions import Fraction
+import json
+import math
+from pathlib import Path
+from typing import TypeAlias, TypeGuard
+
+from .core import answers_match
+from .extension_scope import ALGEBRA_I
+from .standards import LEAF_STANDARDS, STANDARD_BY_ID
+
+
+JSON: TypeAlias = dict[str, "JSON"] | list["JSON"] | str | int | float | bool | None
+COURSE_FILES = ("course_0_2.json", "course_3_5.json", "course_6_8.json", "course_algebra.json")
+TASK_STAGES = ("guided", "independent", "application", "retention")
+STAGES = ("discover", "teaching", "worked", *TASK_STAGES)
+
+
+def _list(value: object) -> TypeGuard[list[object]]:
+    return isinstance(value, list)
+
+
+def _object_dict(value: object) -> TypeGuard[dict[object, object]]:
+    return isinstance(value, dict)
+
+
+def _dict(value: object) -> TypeGuard[dict[str, object]]:
+    return _object_dict(value) and all(isinstance(key, str) for key in value)
+
+
+def text(value: object) -> str:
+    if not isinstance(value, str) or not value.strip() or len(value) > 6000:
+        raise ValueError("Expected nonempty text of at most 6000 characters")
+    return value
+
+
+def integer(value: object, minimum: int, maximum: int) -> int:
+    if type(value) is not int or not minimum <= value <= maximum:
+        raise ValueError(f"Expected an integer between {minimum} and {maximum}")
+    return value
+
+
+def strings(value: object, minimum: int = 1, maximum: int = 8) -> tuple[str, ...]:
+    if not _list(value) or not minimum <= len(value) <= maximum:
+        raise ValueError(f"Expected {minimum} through {maximum} text entries")
+    return tuple(text(item) for item in value)
+
+
+def integers(value: object, minimum: int, maximum: int, size: int | None = None) -> tuple[int, ...]:
+    if not _list(value) or (size is not None and len(value) != size):
+        raise ValueError("Invalid integer list length")
+    return tuple(integer(item, minimum, maximum) for item in value)
+
+
+def rational(value: str) -> Fraction:
+    try:
+        return Fraction(value)
+    except (ValueError, ZeroDivisionError) as error:
+        raise ValueError(f"Invalid rational value: {value!r}") from error
+
+
+@dataclass(frozen=True)
+class GeometryGoal:
+    vertices: int
+    shape: str
+    area: Fraction | None = None
+    perimeter: Fraction | None = None
+
+    @classmethod
+    def from_data(cls, data: object) -> GeometryGoal:
+        if not _dict(data) or not {"vertices", "shape"} <= data.keys() or not data.keys() <= {
+            "vertices", "shape", "area", "perimeter"
+        }:
+            raise ValueError("Invalid geometric constraints")
+        vertices, shape = integer(data["vertices"], 3, 8), text(data["shape"])
+        if shape not in ("polygon", "triangle", "quadrilateral", "rectangle", "square",
+                         "parallelogram", "rhombus", "trapezoid"):
+            raise ValueError("Unknown geometric shape constraint")
+        area = rational(text(data["area"])) if "area" in data else None
+        perimeter = rational(text(data["perimeter"])) if "perimeter" in data else None
+        if (area is not None and area <= 0) or (perimeter is not None and perimeter <= 0):
+            raise ValueError("Geometric measures must be positive")
+        return cls(vertices, shape, area, perimeter)
+
+    def matches(self, points: list[tuple[int, int]] | tuple[tuple[int, int], ...]) -> bool:
+        if len(points) != self.vertices or len(set(points)) != len(points):
+            return False
+        def cross(a: tuple[int, int], b: tuple[int, int], c: tuple[int, int]) -> int:
+            return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+        def intersects(a: tuple[int, int], b: tuple[int, int],
+                       c: tuple[int, int], d: tuple[int, int]) -> bool:
+            return (max(min(a[0], b[0]), min(c[0], d[0])) <= min(max(a[0], b[0]), max(c[0], d[0]))
+                    and max(min(a[1], b[1]), min(c[1], d[1])) <= min(max(a[1], b[1]), max(c[1], d[1]))
+                    and cross(a, b, c) * cross(a, b, d) <= 0
+                    and cross(c, d, a) * cross(c, d, b) <= 0)
+        n = len(points)
+        if any(cross(points[i - 1], points[i], points[(i + 1) % n]) == 0 for i in range(n)):
+            return False
+        for i in range(n):
+            for j in range(i + 1, n):
+                if j == i + 1 or (i == 0 and j == n - 1):
+                    continue
+                if intersects(points[i], points[(i + 1) % n], points[j], points[(j + 1) % n]):
+                    return False
+        area = abs(Fraction(sum(
+            points[i][0] * points[(i + 1) % n][1] - points[(i + 1) % n][0] * points[i][1]
+            for i in range(n)), 2))
+        if not area or (self.area is not None and self.area != area):
+            return False
+        vectors = [(points[(i + 1) % n][0] - points[i][0],
+                    points[(i + 1) % n][1] - points[i][1]) for i in range(n)]
+        lengths = [x * x + y * y for x, y in vectors]
+        if self.perimeter is not None:
+            roots = [math.isqrt(length) for length in lengths]
+            if any(root * root != length for root, length in zip(roots, lengths)) or sum(roots) != self.perimeter:
+                return False
+        if self.shape == "triangle":
+            return n == 3
+        if self.shape == "polygon":
+            return True
+        if n != 4:
+            return False
+        if self.shape == "quadrilateral":
+            return True
+        right_angles = all(vectors[i][0] * vectors[(i + 1) % n][0]
+                           + vectors[i][1] * vectors[(i + 1) % n][1] == 0 for i in range(n))
+        equal_sides = len(set(lengths)) == 1
+        if self.shape == "rectangle":
+            return right_angles
+        if self.shape == "square":
+            return right_angles and equal_sides
+        if self.shape == "rhombus":
+            return equal_sides
+        parallel = [vectors[i][0] * vectors[i + 2][1] - vectors[i][1] * vectors[i + 2][0] == 0
+                    for i in range(2)]
+        return any(parallel) if self.shape == "trapezoid" else all(parallel)
+
+
+def curve_coefficients(points: list[tuple[int, int]] | tuple[tuple[int, int], ...],
+                       degree: int) -> tuple[Fraction, ...]:
+    """Interpolate y(x) exactly; coefficients are ordered from constant upward."""
+    if len(points) < degree + 1 or len({x for x, _ in points}) != len(points):
+        raise ValueError("A function needs enough distinct input coordinates")
+    selected = points[:degree + 1]
+    coefficients = [Fraction(0)] * (degree + 1)
+    for i, (x, y) in enumerate(selected):
+        polynomial = [Fraction(y)]
+        for j, (other, _) in enumerate(selected):
+            if i == j:
+                continue
+            expanded = [Fraction(0)] * (len(polynomial) + 1)
+            for power, coefficient in enumerate(polynomial):
+                expanded[power] -= coefficient * other / (x - other)
+                expanded[power + 1] += coefficient / (x - other)
+            polynomial = expanded
+        coefficients = [a + b for a, b in zip(coefficients, polynomial)]
+    if any(sum(coefficient * x ** power for power, coefficient in enumerate(coefficients)) != y
+           for x, y in points):
+        raise ValueError("The points do not lie on one function of the requested degree")
+    return tuple(coefficients)
+
+
+@dataclass(frozen=True)
+class Task:
+    kind: str
+    prompt: str
+    hint: str
+    explanation: str
+    labels: tuple[str, ...] = ()
+    answers: tuple[str, ...] = ()
+    cards: tuple[str, ...] = ()
+    answer: tuple[int, ...] = ()
+    columns: int = 0
+    rows: int = 0
+    counts: tuple[int, ...] = ()
+    row_counts: tuple[int, ...] = ()
+    column_counts: tuple[int, ...] = ()
+    dynamic_grid: bool = False
+    layout: str = "rectangle"
+    bounds: tuple[int, ...] = ()
+    points: tuple[tuple[int, int], ...] = ()
+    ordered: bool = False
+    closed: bool = False
+    geometry: GeometryGoal | None = None
+    curve: str = ""
+    minimum: int = 0
+    maximum: int = 0
+    denominator: int = 1
+    partition: bool = False
+    values: tuple[Fraction, ...] = ()
+    heights: tuple[int, ...] = ()
+    histogram: bool = False
+    start: int = 0
+    stop: int = 0
+    step: int = 1
+
+    @classmethod
+    def from_data(cls, data: object) -> Task:
+        if not _dict(data):
+            raise ValueError("Task must be an object")
+        kind = text(data.get("kind"))
+        common = ("kind", "prompt", "hint", "explanation")
+        base = (kind, text(data.get("prompt")), text(data.get("hint")), text(data.get("explanation")))
+        required = {
+            "entry": {"labels", "answers"},
+            "select": {"cards", "answer"},
+            "order": {"cards", "answer"},
+            "tiles": {"columns", "rows", "counts"},
+            "plot": {"bounds", "points", "ordered", "closed"},
+            "number_line": {"minimum", "maximum", "denominator", "values"},
+            "box_plot": {"minimum", "maximum", "denominator", "values"},
+            "dot_plot": {"minimum", "maximum", "denominator", "values"},
+            "bars": {"labels", "values", "maximum"},
+            "sequence": {"start", "stop", "step"},
+        }
+        optional: set[str] = ({"row_counts", "column_counts", "dynamic_grid", "layout"} if kind == "tiles"
+                              else {"constraints", "curve"} if kind == "plot"
+                              else {"partition"} if kind == "number_line"
+                              else {"histogram"} if kind == "bars" else set())
+        if (kind not in required or not set(common) | required[kind] <= data.keys()
+                or not data.keys() <= set(common) | required[kind] | optional):
+            raise ValueError(f"Unknown kind or invalid task fields: {kind}")
+        if kind == "entry":
+            labels, answers = strings(data["labels"], maximum=6), strings(data["answers"], maximum=6)
+            if len(labels) != len(answers):
+                raise ValueError("Every answer needs one label")
+            return cls(*base, labels=labels, answers=answers)
+        if kind in ("select", "order"):
+            cards = strings(data["cards"])
+            answer = integers(data["answer"], 0, len(cards) - 1)
+            if not answer or len(set(answer)) != len(answer) or len(set(cards)) != len(cards):
+                raise ValueError("Cards and answer indices must be distinct and nonempty")
+            if kind == "order" and set(answer) != set(range(len(cards))):
+                raise ValueError("Ordered answer must use every card exactly once")
+            return cls(*base, cards=cards, answer=answer)
+        if kind == "tiles":
+            columns, rows = integer(data["columns"], 1, 12), integer(data["rows"], 1, 10)
+            counts = integers(data["counts"], 0, columns * rows)
+            row_counts = integers(data.get("row_counts", []), 0, columns)
+            column_counts = integers(data.get("column_counts", []), 0, rows)
+            if not 1 <= len(counts) <= 3 or sum(counts) > columns * rows:
+                raise ValueError("Tile counts exceed the board or available colors")
+            if row_counts and (len(row_counts) != rows or sum(row_counts) != sum(counts)):
+                raise ValueError("Inconsistent row counts")
+            if column_counts and (len(column_counts) != columns or sum(column_counts) != sum(counts)):
+                raise ValueError("Inconsistent column counts")
+            if row_counts and column_counts:
+                remaining = list(column_counts)
+                for required in sorted(row_counts, reverse=True):
+                    selected = sorted(range(columns), key=lambda index: remaining[index], reverse=True)[:required]
+                    if any(remaining[index] <= 0 for index in selected):
+                        raise ValueError("Row and column counts cannot share a tile layout")
+                    for index in selected:
+                        remaining[index] -= 1
+            dynamic, layout = data.get("dynamic_grid", False), data.get("layout", "rectangle")
+            if type(dynamic) is not bool or layout not in ("rectangle", "circle"):
+                raise ValueError("Invalid partition construction settings")
+            return cls(*base, columns=columns, rows=rows, counts=counts,
+                       row_counts=row_counts, column_counts=column_counts, dynamic_grid=dynamic, layout=layout)
+        if kind == "plot":
+            bounds = integers(data["bounds"], -12, 12, 4)
+            x0, x1, y0, y1 = bounds
+            if x0 >= x1 or y0 >= y1 or type(data["ordered"]) is not bool or type(data["closed"]) is not bool:
+                raise ValueError("Invalid plotting bounds or flags")
+            raw_points = data["points"]
+            if not _list(raw_points) or not 1 <= len(raw_points) <= 8:
+                raise ValueError("Plot requires one through eight points")
+            points: list[tuple[int, int]] = []
+            for value in raw_points:
+                x, y = integers(value, -12, 12, 2)
+                if not x0 <= x <= x1 or not y0 <= y <= y1:
+                    raise ValueError("Target point is outside the graph")
+                points.append((x, y))
+            if len(set(points)) != len(points):
+                raise ValueError("Plot points must be distinct")
+            geometry = GeometryGoal.from_data(data["constraints"]) if "constraints" in data else None
+            if geometry is not None and (not data["closed"] or not geometry.matches(points)):
+                raise ValueError("Authored example must satisfy its own geometric constraints")
+            curve = data.get("curve", "")
+            if not isinstance(curve, str) or curve not in ("", "linear", "quadratic") or (curve and geometry):
+                raise ValueError("Invalid curve construction setting")
+            if curve:
+                coefficients = curve_coefficients(points, 1 if curve == "linear" else 2)
+                if curve == "quadratic" and not coefficients[2]:
+                    raise ValueError("A quadratic graph needs a nonzero squared coefficient")
+            return cls(*base, bounds=bounds, points=tuple(points),
+                       ordered=data["ordered"], closed=data["closed"], geometry=geometry, curve=curve)
+        if kind in ("number_line", "box_plot", "dot_plot"):
+            minimum, maximum = integer(data["minimum"], -100, 100), integer(data["maximum"], -100, 100)
+            denominator = integer(data["denominator"], 1, 12)
+            values = tuple(rational(value) for value in strings(data["values"], maximum=40 if kind == "dot_plot" else 8))
+            partition = data.get("partition", False)
+            if type(partition) is not bool:
+                raise ValueError("Partition flag must be boolean")
+            if (minimum >= maximum or (kind == "number_line" and len(set(values)) != len(values)) or any(
+                not minimum <= value <= maximum or (value * denominator).denominator != 1
+                for value in values
+            )):
+                raise ValueError("Number-line targets must be distinct and on its tick lattice")
+            if kind == "box_plot" and (len(values) != 5 or tuple(sorted(values)) != values):
+                raise ValueError("Box plot needs an ordered five-number summary")
+            if kind == "dot_plot" and max(Counter(values).values()) > 8:
+                raise ValueError("Dot plot supports up to eight stacked observations at a value")
+            return cls(*base, minimum=minimum, maximum=maximum,
+                       denominator=denominator, values=values, partition=partition)
+        if kind == "bars":
+            labels = strings(data["labels"])
+            maximum = integer(data["maximum"], 1, 20)
+            heights = integers(data["values"], 0, maximum, len(labels))
+            histogram = data.get("histogram", False)
+            if type(histogram) is not bool:
+                raise ValueError("Histogram flag must be boolean")
+            return cls(*base, labels=labels, heights=heights, maximum=maximum, histogram=histogram)
+        start, stop, step = (integer(data[key], -10000, 10000) for key in ("start", "stop", "step"))
+        if not step or (stop - start) * step < 0 or (stop - start) % step or abs((stop - start) // step) > 119:
+            raise ValueError("Sequence must reach its endpoint in one through 120 terms")
+        return cls(*base, start=start, stop=stop, step=step)
+
+    @property
+    def sequence(self) -> tuple[int, ...]:
+        return tuple(range(self.start, self.stop + (1 if self.step > 0 else -1), self.step))
+
+
+@dataclass
+class Response:
+    entries: list[str] = field(default_factory=list[str])
+    indices: list[int] = field(default_factory=list[int])
+    cells: dict[tuple[int, int], int] = field(default_factory=dict[tuple[int, int], int])
+    points: list[tuple[int, int]] = field(default_factory=list[tuple[int, int]])
+    positions: list[Fraction] = field(default_factory=list[Fraction])
+    heights: list[int] = field(default_factory=list[int])
+    sequence: list[int] = field(default_factory=list[int])
+    attempted_term: int | None = None
+    denominator: int = 1
+    columns: int = 1
+    rows: int = 1
+
+    def summary(self) -> str:
+        if self.attempted_term is not None:
+            return f"Counting prefix: {self.sequence}; attempted next term: {self.attempted_term}"[:1500]
+        if self.entries:
+            return "; ".join(self.entries)[:1000]
+        if self.cells:
+            return f"Grid {self.columns}x{self.rows}: {sorted(self.cells.items())}"[:1500]
+        if self.positions:
+            return f"Partitions per unit: {self.denominator}; positions: {self.positions}"[:1500]
+        return str(self.indices or self.points or self.positions or self.heights or self.sequence)[:1500]
+
+
+def check(task: Task, response: Response) -> bool:
+    """Assess exactly the authored construction, not a proxy such as mouse clicks."""
+    if task.kind == "entry":
+        return len(response.entries) == len(task.answers) and all(
+            answers_match(actual, expected) for actual, expected in zip(response.entries, task.answers))
+    if task.kind in ("order", "select"):
+        if any(type(index) is not int or not 0 <= index < len(task.cards) for index in response.indices):
+            return False
+        if len(set(response.indices)) != len(response.indices):
+            return False
+        return (tuple(response.indices) == task.answer if task.kind == "order"
+                else set(response.indices) == set(task.answer))
+    if task.kind == "tiles":
+        if task.dynamic_grid and (response.columns != task.columns or response.rows != task.rows):
+            return False
+        if any(not (0 <= x < task.columns and 0 <= y < task.rows and 1 <= color <= len(task.counts))
+               for (x, y), color in response.cells.items()):
+            return False
+        counts = tuple(sum(value == color for value in response.cells.values())
+                       for color in range(1, len(task.counts) + 1))
+        rows = tuple(sum((x, y) in response.cells for x in range(task.columns)) for y in range(task.rows))
+        columns = tuple(sum((x, y) in response.cells for y in range(task.rows)) for x in range(task.columns))
+        return (counts == task.counts and (not task.row_counts or rows == task.row_counts)
+                and (not task.column_counts or columns == task.column_counts))
+    if task.kind == "plot":
+        if any(not task.bounds[0] <= x <= task.bounds[1] or not task.bounds[2] <= y <= task.bounds[3]
+               for x, y in response.points):
+            return False
+        if task.geometry is not None:
+            return task.geometry.matches(response.points)
+        if task.curve:
+            degree = 1 if task.curve == "linear" else 2
+            try:
+                return curve_coefficients(response.points, degree) == curve_coefficients(task.points, degree)
+            except ValueError:
+                return False
+        if len(response.points) != len(task.points) or len(set(response.points)) != len(response.points):
+            return False
+        return (tuple(response.points) == task.points if task.ordered else set(response.points) == set(task.points))
+    if task.kind == "number_line":
+        return ((not task.partition or response.denominator == task.denominator)
+                and len(response.positions) == len(task.values) and set(response.positions) == set(task.values))
+    if task.kind == "box_plot":
+        return tuple(response.positions) == task.values
+    if task.kind == "dot_plot":
+        return Counter(response.positions) == Counter(task.values)
+    if task.kind == "bars":
+        return tuple(response.heights) == task.heights
+    if task.kind == "sequence":
+        return tuple(response.sequence) == task.sequence
+    raise ValueError(f"Unsupported task kind: {task.kind}")
+
+
+@dataclass(frozen=True)
+class CourseLesson:
+    id: str
+    grade: int
+    track: str
+    standards: tuple[str, ...]
+    title: str
+    discover: str
+    teaching: tuple[str, ...]
+    worked: str
+    guided: Task
+    independent: Task
+    application: Task
+    retention: Task
+    misconception: str
+    support_note: str
+
+    def task(self, stage: str) -> Task:
+        if stage not in TASK_STAGES:
+            raise ValueError(f"Not an assessment stage: {stage}")
+        return getattr(self, stage)
+
+    @classmethod
+    def from_data(cls, data: object) -> CourseLesson:
+        fields = {"id", "grade", "track", "standards", "title", "discover", "teaching", "worked",
+                  *TASK_STAGES, "misconception", "support_note"}
+        if not _dict(data) or set(data) != fields:
+            raise ValueError("Lesson has invalid fields")
+        identifier, track, grade = text(data["id"]), text(data["track"]), integer(data["grade"], 0, 9)
+        standards = strings(data["standards"], maximum=20)
+        if len(set(standards)) != len(standards):
+            raise ValueError(f"Duplicate standards in {identifier}")
+        if track not in ("core", "enrichment", "algebra"):
+            raise ValueError(f"Invalid track in {identifier}")
+        algebra_ids = {standard for unit in ALGEBRA_I for standard in unit.standards}
+        if track == "algebra":
+            if grade != 9 or identifier not in {"ALG." + key for key in algebra_ids} or identifier[4:] not in standards or any(
+                key not in algebra_ids for key in standards
+            ):
+                raise ValueError(f"Invalid Algebra I mapping: {identifier}")
+        elif grade == 9 or any(
+            key not in STANDARD_BY_ID or STANDARD_BY_ID[key].grade != grade for key in standards
+        ):
+            raise ValueError(f"Invalid same-grade standards mapping: {identifier}")
+        if track == "core" and (identifier not in {s.id for s in LEAF_STANDARDS} or identifier not in standards):
+            raise ValueError(f"Core lesson must identify its exact leaf: {identifier}")
+        if track == "enrichment" and identifier != f"ENRICH.{'K' if grade == 0 else grade}":
+            raise ValueError(f"Enrichment ID must identify its grade: {identifier}")
+        tasks = {stage: Task.from_data(data[stage]) for stage in TASK_STAGES}
+        signatures = {(task.kind, task.prompt) for task in tasks.values()}
+        if len(signatures) != 4:
+            raise ValueError(f"All assessment stages need fresh tasks: {identifier}")
+        return cls(
+            identifier, grade, track, standards, text(data["title"]), text(data["discover"]),
+            strings(data["teaching"], 2, 20), text(data["worked"]),
+            tasks["guided"], tasks["independent"], tasks["application"], tasks["retention"],
+            text(data["misconception"]), text(data["support_note"]),
+        )
+
+
+def load_course(directory: Path | None = None) -> tuple[CourseLesson, ...]:
+    directory = Path(__file__).parent if directory is None else directory
+    lessons: list[CourseLesson] = []
+    for filename in COURSE_FILES:
+        raw: object = json.loads((directory / filename).read_text(encoding="utf-8"))
+        if not _list(raw):
+            raise ValueError(f"{filename}: expected a lesson array")
+        for data in raw:
+            try:
+                lessons.append(CourseLesson.from_data(data))
+            except ValueError as error:
+                identifier = data.get("id", "?") if _dict(data) else "?"
+                raise ValueError(f"{filename}, {identifier}: {error}") from error
+    keys = [lesson.id for lesson in lessons]
+    expected = ({s.id for s in LEAF_STANDARDS}
+                | {f"ENRICH.{grade}" for grade in ("K", *range(1, 9))}
+                | {"ALG." + s for unit in ALGEBRA_I for s in unit.standards})
+    if len(set(keys)) != len(keys) or set(keys) != expected:
+        raise ValueError(f"Course IDs mismatch. Missing: {sorted(expected - set(keys))}; "
+                         f"extra: {sorted(set(keys) - expected)}; duplicates: {len(keys) - len(set(keys))}")
+    return tuple(lessons)

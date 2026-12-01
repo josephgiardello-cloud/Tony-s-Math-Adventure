@@ -73,7 +73,9 @@ class CurriculumAuditTests(unittest.TestCase):
             self.assertEqual(report.count(f"| [{standard.id}]("), 1)
         self.assertIn("no grade is currently a complete curriculum", report)
         self.assertIn("all 72 grade/practice", report)
-        self.assertEqual(report.count("Status: **not implemented**"), 5)
+        self.assertEqual(report.count("Status: **introductory lessons implemented; scope partial**"), 5)
+        self.assertNotIn("not playable content", report)
+        self.assertIn("Academy assessment and current limit", report)
         self.assertEqual({target.grade for target in ENRICHMENT}, set(range(9)))
         for target in ENRICHMENT:
             for standard in target.standards:

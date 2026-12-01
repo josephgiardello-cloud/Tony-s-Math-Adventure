@@ -20,6 +20,8 @@ A story-driven K–8 math game and the math counterpart to Tony's Typing Tutor. 
 
 - **Standards-aligned questions.** Each grade has its own module in `curriculum/` with 21–35 skills (233 in total). Every skill is tagged with its Common Core State Standards for Mathematics (CCSS-M) code, and the code appears on the question card. Every cluster in each grade has at least one skill, and the tests enforce this along with grade-level rules: no negative numbers before grade 6, no fraction notation before grade 3, and number sizes that fit each grade.
 
+- **Math Academy.** A separate, openly accessible course has **356 authored lessons**: one for each of the **287 K–8 CCSS-M leaf expectations**, nine enrichment investigations, and 60 Algebra I targets organized into the original Appendix A's five units. Every lesson has discovery, instruction, a worked example, and four in-game assessment tasks. This is an instructional expansion, **not proof of a complete curriculum**; the audit records remaining scope limits.
+
 - **Adaptive practice.** Persistent evidence replaces the shuffled skill deck. The scheduler balances new skills, concepts needing support, and due reviews, and avoids the last three selected skills. It samples fresh examples to avoid recent identical questions and, where available, alternate question structures. The card explains the selection and shows the authored difficulty level.
 
 - **Adaptive arithmetic foundations.** Nine K–2 addition/subtraction skills now have three authored levels, picture/block and equation representations, prerequisite links and targeted retry clues. Difficulty changes the mathematics, including missing parts, crossing ten and regrouping, rather than only changing the random numbers.
@@ -66,6 +68,25 @@ Everything can be played with the mouse or a touchscreen. Keyboard shortcuts:
 - **F11**: fullscreen · **Esc**: go back or quit
 - **P** on world selection: parent report. In the report, **Up/Down** selects a skill, **Left/Right** changes pages, and **Page Up/Page Down** changes grades.
 - **E** on world selection: expeditions and the souvenir collection. **Left/Right** selects a location, **Page Up/Page Down** changes grades, **Enter** visits, **P** starts ordinary practice in that grade, and **Esc** returns to worlds. Mouse buttons provide the same actions.
+- **C** on world selection: Math Academy. It is also available from the parent report.
+
+### Inside Math Academy
+
+Choose **Core course**, **Enrichment**, or **Algebra I**. All grades, lessons and advanced routes are open; stars and readiness never lock them. Algebra I has five browsable units, with shared standards using the same local lesson evidence.
+
+- Catalog: **Up/Down** selects a lesson; **Left/Right** changes routes; **Page Up/Page Down** changes grades; **Home/End** changes Algebra units; **Enter** starts.
+- Lessons: **F5/F6** changes instructional stages, **F2** gives a hint, **F3** checks, **F4** toggles evidence, and **Esc** returns to the catalog. After a successful check, **Enter** continues. Reading pages scroll with the wheel or **Up/Down**.
+- Entry tasks accept typed responses or the on-screen number, alphabet and symbol keyboards. **Tab** changes fields. Numeric equivalence is exact, including fractions; symbolic expressions require the requested form rather than unrestricted algebraic equivalence.
+- Paint tiles or equal circle sectors; drag to paint, or use **Arrows**, **Enter**, and **Tab** for position, painting and color. On partition tasks, **+/-** changes columns/sectors and **Page Up/Page Down** changes rows/wholes. Changing a partition clears its paint.
+- On graphs and number lines, click/drag, or move with **Arrows**, place with **Enter**, and remove with **Backspace**. Some number-line tasks require choosing partitions with **+/-**. Geometric constraints accept alternative valid integer-grid constructions. Linear/quadratic graphs accept sufficient points on the same function and draw the continuous curve.
+- Data tasks include repeated-observation dot/line plots, contiguous histograms and five-marker box plots. Box-plot **Up/Down** selects a marker and **Left/Right** moves it. Bar charts use **Left/Right** to select a bar and **Up/Down** to change its height.
+- Reasoning cards use mouse selection or **1–8**. Order tasks require the complete argument in order; selection tasks require every correct claim and no incorrect ones. Counting tasks require every term, including the displayed start and endpoint.
+
+The **1,424 assessment tasks are fixed authored examples**, with different tasks across the four assessment stages; reopening does not generate a fresh question. Hints, checks, first-check unaided success, recent mistakes and delayed checks are saved separately from story readiness. A hint survives closing/restarting before submission, and retries cannot manufacture first-attempt success. **Evidence** displays those records and the lesson's scope note; unpracticed results are never invented.
+
+A delayed check requires unaided independent and application success, then at least a day since the latest lesson study, hint or task attempt. An early check is practice and resets that delay. Passing an example never certifies a standard, awards story stars, or unlocks an expedition. Unsubmitted constructions are not saved. Course response duration and separate learning-time totals are not currently measured.
+
+Academy tasks and responses stay local and do not invoke online narration. They work offline once the game dependencies are installed. Existing story narration still has the network behavior disclosed above.
 
 ### Inside the Blocks workmat
 
@@ -144,7 +165,7 @@ There is one shared local learner profile, not separate student accounts. Lifeti
 
 ## Save reliability
 
-The version-3 save schema preserves existing stars, world ratings and learning evidence, and adds permanent expedition skill marks. Version-1 and version-2 saves migrate without inventing answered questions or marks. On opening the game, existing evidence that already demonstrates readiness can earn the corresponding marks. Saves are written after every answer using a temporary file in the same directory, flushed and atomically replaced. The previous valid save is kept at `~/.tonys_math_adventure.json.bak`.
+The version-4 save schema preserves existing stars, world ratings, learning evidence and permanent expedition skill marks, and adds separate Academy evidence. Version-1 through version-3 saves migrate without inventing answered questions, marks or course results. On opening the game, existing story-practice evidence that demonstrates readiness can earn the corresponding expedition marks. Saves are written after answers and recorded course activity using a temporary file in the same directory, flushed and atomically replaced. The previous valid save is kept at `~/.tonys_math_adventure.json.bak`. Changed course tasks invalidate only the evidence tied to their old content fingerprints.
 
 If the main save is damaged, the game can recover the backup and shows a warning. If neither copy is valid, practice can continue in memory but saving is disabled so the damaged files are not silently replaced. Saves from a newer schema are also protected from overwrite. Write failures are logged and shown on screen; they are not reported as success.
 
@@ -160,9 +181,9 @@ Click **Expeditions** on world selection or press **E**. Browse all nine grades,
 
 ## Full standards audit and advanced-program scope
 
-See [the full curriculum audit](CURRICULUM_AUDIT.md) for all **229 numbered CCSS-M K–8 standards, expanded into 287 leaf expectations**, plus all eight Mathematical Practices in every grade. The independent standards inventory is not generated from the existing question tags. Each leaf lists its actual supporting activities, source references, and specific omissions. Partial-practice counts are **not curriculum-completion percentages**; no grade currently constitutes a full curriculum.
+See [the full curriculum audit](CURRICULUM_AUDIT.md) for all **229 numbered CCSS-M K–8 standards, expanded into 287 leaf expectations**, plus all eight Mathematical Practices in every grade. The independent standards inventory is not generated from question tags. Each leaf distinguishes legacy practice mappings/gaps from Academy response modes and current scope limits. Lesson counts and partial-practice counts are **not curriculum-completion percentages**; no grade currently constitutes a full curriculum.
 
-The report also defines grade-specific enrichment targets and the original CCSSI Appendix A's five-unit Algebra I scope, including course restrictions. These are **not yet playable programs**. The intended advanced segment is open to everyone, with evidence-based recommendations rather than access locks or gifted identification. NAGC programming guidance informs its design; it is not a separate national gifted-math syllabus or certification.
+The report defines grade-specific enrichment targets and the original CCSSI Appendix A's five-unit Algebra I scope, including course restrictions. Both now have playable introductory lessons, with explicit limitations; they are not complete gifted programs or accredited courses. Advanced access is open to everyone, without gifted identification. NAGC programming guidance informs the design; it is not a separate national gifted-math syllabus or certification. All 72 grade/Mathematical-Practice performance-rubric pairs still need comprehensive assessment.
 
 Regenerate and validate the report from the repository root:
 
@@ -171,7 +192,7 @@ python -m curriculum.audit --output CURRICULUM_AUDIT.md
 python -m unittest discover -s tests -p test_curriculum_audit.py
 ```
 
-The audit rejects missing/duplicate/unknown leaf IDs, wrong-grade or nonexistent skill mappings, empty expectations or gaps, and stale source-symbol references. It does not replace expert mathematical review, student-outcome validation, or the substantial instructional content still missing.
+The audit rejects missing/duplicate/unknown leaf IDs, wrong-grade or nonexistent skill mappings, empty expectations or gaps, and stale source-symbol references. It also loads the exact Academy inventory and validates task schemas and authored geometry/curve exemplars. Tests construct and check responses for every task and exercise the workspaces. These checks do not establish mathematical correctness of every authored answer, expert curriculum approval, or student learning outcomes.
 
 ## Project layout
 
@@ -187,6 +208,9 @@ The audit rejects missing/duplicate/unknown leaf IDs, wrong-grade or nonexistent
 - `fraction_ui.py`: draggable, keyboard-accessible same-whole fraction workshop.
 - `lessons.py`: authored K–2 place-value and Grade 1–2 arithmetic frames and exact guided construction goals.
 - `lesson_ui.py`: replayable discover/demonstrate/guided lesson flow using the shared workmat.
+- `curriculum/course.py` and `course_*.json`: strict lesson/task definitions and the authored K–8, enrichment and Algebra I course.
+- `course_ui.py`: Academy catalog, instructional stages and constructed-response tools.
+- `course_progress.py`: separate local course evidence, content fingerprints and delayed checks.
 - `game_ui.py`: the Pygame front end (screens, animations, sound, speech).
 - `visuals.py`: draws the math diagrams (number lines, clocks, graphs, angles, and so on).
 - `assets/`: backgrounds, character cutouts and the Fredoka font.
@@ -201,7 +225,9 @@ The stable identifiers (`UNIVERSE_ID`, `GAME_ID`), the `MathQuestion` data model
 
 ## Known limitations
 
-Questions are generated to match the CCSS-M clusters for each grade, but the game is practice, not a complete or certified curriculum. Structured block lessons cover the K–2 place-value pilot and four Grade 1–2 arithmetic strategies; other skills and arithmetic stages still lack instructional sequences. These lessons have exact guided construction checks followed by independent multiple-choice assessment, not an independently assessed construction task. Fraction strips are guided exploration for five Grade 3–4 skills, limited to amounts from zero to one whole. Separate transfer/application lessons are not yet authored. A few standards that need constructions, explanations or open responses are reduced to multiple-choice checks. Most skills still need authored difficulty levels, prerequisites, multiple representations and misconception tags. Expeditions add optional stories and souvenirs, not character customization, boss assessments or free movement. Interactive number lines and coordinate tools, explicit offline speech controls and accessibility options remain future work.
+The game remains supplementary, not a complete or certified curriculum. Academy instruction and independent constructions extend beyond the earlier block lessons, but finite tasks do not fulfill every standard clause. Freehand numeral formation, spoken counting, unrestricted proofs, arbitrary models, full ruler/protractor interactions and some graph types remain unsupported; per-lesson notes disclose the narrower evidence. Exact text checks are not general mathematical-expression or free-prose graders. Mathematical Practices still lack comprehensive grade-specific performance rubrics.
+
+The Academy does not yet adapt its fixed examples or integrate its results into story readiness. Most legacy skills still need authored difficulty levels, prerequisites, alternate representations and misconception tags. Expeditions add stories and souvenirs, not character customization, boss assessments or free movement. Global offline speech controls and broader accessibility options remain future work.
 
 ## Tests
 

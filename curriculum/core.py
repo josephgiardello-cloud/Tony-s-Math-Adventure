@@ -124,7 +124,7 @@ def _numeric_value(value):
         return None
 
 
-def answers_match(given, expected) -> bool:
+def answers_match(given: object, expected: object) -> bool:
     given_value, expected_value = _numeric_value(given), _numeric_value(expected)
     if given_value is not None and expected_value is not None:
         return given_value == expected_value

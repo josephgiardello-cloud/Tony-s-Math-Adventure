@@ -36,6 +36,9 @@ from lessons import ArithmeticLesson, arithmetic_lesson, place_value_lesson
 from expeditions import LOCATIONS, LOCATION_BY_KEY, ExpeditionProgress, Location
 from manipulatives import BaseTenBoard, FractionStripBoard
 from storage import SaveError, SaveStore, new_save
+from course_progress import CourseProgress
+from course_ui import CourseTool
+from curriculum.course import load_course
 
 W, H = 1920, 1080
 FPS = 60
@@ -761,6 +764,7 @@ class Game:
             self.save_notice = f"Practice is temporary; saving is disabled. {error}"
         self.learner = LearnerProfile.from_data(self.save["learning"])
         self.expeditions = ExpeditionProgress.from_data(self.save["expeditions"])
+        self.course_progress = CourseProgress.from_data(self.save["course"])
         self.recent_unlocks: tuple[Location, ...] = ()
         self.expedition_grade = 0
         self.expedition_focus = 0
@@ -831,6 +835,7 @@ class Game:
             self.buttons = {
                 "parent": Button((1560, 28, 320, 72), "Parent report", WHITE, INK, size=34),
                 "expeditions": Button((50, 154, 340, 64), "Expeditions", GOLD, INK, size=32),
+                "academy": Button((415, 154, 340, 64), "Math Academy", GREEN, WHITE, size=32),
             }
         elif state == "expeditions":
             self.speaker.stop()
@@ -854,6 +859,7 @@ class Game:
             self.speaker.stop()
             self.buttons = {
                 "back": Button((1690, 32, 180, 76), "Back", WHITE, INK, size=38),
+                "academy": Button((1380, 32, 280, 76), "Academy evidence", GREEN, WHITE, size=28),
                 "report_grade_prev": Button((70, 258, 70, 64), "<", WHITE, INK, size=38),
                 "report_grade_next": Button((440, 258, 70, 64), ">", WHITE, INK, size=38),
                 "report_page_prev": Button((740, 258, 70, 64), "<", WHITE, INK, size=38),
@@ -908,6 +914,7 @@ class Game:
         self.recent_unlocks = self.expeditions.refresh(self.learner)
         self.save["learning"] = self.learner.to_data()
         self.save["expeditions"] = self.expeditions.to_data()
+        self.save["course"] = self.course_progress.to_data()
         try:
             self.store.write(self.save)
             self.save_notice = self.store.notice
@@ -1011,9 +1018,25 @@ class Game:
         self.lesson_tool.close_requested = False
         self.interaction = self.lesson_tool
 
+    def open_academy(self) -> None:
+        if self.interaction is not None:
+            return
+        self.speaker.stop()
+        try:
+            lessons = load_course()
+        except (OSError, ValueError) as error:
+            logging.error("Cannot open authored curriculum: %s", error)
+            self.save_notice = f"The curriculum could not be opened: {error}"
+            return
+        grade = self.report_grade if self.state == "parent" else self.focus
+        self.interaction = CourseTool(
+            lessons, self.course_progress, lambda size: TEXT.font(size, symbol=True), self.persist, grade)
+
     def close_interaction(self) -> None:
         if self.interaction is not None:
             lesson = isinstance(self.interaction, PlaceValueLessonTool)
+            if isinstance(self.interaction, CourseTool):
+                pygame.key.stop_text_input()
             self.interaction.cancel_pointer()
             self.interaction = None
             if lesson:
@@ -1132,6 +1155,8 @@ class Game:
             self.report_grade = self.focus
             self.report_page = self.report_index = 0
             self.go("parent")
+        elif name == "academy":
+            self.open_academy()
         elif name == "expeditions":
             self.expedition_grade = self.focus if self.state == "select" else self.session.grade
             self.expedition_focus = 0
@@ -1267,7 +1292,9 @@ class Game:
             self.persist()
             self.go("select")
         elif self.state == "select":
-            if key == pygame.K_p:
+            if key == pygame.K_c:
+                self.on_button("academy")
+            elif key == pygame.K_p:
                 self.on_button("parent")
             elif key == pygame.K_e:
                 self.on_button("expeditions")
@@ -1882,6 +1909,13 @@ class Game:
     def handle_event(self, event: pygame.event.Event) -> bool:
         if event.type == pygame.QUIT:
             return False
+        if isinstance(self.interaction, CourseTool):
+            if event.type == pygame.TEXTINPUT:
+                self.interaction.text_input(event.text)
+                return True
+            if event.type == pygame.MOUSEWHEEL:
+                self.interaction.wheel(event.y)
+                return True
         if event.type == pygame.KEYDOWN:
             return self.handle_key(event.key)
         if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
