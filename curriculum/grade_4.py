@@ -1,6 +1,9 @@
 from .core import Skill, q, pick, near, fmt_fraction, fmt_mixed, fmt_decimal, fmt_money, fmt_int, fmt_signed, superscript, term, const, ordinal
 import random
 from fractions import Fraction
+from manipulatives import FractionStrip, FractionStripSpec
+
+FRACTION_PARTS = (1, 2, 3, 4, 5, 6, 8, 9, 10, 12, 15, 16, 18, 20, 24, 32)
 
 
 def _g4_multiplicative(rng: random.Random) -> dict:
@@ -159,10 +162,12 @@ def _g4_equivalent_fraction(rng: random.Random) -> dict:
     n = rng.randint(1, d - 1)
     k = rng.randint(2, 4)
     answer = f"{n*k}/{d*k}"
-    return q(f"Bolt needs a fraction equivalent to {n}/{d} with denominator {d*k}. Which one is it?",
+    data = q(f"Bolt needs a fraction equivalent to {n}/{d} with denominator {d*k}. Which one is it?",
              answer, f"Multiply top and bottom by {k}: {n}/{d} = {answer}.",
              "Multiply numerator and denominator by the same number.",
              [f"{n*k+1}/{d*k}", f"{n*k-1}/{d*k}", f"{n*k+2}/{d*k}", f"{n*k+3}/{d*k}"])
+    data["fraction_interaction"] = FractionStripSpec(FractionStrip(n, d), FractionStrip(0, d*k), FRACTION_PARTS)
+    return data
 
 def _g4_compare_fraction(rng: random.Random) -> dict:
     d1, d2 = rng.choice((2, 3, 4, 5, 6, 8)), rng.choice((2, 3, 4, 5, 6, 8))
@@ -173,9 +178,11 @@ def _g4_compare_fraction(rng: random.Random) -> dict:
         d2 = d1
         a = b = Fraction(n1, d1)
     symbol = "<" if a < b else "=" if a == b else ">"
-    return pick(f"Compare {n1}/{d1} and {n2}/{d2}.", symbol,
+    data = pick(f"Compare {n1}/{d1} and {n2}/{d2}.", symbol,
                 [n for n in ("<", "=", ">", "cannot compare") if n != symbol][:3],
                 f"{n1}/{d1} {symbol} {n2}/{d2}.", "Use common denominators or benchmark fractions.")
+    data["fraction_interaction"] = FractionStripSpec(FractionStrip(n1, d1), FractionStrip(n2, d2), FRACTION_PARTS)
+    return data
 
 
 def _g4_add_fraction(rng: random.Random) -> dict:

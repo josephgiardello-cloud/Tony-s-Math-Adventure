@@ -122,19 +122,29 @@ class QuestionGenerationTests(unittest.TestCase):
                         if grade < len(MAX_CHOICE) and value is not None:
                             self.assertLessEqual(abs(value), MAX_CHOICE[grade], f"{label}: {choice}")
 
-    def test_session_deals_every_skill_before_repeating(self):
+    def test_successful_new_learner_explores_unpractised_skills(self):
         s = ma.MathSession(grade=3, seed=9)
         skills = ma.GRADE_SKILLS[3]
         seen = []
         for _ in range(len(skills)):
             seen.append(s.question.skill)
-            s.next_question()
+            s.submit(s.question.answer)
+            if s.chapter_complete:
+                s.start_next_chapter()
+            else:
+                s.next_question()
         self.assertEqual(sorted(seen), sorted(skills))
 
     def test_same_seed_gives_same_question(self):
         a = ma.generate_question(5, random.Random(42))
         b = ma.generate_question(5, random.Random(42))
         self.assertEqual(a, b)
+
+    def test_nonlinear_question_keeps_distinct_linear_distractors_when_random_one_matches_a_fixed_one(self):
+        question = ma.generate_question(8, random.Random(477), "Linear Vs Nonlinear")
+        self.assertIn(question.answer, ("y = x²", "y = 1/x", "y = √x"))
+        self.assertEqual(len(set(question.choices)), 4)
+        self.assertEqual(sum(ma.answers_match(c, question.answer) for c in question.choices), 1)
 
     def test_invalid_grade_or_skill_raises(self):
         with self.assertRaises(ValueError):

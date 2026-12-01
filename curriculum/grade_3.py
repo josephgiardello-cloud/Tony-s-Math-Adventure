@@ -1,6 +1,9 @@
 from .core import Skill, q, pick, near, fmt_fraction, fmt_mixed, fmt_decimal, fmt_money, fmt_int, fmt_signed, superscript, term, const, ordinal
 import random
 from fractions import Fraction
+from manipulatives import FractionStrip, FractionStripSpec
+
+FRACTION_PARTS = (1, 2, 3, 4, 6, 8)
 
 
 def _g3_multiply(rng: random.Random) -> dict:
@@ -101,9 +104,11 @@ def _g3_multiply_tens(rng: random.Random) -> dict:
 
 def _g3_unit_fraction(rng: random.Random) -> dict:
     d = rng.choice((2, 3, 4, 6, 8))
-    return q(f"A treasure map is cut into {d} equal parts. What fraction is 1 part?", f"1/{d}",
+    data = q(f"A treasure map is cut into {d} equal parts. What fraction is 1 part?", f"1/{d}",
              f"One of {d} equal parts is 1/{d}.", "A unit fraction has 1 for the top number.",
              [f"1/{other}" for other in (2, 3, 4, 6, 8) if other != d], ("fraction", 1, d))
+    data["fraction_interaction"] = FractionStripSpec(FractionStrip(1, d), FractionStrip(0, d), FRACTION_PARTS)
+    return data
 
 
 def _g3_fraction_line(rng: random.Random) -> dict:
@@ -119,9 +124,11 @@ def _g3_fraction_line(rng: random.Random) -> dict:
 def _g3_equivalent(rng: random.Random) -> dict:
     n, d, k = rng.choice(((1, 2, 2), (1, 2, 3), (1, 2, 4), (1, 3, 2), (2, 3, 2), (1, 4, 2), (3, 4, 2)))
     answer = f"{n*k}/{d*k}"
-    return q(f"Polly shades {n}/{d} of a map. Which DIFFERENT fraction equals it?", answer,
+    data = q(f"Polly shades {n}/{d} of a map. Which DIFFERENT fraction equals it?", answer,
              f"Multiply top and bottom by {k}: {n}/{d} = {answer}.", "Multiply the numerator and denominator by the same number.",
              [f"{i}/{den}" for den in (2, 3, 4, 6, 8) for i in range(1, den) if Fraction(i, den) != Fraction(n, d)], ("fraction", n, d))
+    data["fraction_interaction"] = FractionStripSpec(FractionStrip(n, d), FractionStrip(0, d*k), FRACTION_PARTS)
+    return data
 
 
 def _g3_compare(rng: random.Random) -> dict:
@@ -133,9 +140,11 @@ def _g3_compare(rng: random.Random) -> dict:
         n1 = n2 = rng.randint(1, min(d1, d2)-1)
     a, b = Fraction(n1, d1), Fraction(n2, d2)
     symbol = "<" if a < b else ">" if a > b else "="
-    return pick(f"Which symbol compares {n1}/{d1} and {n2}/{d2}?", symbol,
+    data = pick(f"Which symbol compares {n1}/{d1} and {n2}/{d2}?", symbol,
                 [v for v in ("<", "=", ">", "cannot compare") if v != symbol],
                 f"{n1}/{d1} {symbol} {n2}/{d2}.", "Compare equal-sized parts or equal numerators.")
+    data["fraction_interaction"] = FractionStripSpec(FractionStrip(n1, d1), FractionStrip(n2, d2), FRACTION_PARTS)
+    return data
 
 
 def _g3_whole_fraction(rng: random.Random) -> dict:

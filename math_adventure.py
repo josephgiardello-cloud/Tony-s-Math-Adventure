@@ -10,10 +10,21 @@ imported and tested headlessly. The pygame front end lives in game_ui.py.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from collections.abc import Callable
+import hashlib
 import os
 import random
+import time
+import uuid
+from typing import TypedDict
 
 from curriculum import CURRICULUM, answers_match, finalize, normalize_answer  # noqa: F401 (re-exported)
+from curriculum.place_value import question as place_value_question
+from curriculum.arithmetic import PREREQUISITES, question as arithmetic_question
+from learning import CATALOG, MISCONCEPTION_HINTS, LearnerProfile, Selection, skill_key, structure_for
+from manipulatives import ArithmeticSpec, BaseTenBoard, BaseTenSpec, FractionStripSpec
+from lessons import arithmetic_strategy
+from expeditions import LOCATION_BY_KEY, Location
 
 # ---------------------------------------------------------------------------
 # Shared-universe contract. Keep these identifiers stable when a launcher or
@@ -22,7 +33,7 @@ from curriculum import CURRICULUM, answers_match, finalize, normalize_answer  # 
 UNIVERSE_ID = "tony-adventure-universe"
 GAME_ID = "math-adventure"
 GAME_TITLE = "Tony's Math Adventure"
-GAME_VERSION = "0.4.0"
+GAME_VERSION = "0.5.0"
 PLAYER_NAME = "Tony"
 
 QUESTIONS_PER_CHAPTER = 6
@@ -40,7 +51,26 @@ GRADE_NAMES = (
 GRADE_BADGES = ("K", "1", "2", "3", "4", "5", "6", "7", "8")
 
 
-def _world(world_id, grade, name, tagline, accent, companion, species, intro, beats, finale, cheers, encourages):
+class WorldSpec(TypedDict):
+    id: str
+    grade: int
+    name: str
+    tagline: str
+    accent: tuple[int, int, int]
+    companion: str
+    species: str
+    intro: str
+    beats: tuple[str, ...]
+    finale: str
+    cheers: tuple[str, ...]
+    encourages: tuple[str, ...]
+    background: str
+    character: str
+
+
+def _world(world_id: str, grade: int, name: str, tagline: str, accent: tuple[int, int, int],
+           companion: str, species: str, intro: str, beats: tuple[str, ...], finale: str,
+           cheers: tuple[str, ...], encourages: tuple[str, ...]) -> WorldSpec:
     return {
         "id": world_id,
         "grade": grade,
@@ -221,6 +251,22 @@ class MathQuestion:
     choices: tuple = ()
     visual: tuple = ()
     standard: str = ""
+    difficulty: int = 1
+    representation: str = "text"
+    structure: str = ""
+    misconceptions: tuple[tuple[str, str], ...] = ()
+    interaction: BaseTenSpec | None = None
+    fraction_interaction: FractionStripSpec | None = None
+    arithmetic: ArithmeticSpec | None = None
+
+    @property
+    def fingerprint(self) -> str:
+        return hashlib.sha256(repr((self.prompt, self.visual)).encode("utf-8")).hexdigest()
+
+    def hint_for(self, answer: str) -> str:
+        category = next((category for choice, category in self.misconceptions
+                         if answers_match(choice, answer)), "")
+        return MISCONCEPTION_HINTS.get(category, self.hint)
 
 
 # ---------------------------------------------------------------------------
@@ -231,13 +277,18 @@ GRADE_SKILLS = tuple(tuple(skill.name for skill in skills) for skills in CURRICU
 GRADE_STANDARDS = tuple({skill.name: skill.standard for skill in skills} for skills in CURRICULUM)
 
 
-def world_for_grade(grade: int) -> dict:
+class IndependentPracticeError(ValueError):
+    """A fresh assessment could not be generated without repeating instruction."""
+
+
+def world_for_grade(grade: int) -> WorldSpec:
     if not 0 <= grade < len(WORLDS):
         raise ValueError(f"grade must be between 0 and {len(WORLDS) - 1}")
     return WORLDS[grade]
 
 
-def generate_question(grade: int, rng: random.Random | None = None, skill: str | None = None) -> MathQuestion:
+def generate_question(grade: int, rng: random.Random | None = None, skill: str | None = None, *,
+                      difficulty: int | None = None, representation: str | None = None) -> MathQuestion:
     """Generate a themed multiple-choice question for a grade (0 = Kindergarten)."""
     world = world_for_grade(grade)
     rng = rng or random.Random()
@@ -249,11 +300,29 @@ def generate_question(grade: int, rng: random.Random | None = None, skill: str |
         if not matches:
             raise ValueError(f"unknown skill {skill!r} for grade {grade}")
         chosen = matches[0]
-    data = chosen.generate(rng)
+    spec = CATALOG[skill_key(grade, chosen.name)]
+    if difficulty is not None and not 1 <= difficulty <= spec.max_difficulty:
+        raise ValueError(f"unsupported difficulty for {chosen.name}")
+    if representation is not None and representation not in spec.representations:
+        raise ValueError(f"unsupported representation for {chosen.name}")
+    if (grade, chosen.name) in PREREQUISITES:
+        data = arithmetic_question(rng, grade, chosen.name, difficulty or 1,
+                                   representation or spec.representations[0])
+    elif spec.max_difficulty > 1 and difficulty is not None:
+        data = place_value_question(rng, grade, difficulty, representation or "blocks")
+    else:
+        data = chosen.generate(rng)
     return MathQuestion(
         grade=grade, world_id=world["id"], skill=chosen.name, prompt=data["prompt"], answer=data["answer"],
         explanation=data["explanation"], hint=data["hint"], choices=finalize(data, rng),
         visual=tuple(data["visual"]), standard=chosen.standard,
+        difficulty=difficulty or 1,
+        representation=data.get("representation", str(data["visual"][0]) if data["visual"] else "text"),
+        structure=data.get("structure", structure_for(data["prompt"])),
+        misconceptions=tuple(data.get("misconceptions", {}).items()),
+        interaction=data.get("interaction"),
+        fraction_interaction=data.get("fraction_interaction"),
+        arithmetic=data.get("arithmetic"),
     )
 
 
@@ -265,15 +334,24 @@ def generate_question(grade: int, rng: random.Random | None = None, skill: str |
 class MathSession:
     grade: int = 0
     seed: int | None = None
+    learner: LearnerProfile = field(default_factory=LearnerProfile)
+    wall_clock: Callable[[], float] = field(default=time.time, repr=False)
+    timer: Callable[[], float] = field(default=time.monotonic, repr=False)
+    location_id: str | None = None
     rng: random.Random = field(init=False, repr=False)
     question: MathQuestion = field(init=False)
 
     def __post_init__(self):
+        if self.location_id is not None:
+            if self.location_id not in LOCATION_BY_KEY or LOCATION_BY_KEY[self.location_id].grade != self.grade:
+                raise ValueError("unknown expedition or expedition grade mismatch")
         self.rng = random.Random(self.seed)
         self.set_grade(self.grade)
 
     def set_grade(self, grade: int) -> None:
         world_for_grade(grade)
+        if grade != self.grade:
+            self.location_id = None
         self.grade = grade
         self.total_stars = 0
         self.correct = 0
@@ -282,8 +360,7 @@ class MathSession:
         self.best_streak = 0
         self.chapter = 1
         self.skill_stats: dict[str, list[int]] = {}
-        self.skill_deck: list[str] = []
-        self.question = None
+        self.recent_skills: list[str] = []
         self._start_chapter_state()
         self.next_question()
 
@@ -293,8 +370,20 @@ class MathSession:
         self.chapter_first_try = 0
 
     @property
-    def world(self) -> dict:
-        return WORLDS[self.grade]
+    def world(self) -> WorldSpec:
+        base = WORLDS[self.grade]
+        location = self.location
+        if location is None:
+            return base
+        return {**base, "intro": location.intro, "beats": location.beats, "finale": location.finale}
+
+    @property
+    def location(self) -> Location | None:
+        return LOCATION_BY_KEY[self.location_id] if self.location_id is not None else None
+
+    @property
+    def title(self) -> str:
+        return self.location.name if self.location is not None else self.world["name"]
 
     @property
     def accuracy(self) -> float:
@@ -321,24 +410,118 @@ class MathSession:
         return self.world["beats"][min(self.story_progress, QUESTIONS_PER_CHAPTER) - 1]
 
     def next_question(self) -> None:
-        """Deal the next skill from a shuffled deck so every standard in the grade gets practice."""
-        previous = getattr(self, "question", None)
-        if not self.skill_deck:
-            self.skill_deck = list(GRADE_SKILLS[self.grade])
-            self.rng.shuffle(self.skill_deck)
-            if previous is not None and len(self.skill_deck) > 1 and self.skill_deck[-1] == previous.skill:
-                self.skill_deck[0], self.skill_deck[-1] = self.skill_deck[-1], self.skill_deck[0]
-        skill = self.skill_deck.pop()
-        for _ in range(8):
-            question = generate_question(self.grade, self.rng, skill)
-            if previous is None or question.prompt != previous.prompt:
-                break
-        self.question = question
+        """Balance new skills, support and due reviews using persisted evidence."""
+        now = self.wall_clock()
+        selection = self.learner.select(self.grade, self.rng, now, self.recent_skills)
+        self._new_question(selection, now)
+
+    def start_independent_practice(self, excluded_numbers: tuple[int, ...]) -> None:
+        """A fresh same-skill check after instruction, never a delayed-retention check."""
+        q = self.question
+        if q.interaction is None or self.chapter_complete:
+            raise ValueError("independent lesson practice requires an active place-value question")
+        excluded = (*excluded_numbers, BaseTenBoard(q.interaction).total)
+        self._new_question(Selection(CATALOG[skill_key(q.grade, q.skill)], "After lesson"),
+                           self.wall_clock(), excluded_numbers=excluded)
+
+    def start_arithmetic_practice(self, examples: tuple[ArithmeticSpec, ...],
+                                  excluded_results: tuple[int, ...]) -> None:
+        """Check the same strategy with an unseen fact and an unrevealed result."""
+        q = self.question
+        if q.arithmetic is None or arithmetic_strategy(q.arithmetic) is None or self.chapter_complete:
+            raise ValueError("independent arithmetic practice requires an active strategy question")
+        self._new_question(
+            Selection(CATALOG[skill_key(q.grade, q.skill)], "After lesson"), self.wall_clock(),
+            excluded_arithmetic=(*examples, q.arithmetic),
+            excluded_results=(*excluded_results, q.arithmetic.result))
+
+    def _new_question(self, selection: Selection, now: float, *,
+                      excluded_numbers: tuple[int, ...] = (),
+                      excluded_arithmetic: tuple[ArithmeticSpec, ...] = (),
+                      excluded_results: tuple[int, ...] = ()) -> None:
+        spec = selection.spec
+        progress = self.learner.progress(spec.key)
+        recent = progress.recent[-6:]
+        representation = None
+        if spec.representations:
+            previous = recent[-1].representation if recent else None
+            alternatives = [r for r in spec.representations if r != previous]
+            representation = self.rng.choice(alternatives or list(spec.representations))
+        candidates = [generate_question(spec.grade, self.rng, spec.name, difficulty=progress.level,
+                                       representation=representation) for _ in range(16)]
+        if excluded_numbers or excluded_arithmetic:
+            facts = {problem.fact_key for problem in excluded_arithmetic}
+            strategy = arithmetic_strategy(excluded_arithmetic[-1]) if excluded_arithmetic else None
+
+            def fresh(candidate: MathQuestion) -> bool:
+                if excluded_arithmetic:
+                    problem = candidate.arithmetic
+                    return (problem is not None and arithmetic_strategy(problem) == strategy
+                            and problem.fact_key not in facts and problem.result not in excluded_results)
+                return (candidate.interaction is not None
+                        and BaseTenBoard(candidate.interaction).total not in excluded_numbers)
+
+            candidates = [q for q in candidates if fresh(q)]
+            for _ in range(128):
+                if candidates:
+                    break
+                candidate = generate_question(spec.grade, self.rng, spec.name, difficulty=progress.level,
+                                              representation=representation)
+                if fresh(candidate):
+                    candidates.append(candidate)
+            if not candidates:
+                raise IndependentPracticeError("could not generate a fresh independent lesson problem")
+        fingerprints = {e.fingerprint for e in recent}
+        last_structure = recent[-1].structure if recent else ""
+        self.question = max(candidates, key=lambda q: (
+            q.fingerprint not in fingerprints, q.structure != last_structure))
+        self.selection_reason = selection.reason
+        self.retention_question = not (excluded_numbers or excluded_arithmetic) and progress.is_retention(spec, now)
+        self.recent_skills.append(spec.key)
+        del self.recent_skills[:-3]
+        self.question_id = uuid.uuid4().hex
+        self.assisted = False
+        self.response_seconds = 0.0
+        self._timing_since = self.timer()
+        self._elapsed = 0.0
         self.tries_left = MAX_TRIES
         self.wrong_choices: set[str] = set()
         self.solved = False
         self.revealed = False
         self.last_stars = 0
+
+    def pause_timing(self) -> None:
+        if self._timing_since is not None:
+            self._elapsed += max(0.0, self.timer() - self._timing_since)
+            self._timing_since = None
+
+    def resume_timing(self) -> None:
+        if self._timing_since is None and not self.solved:
+            self._timing_since = self.timer()
+
+    def use_hint(self) -> None:
+        if not self.solved:
+            self.assisted = True
+
+    def _record_response(self, answer: str, correct: bool) -> None:
+        elapsed = self._elapsed
+        if self._timing_since is not None:
+            elapsed += max(0.0, self.timer() - self._timing_since)
+        seconds = max(0.0, elapsed - self.response_seconds)
+        self.response_seconds = elapsed
+        q = self.question
+        category = next((category for choice, category in q.misconceptions
+                         if answers_match(choice, answer)), "") if not correct else ""
+        self.learner.record(
+            skill_key(q.grade, q.skill), self.question_id, timestamp=self.wall_clock(), prompt=q.prompt,
+            solution=q.answer, explanation=q.explanation, difficulty=q.difficulty,
+            representation=q.representation, structure=q.structure,
+            fingerprint=q.fingerprint,
+            assisted=self.assisted, retention=self.retention_question, answer=answer, correct=correct,
+            seconds=seconds, finished=self.solved, misconception=category,
+        )
+        if self.solved:
+            self.pause_timing()
 
     def submit(self, answer: str) -> str:
         """Returns 'correct', 'retry', 'reveal', or 'ignored'."""
@@ -359,6 +542,7 @@ class MathSession:
             self.best_streak = max(self.best_streak, self.streak)
             self.story_progress += 1
             self.solved = True
+            self._record_response(answer, True)
             return "correct"
         self.wrong_choices.add(answer)
         self.streak = 0
@@ -366,7 +550,9 @@ class MathSession:
         if self.tries_left <= 0:
             self.solved = True
             self.revealed = True
+            self._record_response(answer, False)
             return "reveal"
+        self._record_response(answer, False)
         return "retry"
 
     def start_next_chapter(self) -> None:

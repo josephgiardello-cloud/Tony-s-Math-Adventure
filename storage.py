@@ -1,0 +1,119 @@
+"""Versioned local saves with atomic replacement and a last-good backup."""
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+import tempfile
+
+from learning import JSONValue, LearnerProfile
+from expeditions import ExpeditionProgress
+
+SCHEMA_VERSION = 3
+
+
+class SaveError(Exception):
+    pass
+
+
+class SaveVersionError(SaveError):
+    pass
+
+
+def new_save() -> dict[str, JSONValue]:
+    return {"schema_version": SCHEMA_VERSION, "worlds": {}, "stars": 0, "learning": {},
+            "expeditions": ExpeditionProgress().to_data()}
+
+
+def validate_save(data: JSONValue) -> dict[str, JSONValue]:
+    if not isinstance(data, dict):
+        raise ValueError("save must be a JSON object")
+    version = data.get("schema_version", 1)
+    if type(version) is not int or version < 1:
+        raise ValueError("invalid save version")
+    if version > SCHEMA_VERSION:
+        raise SaveVersionError("This save needs a newer game. Saving is disabled to protect it.")
+    stars, worlds = data.get("stars", 0), data.get("worlds", {})
+    if type(stars) is not int or stars < 0 or not isinstance(worlds, dict):
+        raise ValueError("invalid world progress")
+    for record in worlds.values():
+        if not isinstance(record, dict):
+            raise ValueError("invalid world record")
+        best, chapters = record.get("best", 0), record.get("chapters", 0)
+        if type(best) is not int or not 0 <= best <= 3 or type(chapters) is not int or chapters < 0:
+            raise ValueError("invalid world rating or chapter count")
+    learning = data.get("learning", {})
+    LearnerProfile.from_data(learning)
+    expeditions = data.get("expeditions", {"skills": []}) if version < 3 else data.get("expeditions")
+    ExpeditionProgress.from_data(expeditions)
+    return dict(data, schema_version=SCHEMA_VERSION, stars=stars, worlds=worlds, learning=learning,
+                expeditions=expeditions)
+
+
+class SaveStore:
+    def __init__(self, path: str | Path):
+        self.path = Path(path)
+        self.backup = self.path.with_name(self.path.name + ".bak")
+        self.notice = ""
+        self.blocked = False
+        self.recovered = False
+
+    @staticmethod
+    def _read(path: Path) -> dict[str, JSONValue]:
+        try:
+            with path.open(encoding="utf-8") as handle:
+                return validate_save(json.load(handle))
+        except (OSError, ValueError) as error:
+            raise SaveError(f"Cannot read {path.name}: {error}") from error
+
+    def load(self) -> dict[str, JSONValue]:
+        try:
+            if not self.path.exists() and not self.backup.exists():
+                return new_save()
+            try:
+                return self._read(self.path)
+            except SaveVersionError:
+                raise
+            except SaveError as primary_error:
+                try:
+                    data = self._read(self.backup)
+                except SaveError as backup_error:
+                    raise SaveError(f"{primary_error}. Backup unavailable: {backup_error}") from backup_error
+                self.notice = "Save recovered from backup. The most recent changes may be missing."
+                self.recovered = True
+                return data
+        except SaveError:
+            self.blocked = True
+            raise
+
+    @staticmethod
+    def _atomic_write(path: Path, text: str) -> None:
+        temp = None
+        try:
+            with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent,
+                                             prefix=path.name + ".", suffix=".tmp", delete=False) as handle:
+                temp = Path(handle.name)
+                handle.write(text)
+                handle.flush()
+                os.fsync(handle.fileno())
+            os.replace(temp, path)
+        finally:
+            if temp is not None and temp.exists():
+                temp.unlink()
+
+    def write(self, data: dict[str, JSONValue]) -> None:
+        if self.blocked:
+            raise SaveError("Saving is disabled because the existing save could not be safely loaded.")
+        try:
+            current = validate_save(data)
+            text = json.dumps(current, indent=2, allow_nan=False)
+            if self.path.exists() and not self.recovered:
+                previous = self._read(self.path)
+                self._atomic_write(self.backup, json.dumps(previous, indent=2, allow_nan=False))
+            self._atomic_write(self.path, text)
+            self.recovered = False
+        except SaveVersionError:
+            self.blocked = True
+            raise
+        except (OSError, ValueError) as error:
+            raise SaveError(f"Could not save progress: {error}") from error

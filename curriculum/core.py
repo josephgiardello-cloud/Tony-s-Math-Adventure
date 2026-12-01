@@ -58,10 +58,14 @@ Visual vocabulary (the optional ``visual`` tuple, drawn by game_ui.py in a
 from __future__ import annotations
 
 from dataclasses import dataclass
+from collections.abc import Iterable
 from fractions import Fraction
 import random
 import re
-from typing import Callable
+from typing import TYPE_CHECKING, Callable, TypedDict
+
+if TYPE_CHECKING:
+    from manipulatives import ArithmeticSpec, BaseTenSpec, FractionStripSpec
 
 CHOICE_COUNT = 4
 
@@ -227,7 +231,26 @@ def near(value: int, rng: random.Random, spread=(1, 2, 10), allow_negative=False
     return [value + offset for offset in offsets if allow_negative or value + offset >= 0]
 
 
-def q(prompt, answer, explanation, hint, distractors, visual=()) -> dict:
+class QuestionFields(TypedDict):
+    prompt: str
+    answer: str
+    explanation: str
+    hint: str
+    distractors: list[str]
+    visual: tuple[object, ...]
+
+
+class QuestionData(QuestionFields, total=False):
+    representation: str
+    structure: str
+    misconceptions: dict[str, str]
+    interaction: BaseTenSpec
+    fraction_interaction: FractionStripSpec
+    arithmetic: ArithmeticSpec
+
+
+def q(prompt: str, answer: object, explanation: str, hint: str,
+      distractors: Iterable[object], visual: tuple[object, ...] = ()) -> QuestionData:
     """A question whose wrong choices are drawn (in order) from `distractors`.
 
     Duplicates and anything equivalent to the answer are skipped. For whole-number

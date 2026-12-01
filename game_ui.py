@@ -9,7 +9,7 @@ from __future__ import annotations
 import array
 import asyncio
 import hashlib
-import json
+import logging
 import math
 import os
 import random
@@ -17,6 +17,7 @@ import re
 import subprocess
 import sys
 import threading
+import time
 
 import pygame
 
@@ -27,6 +28,14 @@ except ImportError:
 
 import math_adventure as ma
 import visuals
+from fraction_ui import FractionStripTool
+from interaction_ui import BaseTenTool, MathTool, Point
+from learning import MISCONCEPTIONS, LearnerProfile
+from lesson_ui import PlaceValueLessonTool
+from lessons import ArithmeticLesson, arithmetic_lesson, place_value_lesson
+from expeditions import LOCATIONS, LOCATION_BY_KEY, ExpeditionProgress, Location
+from manipulatives import BaseTenBoard, FractionStripBoard
+from storage import SaveError, SaveStore, new_save
 
 W, H = 1920, 1080
 FPS = 60
@@ -646,23 +655,6 @@ class Speaker:
         self.proc = None
 
 
-def load_save():
-    try:
-        with open(SAVE_PATH, encoding="utf-8") as handle:
-            data = json.load(handle)
-            return data if isinstance(data, dict) else {}
-    except (OSError, ValueError):
-        return {}
-
-
-def write_save(data):
-    try:
-        with open(SAVE_PATH, "w", encoding="utf-8") as handle:
-            json.dump(data, handle, indent=2)
-    except OSError:
-        pass
-
-
 # ---------------------------------------------------------------------------
 # Assets
 # ---------------------------------------------------------------------------
@@ -758,7 +750,21 @@ class Game:
             pass
         self.sound = Sound()
         self.speaker = Speaker()
-        self.save = load_save()
+        self.store = SaveStore(SAVE_PATH)
+        self.save_notice = ""
+        try:
+            self.save = self.store.load()
+            self.save_notice = self.store.notice
+        except SaveError as error:
+            logging.error("Cannot load learning progress: %s", error)
+            self.save = new_save()
+            self.save_notice = f"Practice is temporary; saving is disabled. {error}"
+        self.learner = LearnerProfile.from_data(self.save["learning"])
+        self.expeditions = ExpeditionProgress.from_data(self.save["expeditions"])
+        self.recent_unlocks: tuple[Location, ...] = ()
+        self.expedition_grade = 0
+        self.expedition_focus = 0
+        self.expedition_notice = ""
         self.particles = Particles()
         self.backdrop_confetti = Particles()
         self.t = 0.0
@@ -780,12 +786,23 @@ class Game:
         self.shown_stars = 0
         self.star_pop = 0.0
         self.feedback = None
+        self.interaction: MathTool | None = None
+        self.blocks_tool: BaseTenTool | None = None
+        self.lesson_tool: PlaceValueLessonTool | None = None
+        self.fraction_tool: FractionStripTool | None = None
+        self.window_focused = True
         self.complete_start = 0.0
         self.select_bg = vertical_gradient((W, H), (92, 60, 200), (40, 150, 220))
         self.bokeh = [(random.uniform(0, W), random.uniform(0, H), random.uniform(30, 140), random.uniform(.2, .8)) for _ in range(26)]
         self.bottom_shade = alpha_gradient((W, 460), (20, 10, 50), 0, 190)
         self.top_shade = alpha_gradient((W, 220), (20, 10, 50), 150, 0)
         self.cards = [self._build_card(world) for world in ma.WORLDS]
+        self.report_grade = 0
+        self.report_page = 0
+        self.report_index = 0
+        self.go("select")
+        if self.expeditions.refresh(self.learner):
+            self.persist()
 
     # ---- layout helpers --------------------------------------------------
     def _build_card(self, world):
@@ -798,13 +815,51 @@ class Game:
         return round_corners(card, 32)
 
     def go(self, state):
+        self.close_interaction()
+        self.blocks_tool = None
+        self.lesson_tool = None
+        self.fraction_tool = None
+        if self.state == "play" and state != "play" and self.session is not None:
+            self.session.pause_timing()
         self.state = state
         self.fade = 1.0
         self.particles.items.clear()
         self.backdrop_confetti.items.clear()
         self.star_flights = []
         self.buttons = {}
-        if state == "intro":
+        if state == "select":
+            self.buttons = {
+                "parent": Button((1560, 28, 320, 72), "Parent report", WHITE, INK, size=34),
+                "expeditions": Button((50, 154, 340, 64), "Expeditions", GOLD, INK, size=32),
+            }
+        elif state == "expeditions":
+            self.speaker.stop()
+            self.expedition_notice = ""
+            self.buttons = {
+                "back": Button((1690, 32, 180, 76), "Back", WHITE, INK, size=38),
+                "expedition_grade_prev": Button((70, 165, 76, 76), "<", WHITE, INK, size=38),
+                "expedition_grade_next": Button((690, 165, 76, 76), ">", WHITE, INK, size=38),
+                "practice": Button((1430, 165, 420, 76), "Play this grade", GREEN, WHITE, size=38),
+            }
+            for location in self.expedition_locations():
+                rect = self.expedition_rect(location.required - 1)
+                needed = location.required - self.expeditions.count(location.grade)
+                self.buttons[f"visit:{location.key}"] = Button(
+                    (rect.x + 30, rect.y + 550, 500, 66),
+                    "Visit location" if self.expeditions.unlocked(location) else
+                    f"{needed} more skill {'mark' if needed == 1 else 'marks'}",
+                    GREEN if self.expeditions.unlocked(location) else (225, 222, 237),
+                    WHITE if self.expeditions.unlocked(location) else INK, size=32)
+        elif state == "parent":
+            self.speaker.stop()
+            self.buttons = {
+                "back": Button((1690, 32, 180, 76), "Back", WHITE, INK, size=38),
+                "report_grade_prev": Button((70, 258, 70, 64), "<", WHITE, INK, size=38),
+                "report_grade_next": Button((440, 258, 70, 64), ">", WHITE, INK, size=38),
+                "report_page_prev": Button((740, 258, 70, 64), "<", WHITE, INK, size=38),
+                "report_page_next": Button((1060, 258, 70, 64), ">", WHITE, INK, size=38),
+            }
+        elif state == "intro":
             world = self.session.world
             self.buttons = {
                 "back": Button((40, 36, 104, 104), icon="back", color=WHITE, text_color=INK, round_button=True),
@@ -814,6 +869,7 @@ class Game:
             self.set_bubble(world["intro"], speak=self.session.grade <= 1)
             self.buttons["go"].pulse = True
         elif state == "play":
+            self.session.resume_timing()
             self.buttons = {
                 "home": Button((40, 36, 104, 104), icon="home", color=WHITE, text_color=INK, round_button=True),
                 "sound": Button((1776, 36, 104, 104), icon="speaker", color=WHITE, text_color=INK, round_button=True),
@@ -821,17 +877,21 @@ class Game:
                 "read": Button((1520, 200, 90, 76), icon="speaker", color=(120, 200, 255), text_color=WHITE, radius=38),
             }
             self.shown_stars = self.session.total_stars
-            self.set_bubble(f"Let's go, {ma.PLAYER_NAME}! Solve this puzzle to start our adventure!")
+            self.set_bubble(self.session.story_line if self.session.location is not None else
+                            f"Let's go, {ma.PLAYER_NAME}! Solve this puzzle to start our adventure!")
             self.new_question_ui()
         elif state == "complete":
             self.complete_start = self.t
             self.popped_stars = set()
             self.sound.play("complete")
             self.buttons = {
-                "next": Button((1000, 900, 440, 130), "Keep going!", GREEN, size=54, icon="arrow"),
+                ("expeditions" if self.session.location is not None else "next"):
+                    Button((1000, 900, 440, 130),
+                           "More routes" if self.session.location is not None else "Keep going!",
+                           GREEN, size=54, icon="arrow"),
                 "worlds": Button((1470, 900, 380, 130), "Worlds", (120, 110, 240), size=54, icon="grid"),
             }
-            self.buttons["next"].pulse = True
+            self.buttons["expeditions" if self.session.location is not None else "next"].pulse = True
             self._record_progress()
             self.set_bubble(self.session.world["finale"], speak=self.session.grade <= 1)
 
@@ -842,7 +902,18 @@ class Game:
         record["best"] = max(record.get("best", 0), session.chapter_rating)
         record["chapters"] = record.get("chapters", 0) + 1
         self.save["stars"] = self.save.get("stars", 0) + session.chapter_stars
-        write_save(self.save)
+        self.persist()
+
+    def persist(self):
+        self.recent_unlocks = self.expeditions.refresh(self.learner)
+        self.save["learning"] = self.learner.to_data()
+        self.save["expeditions"] = self.expeditions.to_data()
+        try:
+            self.store.write(self.save)
+            self.save_notice = self.store.notice
+        except SaveError as error:
+            logging.error("Progress was not saved: %s", error)
+            self.save_notice = f"Progress is not saved. {error}"
 
     def world_best(self, world_id):
         return self.save.get("worlds", {}).get(world_id, {}).get("best", 0)
@@ -854,6 +925,11 @@ class Game:
             self.speaker.say(text)
 
     def new_question_ui(self):
+        self.close_interaction()
+        self.blocks_tool = None
+        self.lesson_tool = None
+        self.fraction_tool = None
+        self.recent_unlocks = ()
         q = self.session.question
         self.feedback = None
         self.question_start = self.t
@@ -865,6 +941,16 @@ class Game:
             self.answer_buttons.append(button)
         self.buttons.pop("next", None)
         self.buttons["hint"].enabled = True
+        self.buttons.pop("blocks", None)
+        self.buttons.pop("learn", None)
+        self.buttons.pop("fractions", None)
+        if q.interaction is not None:
+            self.buttons["blocks"] = Button((492, 42, 104, 92), "Blocks", GOLD, INK, size=26, radius=28)
+        if (place_value_lesson(q.grade, q.skill) is not None
+                or arithmetic_lesson(q.grade, q.skill, q.arithmetic) is not None):
+            self.buttons["learn"] = Button((492, 172, 154, 48), "Learn", GREEN, WHITE, size=26, radius=18)
+        if q.fraction_interaction is not None:
+            self.buttons["fractions"] = Button((492, 172, 154, 48), "Fractions", GOLD, INK, size=26, radius=18)
         if self.session.grade <= 1 and not self.muted:
             self.read_question()
 
@@ -874,9 +960,111 @@ class Game:
         self.speaker.say(f"{q.prompt} Is it {', '.join(choices[:-1])}, or {choices[-1]}?")
 
     # ---- input -----------------------------------------------------------
-    def to_canvas(self, pos):
-        scale, ox, oy = self.view
+    def to_canvas(self, pos: Point) -> Point:
+        width, height = self.window.get_size()
+        scale = min(max(1, width) / W, max(1, height) / H)
+        ox = (width - max(1, int(W * scale))) // 2
+        oy = (height - max(1, int(H * scale))) // 2
         return ((pos[0] - ox) / scale, (pos[1] - oy) / scale)
+
+    def open_blocks(self) -> None:
+        session = self.session
+        if self.state != "play" or session is None or session.solved or self.interaction is not None:
+            return
+        spec = session.question.interaction
+        if spec is None:
+            return
+        if self.blocks_tool is None:
+            self.blocks_tool = BaseTenTool(BaseTenBoard(spec), TEXT.font, session.question.prompt)
+        self.speaker.stop()
+        session.use_hint()
+        self.blocks_tool.close_requested = False
+        self.interaction = self.blocks_tool
+
+    def open_fractions(self) -> None:
+        session = self.session
+        if self.state != "play" or session is None or session.solved or self.interaction is not None:
+            return
+        spec = session.question.fraction_interaction
+        if spec is None:
+            return
+        if self.fraction_tool is None:
+            self.fraction_tool = FractionStripTool(FractionStripBoard(spec), TEXT.font, session.question.prompt)
+        self.speaker.stop()
+        session.use_hint()
+        self.fraction_tool.close_requested = False
+        self.interaction = self.fraction_tool
+
+    def open_lesson(self) -> None:
+        session = self.session
+        if self.state != "play" or session is None or session.solved or self.interaction is not None:
+            return
+        q = session.question
+        lesson = place_value_lesson(q.grade, q.skill) or arithmetic_lesson(q.grade, q.skill, q.arithmetic)
+        if lesson is None:
+            return
+        if self.lesson_tool is None:
+            self.lesson_tool = PlaceValueLessonTool(lesson, TEXT.font, session.world["companion"])
+        self.speaker.stop()
+        session.use_hint()
+        session.pause_timing()
+        self.lesson_tool.close_requested = False
+        self.interaction = self.lesson_tool
+
+    def close_interaction(self) -> None:
+        if self.interaction is not None:
+            lesson = isinstance(self.interaction, PlaceValueLessonTool)
+            self.interaction.cancel_pointer()
+            self.interaction = None
+            if lesson:
+                self.speaker.stop()
+                if self.state == "play" and self.session is not None and self.window_focused:
+                    self.session.resume_timing()
+
+    def finish_interaction_input(self) -> None:
+        tool = self.interaction
+        if tool is None:
+            return
+        if isinstance(tool, PlaceValueLessonTool):
+            self.speaker.stop()
+            if tool.read_requested:
+                tool.read_requested = False
+                if self.muted:
+                    tool.message = "Sound is muted. Pause the lesson and press M to turn it on."
+                    tool.error = True
+                else:
+                    tool.message = "Let's read this step together."
+                    tool.error = False
+                    self.speaker.say(tool.narration)
+            if tool.practice_requested and self.session is not None:
+                try:
+                    if isinstance(tool.lesson, ArithmeticLesson):
+                        self.session.start_arithmetic_practice(tool.lesson.examples, tool.lesson.example_numbers)
+                    else:
+                        self.session.start_independent_practice(tool.lesson.example_numbers)
+                except ma.IndependentPracticeError as error:
+                    logging.error("Cannot start independent practice: %s", error)
+                    tool.practice_requested = tool.close_requested = False
+                    tool.message = "A fresh puzzle could not be prepared. Try again, or pause to return to your puzzle."
+                    tool.error = True
+                    return
+                self.close_interaction()
+                self.new_question_ui()
+                if not self.window_focused:
+                    self.session.pause_timing()
+                return
+        if tool.close_requested:
+            self.close_interaction()
+
+
+    def pointer_move(self, pos: Point) -> None:
+        if self.interaction is not None:
+            self.interaction.pointer_move(pos)
+
+    def pointer_up(self, pos: Point) -> None:
+        if self.interaction is not None:
+            self.interaction.pointer_up(pos)
+            self.finish_interaction_input()
 
     def card_rect(self, index):
         row, col = divmod(index, 3)
@@ -884,16 +1072,46 @@ class Game:
 
     def open_world(self, index):
         self.sound.play("whoosh")
-        self.session = ma.MathSession(grade=index)
+        self.session = ma.MathSession(grade=index, learner=self.learner)
+        self.session.pause_timing()
         self.go("intro")
 
-    def click(self, pos):
+    def expedition_locations(self) -> tuple[Location, ...]:
+        return tuple(location for location in LOCATIONS if location.grade == self.expedition_grade)
+
+    @staticmethod
+    def expedition_rect(index: int) -> pygame.Rect:
+        return pygame.Rect(70 + 610 * index, 300, 560, 640)
+
+    def open_location(self, key: str) -> None:
+        location = LOCATION_BY_KEY[key]
+        self.expedition_focus = location.required - 1
+        if not self.expeditions.unlocked(location):
+            needed = location.required - self.expeditions.count(location.grade)
+            self.expedition_notice = (f"Earn {needed} more skill {'mark' if needed == 1 else 'marks'} "
+                                      "in this grade. Ordinary practice is always open!")
+            return
+        self.sound.play("whoosh")
+        self.session = ma.MathSession(grade=location.grade, learner=self.learner, location_id=location.key)
+        self.session.pause_timing()
+        self.go("intro")
+
+    def click(self, pos: Point) -> None:
+        if self.interaction is not None:
+            self.interaction.pointer_down(pos)
+            return
         if self.state == "select":
             for i in range(len(ma.WORLDS)):
                 if self.card_rect(i).collidepoint(pos):
                     self.open_world(i)
                     return
-            return
+        if self.state == "parent":
+            for index in range(8):
+                if pygame.Rect(70, 378 + index * 58, 1060, 54).collidepoint(pos):
+                    row = self.report_page * 8 + index
+                    if row < len(ma.GRADE_SKILLS[self.report_grade]):
+                        self.report_index = row
+                    return
         for name, button in list(self.buttons.items()):
             if button.hit(pos):
                 self.sound.play("click")
@@ -908,7 +1126,31 @@ class Game:
     def on_button(self, name):
         if name in ("back", "home", "worlds"):
             self.speaker.stop()
+            self.persist()
             self.go("select")
+        elif name == "parent":
+            self.report_grade = self.focus
+            self.report_page = self.report_index = 0
+            self.go("parent")
+        elif name == "expeditions":
+            self.expedition_grade = self.focus if self.state == "select" else self.session.grade
+            self.expedition_focus = 0
+            self.go("expeditions")
+        elif name in ("expedition_grade_prev", "expedition_grade_next"):
+            self.expedition_grade = (self.expedition_grade + (1 if name.endswith("next") else -1)) % 9
+            self.expedition_focus = 0
+            self.go("expeditions")
+        elif name == "practice":
+            self.open_world(self.expedition_grade)
+        elif name.startswith("visit:"):
+            self.open_location(name.removeprefix("visit:"))
+        elif name in ("report_grade_prev", "report_grade_next"):
+            self.report_grade = (self.report_grade + (1 if name.endswith("next") else -1)) % 9
+            self.report_page = self.report_index = 0
+        elif name in ("report_page_prev", "report_page_next"):
+            pages = (len(ma.GRADE_SKILLS[self.report_grade]) + 7) // 8
+            self.report_page = (self.report_page + (1 if name.endswith("next") else -1)) % pages
+            self.report_index = self.report_page * 8
         elif name == "go":
             self.go("play")
         elif name == "read":
@@ -923,13 +1165,25 @@ class Game:
             if self.muted:
                 self.speaker.stop()
         elif name == "hint":
+            self.session.use_hint()
             self.set_bubble(f"Here's a clue: {self.session.question.hint}", speak=self.session.grade <= 1)
             self.buttons["hint"].enabled = False
+        elif name == "blocks":
+            self.open_blocks()
+        elif name == "learn":
+            self.open_lesson()
+        elif name == "fractions":
+            self.open_fractions()
         elif name == "next":
             self.advance()
 
     def advance(self):
+        if self.interaction is not None:
+            return
         if self.state == "complete":
+            if self.session.location is not None:
+                self.on_button("expeditions")
+                return
             self.session.start_next_chapter()
             self.go("play")
             self.set_bubble(f"Chapter {self.session.chapter}! More adventures are waiting, {ma.PLAYER_NAME}!")
@@ -941,14 +1195,15 @@ class Game:
         self.sound.play("whoosh")
         self.new_question_ui()
 
-    def choose(self, index):
-        if index >= len(self.answer_buttons):
+    def choose(self, index: int) -> None:
+        if self.interaction is not None or index >= len(self.answer_buttons):
             return
         button = self.answer_buttons[index]
         session = self.session
         result = session.submit(button.label)
         if result == "ignored":
             return
+        self.persist()
         world = session.world
         if result == "correct":
             button.state = "correct"
@@ -957,7 +1212,14 @@ class Game:
             for k in range(session.last_stars):
                 self.star_flights.append((button.rect.center, self.t + k * 0.12))
             self.char_anim = ("hop", self.t)
-            self.set_bubble(f"{random.choice(world['cheers'])} {session.story_line}", speak=session.grade <= 1)
+            if self.recent_unlocks:
+                location = self.recent_unlocks[0]
+                self.set_bubble(
+                    f"New expedition in {ma.WORLDS[location.grade]['name']}: {location.name}! "
+                    f"Your {location.collectible} is ready. Find it in Expeditions.",
+                    speak=session.grade <= 1)
+            else:
+                self.set_bubble(f"{random.choice(world['cheers'])} {session.story_line}", speak=session.grade <= 1)
             self.feedback = "correct"
         else:
             button.state = "wrong"
@@ -966,7 +1228,8 @@ class Game:
             self.sound.play("wrong")
             self.char_anim = ("wiggle", self.t)
             if result == "retry":
-                self.set_bubble(f"{random.choice(world['encourages'])} {session.question.hint}", speak=session.grade <= 1)
+                self.set_bubble(f"{random.choice(world['encourages'])} {session.question.hint_for(button.label)}",
+                                speak=session.grade <= 1)
                 self.buttons["hint"].enabled = False
             else:
                 for other in self.answer_buttons:
@@ -976,6 +1239,12 @@ class Game:
                                 speak=session.grade <= 1)
                 self.feedback = "reveal"
         if session.solved:
+            if "blocks" in self.buttons:
+                self.buttons["blocks"].enabled = False
+            if "learn" in self.buttons:
+                self.buttons["learn"].enabled = False
+            if "fractions" in self.buttons:
+                self.buttons["fractions"].enabled = False
             for other in self.answer_buttons:
                 other.enabled = False
                 if other.state is None:
@@ -985,16 +1254,24 @@ class Game:
             self.buttons["next"] = Button((1560, 470, 280, 120), "Finish!" if done else "Next", GREEN, size=52, icon="arrow")
             self.buttons["next"].pulse = True
 
-    def handle_key(self, key):
+    def handle_key(self, key: int) -> bool:
         if key == pygame.K_F11:
             self.toggle_fullscreen()
+        elif self.interaction is not None:
+            self.interaction.handle_key(key)
+            self.finish_interaction_input()
         elif key == pygame.K_ESCAPE:
             if self.state == "select":
                 return False
             self.speaker.stop()
+            self.persist()
             self.go("select")
         elif self.state == "select":
-            if key in (pygame.K_RIGHT, pygame.K_d):
+            if key == pygame.K_p:
+                self.on_button("parent")
+            elif key == pygame.K_e:
+                self.on_button("expeditions")
+            elif key in (pygame.K_RIGHT, pygame.K_d):
                 self.focus = (self.focus + 1) % 9
             elif key in (pygame.K_LEFT, pygame.K_a):
                 self.focus = (self.focus - 1) % 9
@@ -1004,6 +1281,24 @@ class Game:
                 self.focus = (self.focus - 3) % 9
             elif key in (pygame.K_RETURN, pygame.K_SPACE, pygame.K_KP_ENTER):
                 self.open_world(self.focus)
+        elif self.state == "expeditions":
+            if key in (pygame.K_LEFT, pygame.K_RIGHT):
+                self.expedition_focus = (self.expedition_focus + (1 if key == pygame.K_RIGHT else -1)) % 3
+            elif key in (pygame.K_PAGEUP, pygame.K_PAGEDOWN):
+                self.on_button("expedition_grade_prev" if key == pygame.K_PAGEUP else "expedition_grade_next")
+            elif key in (pygame.K_RETURN, pygame.K_SPACE, pygame.K_KP_ENTER):
+                self.open_location(self.expedition_locations()[self.expedition_focus].key)
+            elif key == pygame.K_p:
+                self.on_button("practice")
+        elif self.state == "parent":
+            if key in (pygame.K_LEFT, pygame.K_RIGHT):
+                self.on_button("report_page_prev" if key == pygame.K_LEFT else "report_page_next")
+            elif key in (pygame.K_PAGEUP, pygame.K_PAGEDOWN):
+                self.on_button("report_grade_prev" if key == pygame.K_PAGEUP else "report_grade_next")
+            elif key in (pygame.K_UP, pygame.K_DOWN):
+                count = len(ma.GRADE_SKILLS[self.report_grade])
+                self.report_index = (self.report_index + (1 if key == pygame.K_DOWN else -1)) % count
+                self.report_page = self.report_index // 8
         elif self.state == "intro" and key in (pygame.K_RETURN, pygame.K_SPACE, pygame.K_KP_ENTER):
             self.on_button("go")
         elif self.state == "play":
@@ -1019,11 +1314,19 @@ class Game:
                 self.read_question()
             elif key == pygame.K_m:
                 self.on_button("sound")
+            elif key == pygame.K_b:
+                self.open_blocks()
+            elif key == pygame.K_l:
+                self.open_lesson()
+            elif key == pygame.K_f:
+                self.open_fractions()
         elif self.state == "complete" and key in (pygame.K_RETURN, pygame.K_SPACE, pygame.K_KP_ENTER):
             self.advance()
         return True
 
     def toggle_fullscreen(self):
+        if self.interaction is not None:
+            self.interaction.cancel_pointer()
         self.fullscreen = not self.fullscreen
         if self.fullscreen:
             self.window = pygame.display.set_mode((0, 0), pygame.FULLSCREEN)
@@ -1150,13 +1453,171 @@ class Game:
                     pygame.draw.polygon(surface, (255, 255, 255), star_points(*center, 19), 3)
             blit_text(surface, world["name"], 50, WHITE, (rect.x + 26, rect.bottom - 64), anchor="bottomleft", outline=4)
             blit_text(surface, world["tagline"], 28, (255, 240, 200), (rect.x + 30, rect.bottom - 22), anchor="bottomleft", outline=3)
+        for button in self.buttons.values():
+            button.draw(surface, self.t)
+
+    def draw_expeditions(self, surface):
+        world = ma.WORLDS[self.expedition_grade]
+        surface.blit(self.assets.backgrounds[world["id"]], (0, 0))
+        panel(surface, (0, 0, W, H), (20, 10, 50), 0, alpha=185)
+        blit_text(surface, "Expeditions", 70, GOLD, (70, 38), anchor="topleft", outline=4)
+        collected = sum(self.expeditions.unlocked(location) for location in LOCATIONS)
+        blit_text(surface, f"Souvenirs: {collected} / {len(LOCATIONS)}", 36, WHITE, (1080, 68), anchor="midleft")
+        blit_text(surface, "Skill marks stay earned. Reviews and ordinary practice continue as usual.",
+                  28, WHITE, (70, 132), anchor="midleft")
+        grade_label = f"{ma.GRADE_NAMES[self.expedition_grade]} - {world['name']}"
+        size, lines = TEXT.fit(grade_label, (34, 30, 26), 510, 64)
+        for i, line in enumerate(lines):
+            blit_text(surface, line, size, WHITE, (415, 190 + i * int(size * 1.15)))
+        count = self.expeditions.count(self.expedition_grade)
+        opened = sum(self.expeditions.unlocked(location) for location in self.expedition_locations())
+        blit_text(surface, f"{count} skill {'mark' if count == 1 else 'marks'}  |  {opened} / 3 locations open",
+                  30, WHITE, (800, 205), anchor="midleft")
+        thumb = pygame.transform.smoothscale(self.cards[world["grade"]], (496, 229))
+        thumb = round_corners(thumb.subsurface((0, 29, 496, 170)), 24)
+        for location in self.expedition_locations():
+            index = location.required - 1
+            rect = self.expedition_rect(index)
+            unlocked = self.expeditions.unlocked(location)
+            panel(surface, rect, WHITE if unlocked else (235, 233, 244), 32)
+            pygame.draw.rect(surface, GOLD if index == self.expedition_focus else world["accent"],
+                             rect, 7 if index == self.expedition_focus else 3, border_radius=32)
+            blit_text(surface, f"{location.required} skill {'mark' if location.required == 1 else 'marks'}",
+                      28, INK, (rect.x + 32, rect.y + 38), anchor="midleft")
+            surface.blit(thumb, (rect.x + 32, rect.y + 64))
+            if not unlocked:
+                panel(surface, (rect.x + 32, rect.y + 64, 496, 170), (30, 20, 55), 24, alpha=110)
+            badge = (rect.right - 72, rect.y + 194)
+            pygame.draw.circle(surface, GREEN if unlocked else (105, 96, 130), badge, 32)
+            pygame.draw.circle(surface, WHITE, badge, 32, 3)
+            if unlocked:
+                draw_icon(surface, "check", badge, 38, WHITE)
+            else:
+                blit_text(surface, "?", 42, WHITE, badge)
+            size, lines = TEXT.fit(location.name, (44, 40, 36, 32), 496, 86)
+            for i, line in enumerate(lines):
+                blit_text(surface, line, size, INK, (rect.x + 32, rect.y + 256 + i * int(size * 1.15)),
+                          anchor="topleft")
+            size, lines = TEXT.fit(location.intro, (28, 26, 24), 496, 120)
+            for i, line in enumerate(lines):
+                blit_text(surface, line, size, INK, (rect.x + 32, rect.y + 352 + i * int(size * 1.15)),
+                          anchor="topleft")
+            souvenir = f"{'Collected' if unlocked else 'Souvenir'}: {location.collectible}"
+            size, lines = TEXT.fit(souvenir, (28, 26, 24), 496, 68)
+            for i, line in enumerate(lines):
+                blit_text(surface, line, size, darken(world["accent"], .5),
+                          (rect.x + 32, rect.y + 476 + i * int(size * 1.15)), anchor="topleft")
+        note = self.expedition_notice or (
+            "Earn each mark through unaided first responses at the highest authored skill level. "
+            "Readiness is an estimate, not certified mastery.")
+        size, lines = TEXT.fit(note, (28, 26, 24), 1780, 70)
+        for i, line in enumerate(lines):
+            blit_text(surface, line, size, WHITE, (70, 958 + i * int(size * 1.15)), anchor="topleft")
+        blit_text(surface, "Left/Right: location   Page Up/Down: grade   Enter: visit   P: practice   Esc: worlds",
+                  24, WHITE, (70, 1040), anchor="midleft")
+        for button in self.buttons.values():
+            button.draw(surface, self.t)
+
+    def draw_parent(self, surface):
+        surface.fill((237, 241, 252))
+        blit_text(surface, "Parent learning report", 62, INK, (70, 42), anchor="topleft")
+        blit_text(surface, "Local evidence, not a standardized assessment. No response-time penalties.",
+                  28, INK, (70, 116), anchor="topleft")
+        rows = self.learner.report(self.report_grade, time.time())
+        questions = sum(row["progress"].questions for row in rows)
+        first = sum(row["progress"].first_correct for row in rows)
+        attempts = sum(row["progress"].attempts for row in rows)
+        seconds = sum(row["progress"].seconds for row in rows)
+        chips = (
+            (f"{sum(row['progress'].questions > 0 for row in rows)} / {len(rows)}", "skills practised"),
+            (f"{100 * first / questions:.0f}%" if questions else "--", "first-attempt accuracy"),
+            (str(attempts), f"attempts across {questions} questions"),
+            (f"{seconds / 60:.1f} min", "recorded response time"),
+        )
+        for i, (value, label) in enumerate(chips):
+            rect = pygame.Rect(70 + 450 * i, 166, 420, 78)
+            panel(surface, rect, WHITE, 18)
+            blit_text(surface, value, 34, INK, (rect.x + 20, rect.y + 20), anchor="midleft")
+            blit_text(surface, label, 23, INK, (rect.x + 20, rect.y + 56), anchor="midleft")
+        blit_text(surface, ma.GRADE_NAMES[self.report_grade], 32, INK, (290, 290))
+        pages = (len(rows) + 7) // 8
+        blit_text(surface, f"Page {self.report_page + 1} of {pages}", 28, INK, (940, 290))
+        for text, x in (("Skill", 90), ("Readiness*", 605), ("First try", 775), ("Evidence", 920)):
+            blit_text(surface, text, 25, INK, (x, 351), anchor="midleft")
+        for i, row in enumerate(rows[self.report_page * 8:(self.report_page + 1) * 8]):
+            index = self.report_page * 8 + i
+            rect = pygame.Rect(70, 378 + i * 58, 1060, 54)
+            panel(surface, rect, (213, 226, 255) if index == self.report_index else WHITE, 12)
+            progress = row["progress"]
+            blit_text(surface, row["spec"].name, 28, INK, (90, rect.centery), anchor="midleft")
+            value = "--" if row["readiness"] is None else f"{100 * row['readiness']:.0f}%"
+            blit_text(surface, value, 28, INK, (650, rect.centery))
+            accuracy = f"{100 * progress.first_correct / progress.questions:.0f}%" if progress.questions else "--"
+            blit_text(surface, accuracy, 28, INK, (820, rect.centery))
+            label = "Support" if progress.needs_support else ("Practised" if progress.questions else "Not yet")
+            blit_text(surface, label, 26, INK, (920, rect.centery), anchor="midleft")
+        panel(surface, (1170, 266, 700, 742), WHITE, 26)
+        row = rows[self.report_index]
+        spec, progress = row["spec"], row["progress"]
+        details = [
+            spec.name, f"{spec.standard}  |  {row['status']}",
+            f"Unaided first responses: {progress.independent_correct} / {progress.questions}",
+            f"Difficulty: {progress.level} / {spec.max_difficulty} authored levels",
+            f"Delayed checks: {progress.retention_passes} / {progress.retention_checks} passed",
+        ]
+        if progress.attempts:
+            details.append(f"Average response: {progress.seconds / progress.attempts:.1f}s (not scored)")
+        if row["trend"] is not None:
+            details.append(f"Unaided first-try change: {row['trend']:+.0f} points (last 4 vs previous 4)")
+        if progress.next_review:
+            details.append("Next review: " + time.strftime("%b %d, %H:%M", time.localtime(progress.next_review)))
+        repeated = [MISCONCEPTIONS[key] for key, count in progress.errors.items()
+                    if count >= 2 and key != "unclassified"]
+        if repeated:
+            details.append("Repeated tagged errors: " + "; ".join(repeated))
+        else:
+            details.append("No repeated authored error tag; other wrong answers remain unclassified.")
+        details.append(row["recommendation"])
+        if spec.max_difficulty == 1:
+            details.append("Single-level generator. Harder variants and prerequisites are not yet authored.")
+        details.append("Recent mistakes:")
+        mistakes = [(e, r) for e in reversed(progress.recent) for r in e.responses if not r.correct][:2]
+        details.extend(f"Chose {r.answer}; correct: {e.solution}. {e.explanation}" for e, r in mistakes)
+        if not mistakes:
+            details.append("No recorded mistakes for this skill.")
+        for body_size in (25, 23, 21, 19, 17):
+            height = sum(len(TEXT.wrap(text, 34 if index == 0 else body_size, 642)) *
+                         int((34 if index == 0 else body_size) * 1.15) + 10
+                         for index, text in enumerate(details))
+            if height <= 690:
+                break
+        y = 290
+        for index, text in enumerate(details):
+            size = 34 if index == 0 else body_size
+            for line in TEXT.wrap(text, size, 642):
+                blit_text(surface, line, size, INK, (1198, y), anchor="topleft")
+                y += int(size * 1.15)
+            y += 10
+        notes = [
+            "*Readiness estimates recent unaided first-response success; guided help and retries do not prove mastery.",
+            "Retention needs a successful unaided check at least one day after demonstrated readiness.",
+            "Time counts focused time before responses, not unanswered attempts or verified attention.",
+            "Click a skill or use Up/Down. Left/Right: pages. Page Up/Down: grades. Esc: worlds.",
+        ]
+        for i, text in enumerate(notes):
+            size, lines = TEXT.fit(text, (24, 22, 20), 1060, 40)
+            for line in lines:
+                blit_text(surface, line, size, INK, (70, 868 + i * 39), anchor="topleft")
+        for button in self.buttons.values():
+            button.draw(surface, self.t)
 
     def draw_intro(self, surface):
         world = self.session.world
         surface.blit(self.assets.backgrounds[world["id"]], (0, 0))
         surface.blit(self.top_shade, (0, 0))
         surface.blit(self.bottom_shade, (0, H - 460))
-        blit_text(surface, world["name"], 110, WHITE, (W / 2, 110), outline=8, outline_color=darken(world["accent"], .5))
+        blit_text(surface, self.session.title, 110, WHITE, (W / 2, 110), outline=8,
+                  outline_color=darken(world["accent"], .5))
         pill_text = ma.GRADE_NAMES[world["grade"]]
         pill = pygame.Rect(0, 0, TEXT.width(pill_text, 36) + 60, 60)
         pill.center = (W / 2, 205)
@@ -1169,6 +1630,12 @@ class Game:
         self.draw_bubble(surface, (900, 300, 940, 420), (720, 520), world["companion"], world["accent"], sizes=(50, 46, 42, 38))
 
         chips_y = 770
+        if self.session.location is not None:
+            blit_text(surface, "Optional mission - six story steps", 36, WHITE,
+                      (900, chips_y), anchor="topleft", outline=3)
+            blit_text(surface, "Adaptive practice; normal hints and retry rules.", 28, WHITE,
+                      (900, chips_y + 58), anchor="topleft", outline=2)
+            return
         blit_text(surface, "You'll practice:", 36, WHITE, (900, chips_y), anchor="topleft", outline=3)
         x, y = 900, chips_y + 60
         for skill in ma.GRADE_SKILLS[world["grade"]]:
@@ -1225,15 +1692,25 @@ class Game:
         surface.blit(self.assets.backgrounds[world["id"]], (0, 0))
         surface.blit(self.top_shade, (0, 0))
 
-        name_pill = pygame.Rect(170, 50, TEXT.width(world["name"], 38) + 60, 76)
+        location = session.location
+        title_size, title_lines = (TEXT.fit(location.name, (38, 34, 30, 26, 22), 240, 56)
+                                   if location is not None else (38, [world["name"]]))
+        name_pill = pygame.Rect(170, 50, 300 if location is not None else TEXT.width(world["name"], 38) + 60, 76)
         panel(surface, name_pill, world["accent"], 38)
         pygame.draw.rect(surface, WHITE, name_pill, 5, border_radius=38)
-        blit_text(surface, world["name"], 38, WHITE, name_pill.center)
+        line_height = int(title_size * 1.15)
+        for i, line in enumerate(title_lines):
+            blit_text(surface, line, title_size, WHITE,
+                      (name_pill.centerx, name_pill.centery + (i - (len(title_lines) - 1) / 2) * line_height))
         self.draw_progress(surface, 88)
         self.draw_star_counter(surface)
 
         self.draw_character(surface, world["id"], 340, 1050, 560)
         self.draw_bubble(surface, (40, 196, 620, 270), (360, 520), world["companion"], world["accent"])
+        label = f"{session.selection_reason}  |  Level {q.difficulty}"
+        size, lines = TEXT.fit(label, (26, 24, 22, 18), 480, 34)
+        for index, line in enumerate(lines):
+            blit_text(surface, line, size, WHITE, (180, 151 + index * 22), anchor="midleft", outline=2)
 
         # question card slides up
         slide = (1 - ease_out_cubic((self.t - self.question_start) * 3)) * 80
@@ -1296,7 +1773,7 @@ class Game:
         text_x = area.x + 200
         if good:
             stars = self.session.last_stars
-            title = "Awesome!" if stars == ma.STARS_FIRST_TRY else "You got it!"
+            title = "New route!" if self.recent_unlocks else "Awesome!" if stars == ma.STARS_FIRST_TRY else "You got it!"
             title_rect = blit_text(surface, title, 54, (24, 120, 60), (text_x, area.y + 40), anchor="topleft")
             for k in range(stars):
                 draw_star(surface, (title_rect.right + 46 + k * 58, title_rect.centery), 24)
@@ -1322,7 +1799,8 @@ class Game:
         draw_shadow(surface, card, 50, alpha=120)
         panel(surface, card, (255, 253, 247), 50)
         pygame.draw.rect(surface, GOLD, card, 8, border_radius=50)
-        blit_text(surface, f"Chapter {session.chapter} Complete!", 80, GOLD, (card.centerx, card.y + 90), outline=6)
+        blit_text(surface, "Mission Complete!" if session.location is not None else f"Chapter {session.chapter} Complete!",
+                  80, GOLD, (card.centerx, card.y + 90), outline=6)
 
         rating = session.chapter_rating
         for k in range(3):
@@ -1369,9 +1847,20 @@ class Game:
             self.draw_play(surface)
         elif self.state == "complete":
             self.draw_complete(surface)
+        elif self.state == "parent":
+            self.draw_parent(surface)
+        elif self.state == "expeditions":
+            self.draw_expeditions(surface)
         self.particles.draw(surface)
         if self.fade > 0:
             panel(surface, (0, 0, W, H), (30, 18, 70), 0, alpha=int(255 * self.fade ** 1.5))
+        if self.interaction is not None:
+            self.interaction.draw(surface)
+        if self.save_notice:
+            panel(surface, (20, H - 74, W - 40, 64), (255, 228, 210), 16)
+            size, lines = TEXT.fit(self.save_notice, (25, 22, 19), W - 90, 60)
+            for i, line in enumerate(lines):
+                blit_text(surface, line, size, INK, (45, H - 70 + i * int(size * 1.15)), anchor="topleft")
 
     def present(self):
         window_w, window_h = self.window.get_size()
@@ -1390,21 +1879,44 @@ class Game:
             self.window.blit(self.scaled, (ox, oy))
         pygame.display.flip()
 
+    def handle_event(self, event: pygame.event.Event) -> bool:
+        if event.type == pygame.QUIT:
+            return False
+        if event.type == pygame.KEYDOWN:
+            return self.handle_key(event.key)
+        if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+            self.click(self.to_canvas(event.pos))
+        elif event.type == pygame.MOUSEMOTION:
+            self.pointer_move(self.to_canvas(event.pos))
+        elif event.type == pygame.MOUSEBUTTONUP and event.button == 1:
+            self.pointer_up(self.to_canvas(event.pos))
+        elif event.type in (pygame.WINDOWSIZECHANGED, pygame.VIDEORESIZE):
+            if self.interaction is not None:
+                self.interaction.cancel_pointer()
+        elif event.type == pygame.WINDOWFOCUSLOST:
+            self.window_focused = False
+            if self.interaction is not None:
+                self.interaction.cancel_pointer()
+            if self.session is not None:
+                self.session.pause_timing()
+        elif event.type == pygame.WINDOWFOCUSGAINED:
+            self.window_focused = True
+            if self.state == "play" and not isinstance(self.interaction, PlaceValueLessonTool):
+                self.session.resume_timing()
+        return True
+
     def loop(self):
         running = True
         while running:
             dt = min(self.clock.tick(FPS) / 1000.0, 0.05)
             for event in pygame.event.get():
-                if event.type == pygame.QUIT:
+                if self.handle_event(event) is False:
                     running = False
-                elif event.type == pygame.KEYDOWN:
-                    running = self.handle_key(event.key) is not False
-                elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
-                    self.click(self.to_canvas(event.pos))
             self.update(dt)
             self.draw()
             self.present()
         self.speaker.stop()
+        self.persist()
         pygame.quit()
 
 

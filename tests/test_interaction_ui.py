@@ -1,0 +1,665 @@
+import os
+import random
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+
+import pygame
+
+import game_ui
+import math_adventure as ma
+from fraction_ui import FractionStripTool
+from expeditions import LOCATION_BY_KEY, ExpeditionProgress
+from interaction_ui import BaseTenTool
+from learning import CATALOG, LearnerProfile, Selection, skill_key
+from lesson_ui import PlaceValueLessonTool
+from lessons import ArithmeticLesson
+from manipulatives import BaseTenBoard, BaseTenSpec, FractionStrip, FractionStripBoard, FractionStripSpec
+from storage import SaveStore, new_save
+
+
+class BaseTenInteractionTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        env = patch.dict(os.environ, SDL_VIDEODRIVER="dummy", SDL_AUDIODRIVER="dummy")
+        env.start()
+        cls.addClassCleanup(env.stop)
+        pygame.init()
+        cls.addClassCleanup(pygame.quit)
+
+    def tool(self, spec: BaseTenSpec = BaseTenSpec(tens=1, ones=4, maximum=99)):
+        return BaseTenTool(BaseTenBoard(spec), lambda size: pygame.font.Font(None, size), "Build a number.")
+
+    def test_dragging_trades_only_on_release_and_never_loses_value(self):
+        for spec, large, small, remainder in ((BaseTenSpec(tens=1, ones=4, maximum=99), 10, 1, 4),
+                                               (BaseTenSpec(hundreds=1), 100, 10, 0)):
+            with self.subTest(large=large):
+                tool = self.tool(spec)
+                total = tool.board.total
+                source = tool.blocks(large)[0][1].center
+                target = tool.columns[small].center
+                tool.pointer_down(source)
+                tool.pointer_move(target)
+                self.assertEqual((tool.board.count(large), tool.board.count(small)), (1, remainder))
+                tool.pointer_up(target)
+                self.assertEqual((tool.board.count(large), tool.board.count(small)), (0, 10 + remainder))
+                self.assertEqual(tool.board.total, total)
+                tool.pointer_down(tool.blocks(small)[0][1].center)
+                tool.pointer_up(tool.columns[large].center)
+                self.assertEqual((tool.board.count(large), tool.board.count(small)), (1, remainder))
+                self.assertEqual(tool.board.total, total)
+                tool.pointer_up(tool.columns[large].center)
+                self.assertEqual(tool.board.total, total)
+
+    def test_invalid_drops_cancelled_drags_and_trades_give_feedback_without_mutating(self):
+        tool = self.tool()
+        source = tool.blocks(1)[0][1].center
+        tool.pointer_down(source)
+        tool.pointer_up(tool.columns[10].center)
+        self.assertIn("need 10", tool.message)
+        self.assertTrue(tool.error)
+        self.assertEqual(tool.board.total, 14)
+        tool.pointer_down(source)
+        tool.pointer_up((-30, -30))
+        self.assertTrue(tool.error)
+        self.assertEqual(tool.board.total, 14)
+        tool.pointer_down(source)
+        tool.cancel_pointer()
+        tool.pointer_up(tool.remove_rect.center)
+        self.assertEqual(tool.board.total, 14)
+
+    def test_supply_remove_reset_and_keyboard_use_the_same_mat(self):
+        tool = self.tool()
+        supply = next(b.rect for b in tool.controls() if b.action == ("add", 1))
+        tool.pointer_down(supply.center)
+        tool.pointer_up(tool.columns[10].center)
+        self.assertEqual(tool.board.total, 14)
+        tool.pointer_down(supply.center)
+        tool.pointer_up(tool.columns[1].center)
+        self.assertEqual(tool.board.total, 15)
+        tool.pointer_down(tool.blocks(1)[0][1].center)
+        tool.pointer_up(tool.remove_rect.center)
+        self.assertEqual(tool.board.total, 14)
+        tool.handle_key(pygame.K_LEFT)
+        self.assertEqual(tool.focus, 10)
+        tool.handle_key(pygame.K_s)
+        tool.handle_key(pygame.K_RIGHT)
+        tool.handle_key(pygame.K_g)
+        self.assertEqual((tool.board.count(10), tool.board.count(1)), (1, 4))
+        tool.handle_key(pygame.K_DELETE)
+        self.assertEqual(tool.board.total, 13)
+        tool.handle_key(pygame.K_r)
+        self.assertEqual(tool.board.total, 14)
+        tool.handle_key(pygame.K_c)
+        self.assertEqual(tool.board.total, 0)
+        tool.handle_key(pygame.K_RETURN)
+        self.assertEqual(tool.board.total, 1)
+
+    def test_paging_keeps_every_ungrouped_block_reachable_and_clamps_after_clear(self):
+        tool = self.tool(BaseTenSpec(ones=999))
+        seen: set[int] = set()
+        pages = (999 + tool.page_size(1) - 1) // tool.page_size(1)
+        for page in range(pages):
+            seen.update(index for index, _ in tool.blocks(1))
+            tool.draw(pygame.Surface((1920, 1080)))
+            if page < pages - 1:
+                tool.perform(("next", 1))
+        self.assertEqual(seen, set(range(999)))
+        tool.perform(("group", 1))
+        self.assertEqual(tool.board.total, 999)
+        tool.perform(("clear", 0))
+        self.assertTrue(all(page == 0 for page in tool.pages.values()))
+        self.assertEqual(tool.blocks(1), [])
+
+    def test_canonical_numbers_fit_without_hiding_hundreds_on_another_page(self):
+        for spec in (BaseTenSpec(tens=1, ones=9, maximum=19),
+                     BaseTenSpec(tens=9, ones=9, maximum=99), BaseTenSpec(9, 9, 9)):
+            tool = self.tool(spec)
+            for unit in tool.board.units:
+                blocks = tool.blocks(unit)
+                self.assertEqual(len(blocks), tool.board.count(unit))
+                for _, rect in blocks:
+                    self.assertTrue(tool.columns[unit].contains(rect))
+                    self.assertLessEqual(rect.bottom, 777)
+
+
+class FractionStripInteractionTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        pygame.font.init()
+        cls.addClassCleanup(pygame.font.quit)
+
+    def tool(self):
+        return FractionStripTool(FractionStripBoard(FractionStripSpec(
+            FractionStrip(1, 2), FractionStrip(0, 4), (1, 2, 3, 4, 6, 8))),
+            lambda size: pygame.font.Font(None, size), "Build and compare fractions.")
+
+    def test_drag_preview_commits_only_on_release_and_cancellation_does_not_change_amounts(self):
+        tool = self.tool()
+        rect = tool.strips[1]
+        target = (rect.centerx, rect.centery)
+        tool.pointer_down((rect.left, rect.centery))
+        tool.pointer_move(target)
+        self.assertEqual(tool.display_strip(1), FractionStrip(2, 4))
+        self.assertEqual(tool.board.strip(1), FractionStrip(0, 4))
+        tool.cancel_pointer()
+        tool.pointer_up(target)
+        self.assertEqual(tool.board.strip(1), FractionStrip(0, 4))
+        tool.pointer_down(target)
+        tool.pointer_up(target)
+        self.assertEqual(tool.board.strip(1), FractionStrip(2, 4))
+        tool.handle_key(pygame.K_RETURN)
+        self.assertIn("Same length!", tool.message)
+        self.assertFalse(tool.error)
+        tool.pointer_down(target)
+        tool.pointer_up(tool.strips[0].center)
+        self.assertEqual(tool.board.strip(1), FractionStrip(2, 4))
+        self.assertTrue(tool.error)
+
+    def test_parts_buttons_and_keyboard_preserve_exact_values_and_show_invalid_trade_feedback(self):
+        tool = self.tool()
+        invalid = next(b for b in tool.controls() if b.action == ("parts-0", 3))
+        self.assertFalse(invalid.enabled)
+        tool.pointer_down(invalid.rect.center)
+        tool.pointer_up(invalid.rect.center)
+        self.assertTrue(tool.error)
+        self.assertIn("cannot", tool.message)
+        self.assertEqual(tool.board.strip(0), FractionStrip(1, 2))
+        tool.handle_key(pygame.K_RIGHTBRACKET)
+        self.assertEqual(tool.board.strip(0), FractionStrip(2, 4))
+        tool.handle_key(pygame.K_RIGHTBRACKET)
+        self.assertEqual(tool.board.strip(0), FractionStrip(3, 6))
+        tool.handle_key(pygame.K_LEFTBRACKET)
+        self.assertEqual(tool.board.strip(0), FractionStrip(2, 4))
+        tool.handle_key(pygame.K_DOWN)
+        tool.handle_key(pygame.K_RIGHT)
+        tool.handle_key(pygame.K_RIGHT)
+        tool.handle_key(pygame.K_RETURN)
+        self.assertTrue(tool.error)
+        self.assertIn("different partitions", tool.message)
+        tool.handle_key(pygame.K_UP)
+        tool.handle_key(pygame.K_LEFTBRACKET)
+        tool.handle_key(pygame.K_RETURN)
+        self.assertFalse(tool.error)
+        tool.handle_key(pygame.K_c)
+        self.assertEqual(tool.board.strip(0).value, 0)
+        tool.handle_key(pygame.K_r)
+        self.assertEqual(tool.board.strip(0), FractionStrip(1, 2))
+
+    def test_zero_whole_edges_and_largest_authored_partition_render_with_same_whole_alignment(self):
+        tool = self.tool()
+        allowed = (1, 2, 3, 4, 5, 6, 8, 9, 10, 12, 15, 16, 18, 20, 24, 32)
+        tool.board = FractionStripBoard(FractionStripSpec(FractionStrip(31, 32), FractionStrip(15, 16), allowed))
+        for row, rect in enumerate(tool.strips):
+            for numerator, x in ((0, rect.left), (tool.board.strip(row).denominator, rect.right)):
+                point = (x, rect.centery)
+                tool.pointer_down(point)
+                tool.pointer_up(point)
+                self.assertEqual(tool.board.strip(row).numerator, numerator)
+        self.assertEqual(tool.strips[0].x, tool.strips[1].x)
+        self.assertEqual(tool.strips[0].w, tool.strips[1].w)
+        for button in tool.controls():
+            self.assertTrue(pygame.Rect(40, 40, 1840, 1000).contains(button.rect))
+        tool.draw(pygame.Surface((1920, 1080)))
+        tool.handle_key(pygame.K_RIGHT)
+        self.assertTrue(tool.error)
+        self.assertEqual(tool.board.strip(tool.focus).value, 1)
+
+
+class GuidedGameIntegrationTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        env = patch.dict(os.environ, SDL_VIDEODRIVER="dummy", SDL_AUDIODRIVER="dummy")
+        env.start()
+        cls.addClassCleanup(env.stop)
+        speech = patch.object(game_ui, "Speaker", autospec=True)
+        speech.start()
+        cls.addClassCleanup(speech.stop)
+        cls.temp = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(cls.temp.cleanup)
+        save_path = patch.object(game_ui, "SAVE_PATH", str(Path(cls.temp.name) / "game.json"))
+        save_path.start()
+        cls.addClassCleanup(save_path.stop)
+        cls.game = game_ui.Game()
+        cls.addClassCleanup(pygame.quit)
+
+    def setUp(self):
+        self.game.learner = LearnerProfile()
+        self.game.expeditions = ExpeditionProgress()
+        self.game.focus = 0
+        self.game.save = new_save()
+        self.game.save_notice = ""
+        key = skill_key(2, "Place Value to 1000")
+        with patch.object(LearnerProfile, "select", return_value=Selection(CATALOG[key], "Practice")):
+            self.game.session = ma.MathSession(grade=2, seed=3, learner=self.game.learner)
+        self.game.go("play")
+        self.game.fade = 0
+
+    def test_locked_expeditions_leave_all_grades_and_regular_practice_open(self):
+        game = self.game
+        game.go("select")
+        before = game.learner.to_data()
+        game.handle_key(pygame.K_e)
+        self.assertEqual(game.state, "expeditions")
+        game.handle_key(pygame.K_RETURN)
+        self.assertEqual(game.state, "expeditions")
+        self.assertIn("more skill mark", game.expedition_notice)
+        self.assertEqual(game.learner.to_data(), before)
+        game.handle_key(pygame.K_PAGEDOWN)
+        self.assertEqual(game.expedition_grade, 1)
+        game.handle_key(pygame.K_p)
+        self.assertEqual(game.state, "intro")
+        self.assertEqual(game.session.grade, 1)
+        self.assertIsNone(game.session.location)
+        self.assertEqual(game.expeditions.skills, set())
+
+    def test_answer_unlock_persists_and_optional_mission_returns_to_routes(self):
+        from test_learning import observe
+        game = self.game
+        key = skill_key(3, ma.GRADE_SKILLS[3][0])
+        for i in range(7):
+            observe(game.learner, key, now=1000 + i)
+        with patch.object(LearnerProfile, "select", return_value=Selection(CATALOG[key], "Practice")):
+            game.session = ma.MathSession(grade=3, seed=4, learner=game.learner)
+        game.go("play")
+        game.choose(game.session.question.choices.index(game.session.question.answer))
+        self.assertEqual(game.recent_unlocks, (LOCATION_BY_KEY["3:1"],))
+        self.assertIn("New expedition", game.bubble_text)
+        self.assertEqual(game.session.total_stars, 3)
+        restored = SaveStore(game_ui.SAVE_PATH).load()
+        self.assertEqual(ExpeditionProgress.from_data(restored["expeditions"]).skills, {key})
+        before = game.learner.to_data()
+        game.go("select")
+        game.focus = 3
+        game.on_button("expeditions")
+        rect = game.buttons["visit:3:1"].rect
+        game.click(rect.center)
+        self.assertEqual(game.state, "intro")
+        self.assertEqual(game.session.location, LOCATION_BY_KEY["3:1"])
+        prior = LearnerProfile.from_data(before)
+        self.assertEqual({k: p for k, p in game.learner.skills.items() if p.questions},
+                         {k: p for k, p in prior.skills.items() if p.questions})
+        game.on_button("go")
+        for _ in range(ma.QUESTIONS_PER_CHAPTER):
+            game.choose(game.session.question.choices.index(game.session.question.answer))
+            game.advance()
+        self.assertEqual(game.state, "complete")
+        self.assertEqual(game.session.story_line, LOCATION_BY_KEY["3:1"].beats[-1])
+        self.assertIn("expeditions", game.buttons)
+        game.handle_key(pygame.K_RETURN)
+        self.assertEqual((game.state, game.expedition_grade), ("expeditions", 3))
+        self.assertTrue(game.expeditions.unlocked(LOCATION_BY_KEY["3:1"]))
+        self.assertFalse(game.expeditions.unlocked(LOCATION_BY_KEY["3:2"]))
+
+    def test_arithmetic_retry_uses_the_authored_clue_and_preserves_first_miss(self):
+        game = self.game
+        key = skill_key(2, "Subtract Within 100")
+        question = ma.generate_question(2, random.Random(5), "Subtract Within 100",
+                                        difficulty=3, representation="equations")
+        with patch.object(LearnerProfile, "select", return_value=Selection(CATALOG[key], "Practice")):
+            game.session = ma.MathSession(grade=2, seed=5, learner=game.learner)
+        game.session.question = question
+        game.new_question_ui()
+        choice, category = next((c, tag) for c, tag in question.misconceptions if tag == "regrouping")
+        game.choose(question.choices.index(choice))
+        self.assertIn(question.hint_for(choice), game.bubble_text)
+        self.assertEqual(game.session.story_progress, 0)
+        self.assertEqual(game.session.total_stars, 0)
+        game.choose(question.choices.index(question.answer))
+        restored = LearnerProfile.from_data(SaveStore(game_ui.SAVE_PATH).load()["learning"])
+        progress = restored.progress(key)
+        self.assertEqual((progress.questions, progress.first_correct, progress.independent_correct), (1, 0, 0))
+        self.assertEqual(progress.errors[category], 1)
+        self.assertEqual(game.session.total_stars, 1)
+
+    def test_modal_isolation_reopening_and_guided_answers_survive_a_save(self):
+        game = self.game
+        assert game.session is not None
+        question = game.session.question
+        story = game.session.story_line
+        correct = question.choices.index(question.answer)
+        game.handle_key(pygame.K_b)
+        tool = game.blocks_tool
+        assert tool is not None
+        self.assertIs(game.interaction, tool)
+        game.handle_key(pygame.K_c)
+        game.handle_key(pygame.K_RETURN)
+        game.handle_key(pygame.K_1)
+        game.choose(correct)
+        game.advance()
+        self.assertEqual(game.session.attempts, 0)
+        self.assertEqual(game.session.total_stars, 0)
+        self.assertEqual(game.session.story_line, story)
+        self.assertIs(game.session.question, question)
+        game.handle_key(pygame.K_ESCAPE)
+        self.assertEqual(game.state, "play")
+        self.assertIsNone(game.interaction)
+        game.open_blocks()
+        self.assertIs(game.interaction, tool)
+        self.assertEqual(tool.board.total, 1)
+        close = next(b.rect for b in tool.controls() if b.action == ("close", 0))
+        game.click(close.center)
+        game.pointer_up(close.center)
+        self.assertIsNone(game.interaction)
+        self.assertEqual(game.session.attempts, 0)
+        game.choose(correct)
+        self.assertEqual(game.session.total_stars, 3)
+        key = skill_key(question.grade, question.skill)
+        data = SaveStore(game_ui.SAVE_PATH).load()
+        progress = LearnerProfile.from_data(data["learning"]).progress(key)
+        self.assertEqual((progress.questions, progress.first_correct, progress.independent_correct), (1, 1, 0))
+        self.assertTrue(progress.recent[0].assisted)
+        game.advance()
+        self.assertIsNone(game.blocks_tool)
+        self.assertIsNone(game.interaction)
+        self.assertFalse(game.session.assisted)
+
+    def test_focus_loss_and_resize_cancel_a_drag_without_changing_the_number(self):
+        game = self.game
+        game.open_blocks()
+        tool = game.blocks_tool
+        assert tool is not None
+        unit = next(unit for unit in tool.board.units if tool.board.count(unit))
+        before = tool.board.total
+        source = tool.blocks(unit)[0][1].center
+        for event_type in (pygame.WINDOWFOCUSLOST, pygame.WINDOWSIZECHANGED):
+            tool.pointer_down(source)
+            self.assertIsNotNone(tool.drag)
+            game.handle_event(pygame.event.Event(event_type))
+            self.assertIsNone(tool.drag)
+            tool.pointer_up(tool.remove_rect.center)
+            self.assertEqual(tool.board.total, before)
+        game.handle_event(pygame.event.Event(pygame.WINDOWFOCUSGAINED))
+        self.assertIs(game.interaction, tool)
+        tool.pointer_down(source)
+        game.go("select")
+        self.assertIsNone(tool.drag)
+        self.assertIsNone(game.interaction)
+        self.assertIsNone(game.blocks_tool)
+
+    def test_letterboxed_pointer_events_use_current_size_not_stale_view(self):
+        game = self.game
+        game.open_blocks()
+        tool = game.blocks_tool
+        assert tool is not None
+        assert game.session is not None
+        game.window = pygame.display.set_mode((1000, 800), pygame.RESIZABLE)
+        game.view = (9, 999, 999)
+        rect = next(b.rect for b in tool.controls() if b.action == ("add", 1))
+        scale = 1000 / 1920
+        offset_y = (800 - int(1080 * scale)) // 2
+        point = (round(rect.centerx * scale), round(rect.centery * scale + offset_y))
+        before = tool.board.total
+        game.handle_event(pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=point))
+        game.handle_event(pygame.event.Event(pygame.MOUSEMOTION, pos=point))
+        game.handle_event(pygame.event.Event(pygame.MOUSEBUTTONUP, button=1, pos=point))
+        self.assertEqual(tool.board.total, before + 1)
+        self.assertEqual(game.session.attempts, 0)
+
+    def test_each_lesson_requires_the_guided_goal_then_starts_a_fresh_independent_check(self):
+        game = self.game
+        for grade, skill in ((0, "Tens and Ones"), (1, "Tens and Ones"), (2, "Place Value to 1000")):
+            with self.subTest(grade=grade):
+                clock = [0.0]
+                game.learner = LearnerProfile()
+                key = skill_key(grade, skill)
+                with patch.object(LearnerProfile, "select", return_value=Selection(CATALOG[key], "Practice")):
+                    game.session = ma.MathSession(grade=grade, seed=3, learner=game.learner, timer=lambda: clock[0])
+                game.go("play")
+                self.assertIsNone(game.interaction)
+                question = game.session.question
+                evidence = game.learner.to_data()
+                clock[0] = 2
+                game.click(game.buttons["learn"].rect.center)
+                tool = game.interaction
+                assert isinstance(tool, PlaceValueLessonTool)
+                self.assertTrue(game.session.assisted)
+                game.handle_key(pygame.K_v)
+                game.speaker.say.assert_called_with(tool.narration)
+                board = tool.board
+                first_unit = next(unit for unit in board.units if board.count(unit))
+                source = tool.blocks(first_unit)[0][1].center
+                game.click(source)
+                game.pointer_up(tool.remove_rect.center)
+                self.assertIs(tool.board, board)
+                self.assertEqual(tool.board.total, BaseTenBoard(tool.lesson.discover.blocks).total)
+                game.handle_key(pygame.K_1)
+                while tool.stage < tool.guided_stage:
+                    game.handle_key(pygame.K_n)
+                game.handle_key(pygame.K_n)
+                self.assertEqual(tool.stage, tool.guided_stage)
+                self.assertTrue(tool.error)
+                self.assertEqual(tool.board.total, BaseTenBoard(tool.lesson.goal).total)
+                game.choose(question.choices.index(question.answer))
+                self.assertEqual(game.session.attempts, 0)
+                if grade == 2:
+                    game.handle_key(pygame.K_LEFT)
+                game.handle_key(pygame.K_g)
+                game.handle_key(pygame.K_n)
+                self.assertEqual(tool.stage, tool.ready_stage)
+                self.assertEqual(game.learner.to_data(), evidence)
+                self.assertEqual((game.session.total_stars, game.session.story_progress), (0, 0))
+                clock[0] = 200
+                if grade == 2:
+                    with patch.object(ma.MathSession, "start_independent_practice",
+                                      side_effect=ma.IndependentPracticeError("fresh problem unavailable")):
+                        with self.assertLogs(level="ERROR"):
+                            game.handle_key(pygame.K_RETURN)
+                    self.assertIs(game.interaction, tool)
+                    self.assertTrue(tool.error)
+                    self.assertIn("Try again", tool.message)
+                    self.assertIs(game.session.question, question)
+                game.handle_key(pygame.K_RETURN)
+                self.assertIsNone(game.interaction)
+                self.assertIsNone(game.lesson_tool)
+                self.assertFalse(game.session.assisted)
+                self.assertIsNot(game.session.question, question)
+                self.assertEqual(game.session.question.skill, skill)
+                clock[0] = 203
+                game.choose(game.session.question.choices.index(game.session.question.answer))
+                progress = game.learner.progress(key)
+                self.assertEqual((progress.questions, progress.independent_correct), (1, 1))
+                self.assertEqual(progress.seconds, 3)
+                self.assertEqual(game.session.total_stars, 3)
+
+    def test_paused_lesson_reopens_and_focus_changes_do_not_count_instruction_as_response_time(self):
+        game = self.game
+        assert game.session is not None
+        clock = [0.0]
+        game.session.timer = lambda: clock[0]
+        key = skill_key(2, "Place Value to 1000")
+        with patch.object(LearnerProfile, "select", return_value=Selection(CATALOG[key], "Practice")):
+            game.session.next_question()
+        game.new_question_ui()
+        question = game.session.question
+        clock[0] = 2
+        game.handle_key(pygame.K_l)
+        tool = game.interaction
+        assert isinstance(tool, PlaceValueLessonTool)
+        game.handle_key(pygame.K_n)
+        stage = tool.stage
+        game.muted = True
+        game.speaker.say.reset_mock()
+        game.handle_key(pygame.K_v)
+        game.speaker.say.assert_not_called()
+        self.assertIn("muted", tool.message)
+        game.muted = False
+        game.handle_key(pygame.K_v)
+        game.speaker.say.assert_called_once_with(tool.narration)
+        self.assertNotIn("muted", tool.message)
+        clock[0] = 100
+        game.handle_event(pygame.event.Event(pygame.WINDOWFOCUSLOST))
+        clock[0] = 200
+        game.handle_event(pygame.event.Event(pygame.WINDOWFOCUSGAINED))
+        clock[0] = 300
+        game.handle_key(pygame.K_ESCAPE)
+        self.assertIsNone(game.interaction)
+        self.assertIs(game.session.question, question)
+        game.handle_key(pygame.K_l)
+        self.assertIs(game.interaction, tool)
+        self.assertEqual(tool.stage, stage)
+        game.handle_key(pygame.K_HOME)
+        self.assertEqual(tool.stage, 0)
+        game.handle_key(pygame.K_ESCAPE)
+        clock[0] = 302
+        game.choose(question.choices.index(question.answer))
+        progress = game.learner.progress(key)
+        self.assertEqual(progress.seconds, 4)
+        self.assertEqual(progress.independent_correct, 0)
+        self.assertFalse(game.buttons["learn"].enabled)
+        game.open_lesson()
+        self.assertIsNone(game.interaction)
+
+    def test_arithmetic_lessons_require_every_guided_step_without_awarding_evidence(self):
+        game = self.game
+        cases = (
+            (1, "Word Problems Add", 3,
+             ((("add", 1), ("group", 1)), (("add", 1),) * 5)),
+            (1, "Word Problems Subtract", 3,
+             ((("split", 10),), (("remove", 1),) * 4, (("remove", 1),) * 2)),
+            (2, "Add Within 100", 3,
+             ((("add", 10),) * 2, (("add", 1),) * 7, (("group", 1),))),
+            (2, "Subtract Within 100", 3,
+             ((("split", 10),), (("remove", 1),) * 8, (("remove", 10),) * 2)),
+        )
+        for grade, skill, level, actions in cases:
+            with self.subTest(skill=skill):
+                clock = [0.0]
+                game.learner = LearnerProfile()
+                key = skill_key(grade, skill)
+                game.learner.progress(key).level = level
+                with patch.object(LearnerProfile, "select", return_value=Selection(CATALOG[key], "Practice")):
+                    game.session = ma.MathSession(grade=grade, seed=3, learner=game.learner, timer=lambda: clock[0])
+                game.go("play")
+                question = game.session.question
+                before = game.learner.to_data()
+                self.assertIn("learn", game.buttons)
+                self.assertNotIn("blocks", game.buttons)
+                clock[0] = 2
+                game.handle_key(pygame.K_l)
+                tool = game.interaction
+                assert isinstance(tool, PlaceValueLessonTool) and isinstance(tool.lesson, ArithmeticLesson)
+                self.assertTrue(game.session.assisted)
+                while tool.stage < tool.guided_stage:
+                    game.handle_key(pygame.K_n)
+                for commands in actions:
+                    stage = tool.stage
+                    game.handle_key(pygame.K_n)
+                    self.assertTrue(tool.error)
+                    self.assertEqual(tool.stage, stage)
+                    game.choose(question.choices.index(question.answer))
+                    self.assertEqual(game.session.attempts, 0)
+                    for action in commands:
+                        if action[0] == "remove":
+                            game.click(tool.blocks(action[1])[0][1].center)
+                            game.pointer_up(tool.remove_rect.center)
+                            continue
+                        button = next(b for b in tool.controls() if b.action == action)
+                        self.assertTrue(button.enabled)
+                        game.click(button.rect.center)
+                        game.pointer_up(button.rect.center)
+                    game.handle_key(pygame.K_n)
+                    self.assertEqual(tool.stage, stage + 1)
+                self.assertEqual(tool.stage, tool.ready_stage)
+                self.assertEqual(game.learner.to_data(), before)
+                self.assertEqual((game.session.total_stars, game.session.story_progress), (0, 0))
+                if skill == "Subtract Within 100":
+                    with patch.object(ma.MathSession, "start_arithmetic_practice",
+                                      side_effect=ma.IndependentPracticeError("no fresh arithmetic problem")):
+                        with self.assertLogs(level="ERROR"):
+                            game.handle_key(pygame.K_RETURN)
+                    self.assertIs(game.interaction, tool)
+                    self.assertTrue(tool.error)
+                    self.assertIs(game.session.question, question)
+                clock[0] = 200
+                game.handle_key(pygame.K_RETURN)
+                self.assertIsNone(game.interaction)
+                self.assertFalse(game.session.assisted)
+                self.assertIsNot(game.session.question, question)
+                self.assertEqual(game.session.question.skill, skill)
+                clock[0] = 203
+                game.choose(game.session.question.choices.index(game.session.question.answer))
+                progress = game.learner.progress(key)
+                self.assertEqual((progress.questions, progress.independent_correct, progress.seconds), (1, 1, 3))
+
+    def test_arithmetic_pause_preserves_partial_guided_work_and_replay_resets_it(self):
+        game = self.game
+        key = skill_key(2, "Add Within 100")
+        game.learner.progress(key).level = 3
+        with patch.object(LearnerProfile, "select", return_value=Selection(CATALOG[key], "Practice")):
+            game.session = ma.MathSession(grade=2, seed=3, learner=game.learner)
+        game.go("play")
+        game.handle_key(pygame.K_l)
+        tool = game.interaction
+        assert isinstance(tool, PlaceValueLessonTool)
+        while tool.stage < tool.guided_stage:
+            game.handle_key(pygame.K_n)
+        game.handle_key(pygame.K_LEFT)
+        game.handle_key(pygame.K_RETURN)
+        board = tool.board
+        self.assertEqual(board.total, 46)
+        game.handle_key(pygame.K_ESCAPE)
+        game.handle_key(pygame.K_l)
+        self.assertIs(game.interaction, tool)
+        self.assertIs(tool.board, board)
+        self.assertEqual(tool.board.total, 46)
+        game.handle_key(pygame.K_HOME)
+        self.assertEqual(tool.stage, 0)
+        self.assertEqual(tool.board.total, 28)
+        game.handle_key(pygame.K_ESCAPE)
+        question = game.session.question
+        game.choose(question.choices.index(question.answer))
+        self.assertEqual(game.learner.progress(key).independent_correct, 0)
+
+    def test_fraction_tools_are_guided_help_and_cannot_submit_or_change_the_question(self):
+        game = self.game
+        key = skill_key(4, "Equivalent Fractions")
+        game.learner = LearnerProfile()
+        with patch.object(LearnerProfile, "select", return_value=Selection(CATALOG[key], "Practice")):
+            game.session = ma.MathSession(grade=4, seed=3, learner=game.learner)
+        game.go("play")
+        question = game.session.question
+        evidence = game.learner.to_data()
+        self.assertIn("fractions", game.buttons)
+        self.assertNotIn("blocks", game.buttons)
+        self.assertNotIn("learn", game.buttons)
+        game.click(game.buttons["fractions"].rect.center)
+        tool = game.interaction
+        assert isinstance(tool, FractionStripTool)
+        game.handle_key(pygame.K_RIGHT)
+        game.handle_key(pygame.K_1)
+        game.handle_key(pygame.K_RETURN)
+        game.choose(question.choices.index(question.answer))
+        game.advance()
+        self.assertEqual((game.session.attempts, game.session.total_stars, game.session.story_progress), (0, 0, 0))
+        self.assertIs(game.session.question, question)
+        self.assertEqual(game.learner.to_data(), evidence)
+        edited = tool.board.strip(0)
+        game.handle_key(pygame.K_ESCAPE)
+        game.handle_key(pygame.K_f)
+        self.assertIs(game.interaction, tool)
+        self.assertEqual(tool.board.strip(0), edited)
+        rect = tool.strips[1]
+        game.click(rect.center)
+        game.handle_event(pygame.event.Event(pygame.WINDOWFOCUSLOST))
+        game.pointer_up(rect.center)
+        self.assertIsNone(tool.drag)
+        self.assertEqual(tool.board.strip(1), tool.board.spec.right)
+        game.handle_event(pygame.event.Event(pygame.WINDOWFOCUSGAINED))
+        game.handle_key(pygame.K_ESCAPE)
+        game.choose(question.choices.index(question.answer))
+        progress = game.learner.progress(key)
+        self.assertEqual((progress.questions, progress.first_correct, progress.independent_correct), (1, 1, 0))
+        self.assertEqual(game.session.total_stars, 3)
+        self.assertFalse(game.buttons["fractions"].enabled)
+        restored = LearnerProfile.from_data(SaveStore(game_ui.SAVE_PATH).load()["learning"])
+        self.assertTrue(restored.progress(key).recent[0].assisted)
+        game.advance()
+        self.assertIsNone(game.fraction_tool)
+        self.assertIsNone(game.interaction)
+        self.assertFalse(game.session.assisted)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,432 @@
+"""Local learning evidence and transparent, rule-based practice scheduling.
+
+Readiness is a smoothed estimate from recent unaided first responses, not a
+validated assessment or a diagnosis. Reading speed never affects selection.
+"""
+from __future__ import annotations
+
+from dataclasses import asdict, dataclass, field
+import math
+import random
+import re
+from typing import TypeAlias, TypedDict, Union
+
+from curriculum import CURRICULUM
+from curriculum.arithmetic import PREREQUISITES, representations as arithmetic_representations
+
+DAY = 86400
+RECENT_LIMIT = 24
+REVIEW_DAYS = (1, 3, 7, 14, 30)
+JSONValue: TypeAlias = Union[dict[str, "JSONValue"], list["JSONValue"], str, int, float, bool, None]
+MISCONCEPTIONS = {
+    "reversed_tens_ones": "Tens and ones reversed",
+    "omitted_tens": "Tens omitted",
+    "place_value_confusion": "Digit value confused with its place",
+    "opposite_operation": "Possible addition/subtraction mix-up",
+    "ignored_change": "Possible unchanged starting amount",
+    "part_whole_confusion": "Possible known-part/whole confusion",
+    "regrouping": "Possible regrouping difficulty",
+    "unclassified": "Unclassified error (not diagnosed)",
+}
+MISCONCEPTION_HINTS = {
+    "opposite_operation": "Check the action: joining adds; taking away subtracts.",
+    "ignored_change": "The starting amount changes. Count on or take away the second group.",
+    "part_whole_confusion": "Find the missing part, not the whole or the part already named.",
+    "regrouping": "Ten ones have the same value as one ten. Trade before finishing the calculation.",
+}
+
+
+def skill_key(grade: int, name: str) -> str:
+    return f"{grade}:{name}"
+
+
+@dataclass(frozen=True)
+class SkillSpec:
+    key: str
+    grade: int
+    name: str
+    standard: str
+    max_difficulty: int = 1
+    prerequisites: tuple[str, ...] = ()
+    representations: tuple[str, ...] = ()
+
+
+def _catalog() -> dict[str, SkillSpec]:
+    result: dict[str, SkillSpec] = {}
+    for grade, skills in enumerate(CURRICULUM):
+        for skill in skills:
+            key = skill_key(grade, skill.name)
+            prerequisites = ()
+            levels, representations = 1, ()
+            if (grade in (0, 1) and skill.name == "Tens and Ones") or (
+                    grade == 2 and skill.name == "Place Value to 1000"):
+                levels, representations = 3, ("blocks", "words")
+                prerequisites = ((skill_key(0, "Make a Ten"),) if grade == 0 else
+                                 (skill_key(grade - 1, "Tens and Ones"),))
+            elif (grade, skill.name) in PREREQUISITES:
+                levels = 3
+                representations = arithmetic_representations(grade, skill.name)
+                prerequisites = tuple(skill_key(g, name) for g, name in PREREQUISITES[grade, skill.name])
+            result[key] = SkillSpec(key, grade, skill.name, skill.standard, levels,
+                                    prerequisites, representations)
+    for spec in result.values():
+        if any(key not in result for key in spec.prerequisites):
+            raise ValueError(f"unknown prerequisite for {spec.key}")
+    return result
+
+
+CATALOG = _catalog()
+
+
+def structure_for(prompt: str) -> str:
+    """Best-effort repetition fingerprint for legacy, untagged templates."""
+    return re.sub(r"\d+(?:[.,/]\d+)*", "#", prompt.lower())
+
+
+@dataclass
+class Response:
+    answer: str
+    correct: bool
+    seconds: float
+    misconception: str = ""
+
+
+@dataclass
+class Evidence:
+    question_id: str
+    timestamp: float
+    prompt: str
+    solution: str
+    explanation: str
+    difficulty: int
+    representation: str
+    structure: str
+    assisted: bool
+    retention: bool
+    fingerprint: str
+    responses: list[Response] = field(default_factory=lambda: list[Response]())
+
+    @property
+    def independent(self) -> bool:
+        return bool(self.responses and self.responses[0].correct and not self.assisted)
+
+
+@dataclass
+class SkillProgress:
+    questions: int = 0
+    first_correct: int = 0
+    independent_correct: int = 0
+    attempts: int = 0
+    seconds: float = 0.0
+    level: int = 1
+    level_started: int = 0
+    next_review: float = 0.0
+    retention_checks: int = 0
+    retention_passes: int = 0
+    review_stage: int = 0
+    errors: dict[str, int] = field(default_factory=lambda: dict[str, int]())
+    recent: list[Evidence] = field(default_factory=lambda: list[Evidence]())
+
+    @property
+    def readiness(self) -> float | None:
+        if not self.recent:
+            return None
+        return (1 + sum(e.independent for e in self.recent)) / (2 + len(self.recent))
+
+    @property
+    def needs_support(self) -> bool:
+        return len(self.recent) >= 2 and not any(e.independent for e in self.recent[-2:])
+
+    @property
+    def current_level_evidence(self) -> list[Evidence]:
+        count = self.questions - self.level_started
+        recent = self.recent[-count:] if count else []
+        return [e for e in recent if e.difficulty == self.level]
+
+    def demonstrated(self, spec: SkillSpec) -> bool:
+        readiness = self.readiness
+        return (self.level == spec.max_difficulty and len(self.recent) >= 8
+                and readiness is not None and readiness >= .8 and
+                sum(e.independent for e in self.current_level_evidence) >= 4
+                and all(e.independent for e in self.recent[-3:]))
+
+    def is_retention(self, spec: SkillSpec, now: float) -> bool:
+        return bool(self.demonstrated(spec) and self.next_review and now >= self.next_review
+                    and now - self.recent[-1].timestamp >= DAY)
+
+    def status(self, spec: SkillSpec, now: float) -> str:
+        if not self.questions:
+            return "Not practised"
+        if self.needs_support:
+            return "Needs support"
+        if self.demonstrated(spec):
+            if now >= self.next_review:
+                return "Review due"
+            if self.review_stage:
+                return "Retention demonstrated"
+            return "Ready for delayed review"
+        return "Building evidence"
+
+
+@dataclass(frozen=True)
+class Selection:
+    spec: SkillSpec
+    reason: str
+
+
+class SkillReport(TypedDict):
+    spec: SkillSpec
+    progress: SkillProgress
+    status: str
+    readiness: float | None
+    trend: int | None
+    recommendation: str
+
+
+@dataclass
+class LearnerProfile:
+    skills: dict[str, SkillProgress] = field(default_factory=lambda: dict[str, SkillProgress]())
+
+    def progress(self, key: str) -> SkillProgress:
+        if key not in CATALOG:
+            raise ValueError(f"unknown learning skill {key!r}")
+        return self.skills.setdefault(key, SkillProgress())
+
+    def select(self, grade: int, rng: random.Random, now: float, recent: list[str]) -> Selection:
+        candidates = [s for s in CATALOG.values() if s.grade == grade]
+        if not candidates:
+            raise ValueError("unknown grade")
+        available = [s for s in candidates if s.key not in recent[-3:]] or candidates
+        due: list[SkillSpec] = []
+        weak: list[SkillSpec] = []
+        unseen: list[SkillSpec] = []
+        total = sum(self.progress(s.key).questions for s in candidates)
+        for spec in available:
+            progress = self.progress(spec.key)
+            if not progress.questions:
+                unseen.append(spec)
+            elif progress.next_review and now >= progress.next_review:
+                due.append(spec)
+            if progress.needs_support:
+                weak.append(spec)
+        if due and (total % 4 != 3 or not unseen):
+            chosen = min(due, key=lambda s: self.progress(s.key).next_review)
+            reason = "Delayed review" if self.progress(chosen.key).is_retention(chosen, now) else "Revisit"
+        elif weak and (total % 3 != 2 or not unseen):
+            chosen = min(weak, key=lambda s: self.progress(s.key).readiness or 0.0)
+            reason = "Supported practice"
+        elif unseen:
+            chosen, reason = rng.choice(unseen), "Explore a new skill"
+        else:
+            chosen = min(available, key=lambda s: (
+                self.progress(s.key).readiness or 0.0, self.progress(s.key).recent[-1].timestamp))
+            reason = "Build confidence"
+        foundation = self.prerequisite_for(chosen)
+        if foundation is not None and foundation.key not in recent[-3:]:
+            return Selection(foundation, f"Foundation for {chosen.name}")
+        return Selection(chosen, reason)
+
+    def prerequisite_for(self, spec: SkillSpec) -> SkillSpec | None:
+        foundation = spec
+        visited = {spec.key}
+        while self.progress(foundation.key).needs_support:
+            missing = [CATALOG[key] for key in foundation.prerequisites
+                       if not self.progress(key).demonstrated(CATALOG[key])]
+            if not missing:
+                break
+            foundation = missing[0]
+            if foundation.key in visited:
+                raise ValueError("cycle in authored prerequisites")
+            visited.add(foundation.key)
+        return foundation if foundation != spec else None
+
+    def record(self, key: str, question_id: str, *, timestamp: float, prompt: str, solution: str, explanation: str,
+               difficulty: int, representation: str, structure: str, fingerprint: str, assisted: bool, retention: bool,
+               answer: str, correct: bool, seconds: float, finished: bool, misconception: str = "") -> None:
+        spec = CATALOG[key]
+        progress = self.progress(key)
+        if not math.isfinite(seconds) or seconds < 0:
+            raise ValueError("response time must be finite and nonnegative")
+        if not 1 <= difficulty <= spec.max_difficulty:
+            raise ValueError("difficulty is out of range")
+        if misconception and misconception not in MISCONCEPTIONS:
+            raise ValueError("unknown misconception category")
+        evidence = next((e for e in progress.recent if e.question_id == question_id), None)
+        first = evidence is None
+        if first:
+            evidence = Evidence(question_id, timestamp, prompt, solution, explanation, difficulty,
+                                representation, structure, assisted, retention, fingerprint)
+            progress.recent.append(evidence)
+            del progress.recent[:-RECENT_LIMIT]
+            progress.questions += 1
+            progress.first_correct += int(correct)
+            progress.independent_correct += int(correct and not assisted)
+        if evidence.responses and evidence.responses[-1].correct:
+            raise ValueError("cannot add attempts after a correct response")
+        if len(evidence.responses) >= 2:
+            raise ValueError("a question allows at most two responses")
+        progress.attempts += 1
+        progress.seconds += seconds
+        evidence.responses.append(Response(answer, correct, seconds, misconception))
+        if not correct:
+            category = misconception or "unclassified"
+            progress.errors[category] = progress.errors.get(category, 0) + 1
+        if first and retention:
+            progress.retention_checks += 1
+            progress.retention_passes += int(evidence.independent)
+            progress.review_stage = min(len(REVIEW_DAYS) - 1, progress.review_stage + 1) if evidence.independent else 0
+        if finished:
+            level_evidence = progress.current_level_evidence[-6:]
+            next_level = progress.level
+            if (len(level_evidence) == 6 and all(e.independent for e in level_evidence[-3:])
+                    and sum(e.independent for e in level_evidence) >= 5):
+                next_level = min(spec.max_difficulty, progress.level + 1)
+            elif progress.needs_support:
+                next_level = max(1, progress.level - 1)
+            if next_level != progress.level:
+                progress.level = next_level
+                progress.level_started = progress.questions
+        # A first miss is evidence even if the player leaves before retrying.
+        delay = REVIEW_DAYS[progress.review_stage] * DAY if progress.demonstrated(spec) else (
+            DAY if evidence.independent else 600)
+        progress.next_review = timestamp + delay
+
+    def report(self, grade: int, now: float) -> list[SkillReport]:
+        rows: list[SkillReport] = []
+        for spec in CATALOG.values():
+            if spec.grade != grade:
+                continue
+            progress = self.progress(spec.key)
+            recent = progress.recent
+            trend = None
+            if len(recent) >= 8:
+                trend = 25 * (sum(e.independent for e in recent[-4:]) -
+                              sum(e.independent for e in recent[-8:-4]))
+            recommendation = "Try this skill to collect evidence."
+            if progress.needs_support:
+                prerequisite = self.prerequisite_for(spec)
+                if prerequisite is not None:
+                    label = "K" if prerequisite.grade == 0 else str(prerequisite.grade)
+                    recommendation = f"Practise Grade {label}: {prerequisite.name}."
+                else:
+                    recommendation = "Use the hint together, then try a fresh problem unaided."
+            elif progress.demonstrated(spec):
+                recommendation = "Return after a break to check retention."
+            elif progress.questions:
+                recommendation = "Keep practising with fresh examples."
+            rows.append({
+                "spec": spec, "progress": progress, "status": progress.status(spec, now),
+                "readiness": progress.readiness, "trend": trend, "recommendation": recommendation,
+            })
+        return rows
+
+    def to_data(self) -> dict[str, JSONValue]:
+        return {key: asdict(value) for key, value in self.skills.items()}
+
+    @classmethod
+    def from_data(cls, data: JSONValue) -> LearnerProfile:
+        """Validate saved evidence before it can affect scheduling."""
+        if not isinstance(data, dict):
+            raise ValueError("learner skills must be an object")
+        skills: dict[str, SkillProgress] = {}
+        for key, raw in data.items():
+            if key not in CATALOG or not isinstance(raw, dict):
+                raise ValueError(f"unknown or invalid saved skill: {key!r}")
+            progress = SkillProgress()
+            for name in ("questions", "first_correct", "independent_correct", "attempts", "level",
+                         "level_started", "retention_checks", "retention_passes", "review_stage"):
+                value = raw.get(name)
+                if type(value) is not int or value < 0:
+                    raise ValueError(f"invalid {key} {name}")
+                setattr(progress, name, value)
+            for name in ("seconds", "next_review"):
+                numeric = _number(raw.get(name))
+                if name == "next_review" and numeric > 253402300799:
+                    raise ValueError("review date is out of range")
+                setattr(progress, name, numeric)
+            if not 1 <= progress.level <= CATALOG[key].max_difficulty:
+                raise ValueError("saved difficulty is out of range")
+            if not (progress.independent_correct <= progress.first_correct <= progress.questions <= progress.attempts
+                    and progress.retention_passes <= progress.retention_checks <= progress.questions
+                    and progress.level_started <= progress.questions
+                    and progress.review_stage < len(REVIEW_DAYS)):
+                raise ValueError("inconsistent learning totals")
+            errors = raw.get("errors")
+            if not isinstance(errors, dict) or any(
+                    category not in MISCONCEPTIONS or type(count) is not int or count < 0
+                    for category, count in errors.items()):
+                raise ValueError("invalid error counts")
+            progress.errors = {category: _integer(count) for category, count in errors.items()}
+            recent = raw.get("recent")
+            if not isinstance(recent, list) or len(recent) > RECENT_LIMIT:
+                raise ValueError("invalid recent evidence")
+            for item in recent:
+                if not isinstance(item, dict):
+                    raise ValueError("invalid question evidence")
+                difficulty = item.get("difficulty")
+                if type(difficulty) is not int or not 1 <= difficulty <= CATALOG[key].max_difficulty:
+                    raise ValueError("invalid question difficulty")
+                assisted, retention = item.get("assisted"), item.get("retention")
+                if type(assisted) is not bool or type(retention) is not bool:
+                    raise ValueError("invalid evidence flags")
+                timestamp = _number(item.get("timestamp"))
+                if timestamp > 253402300799:
+                    raise ValueError("evidence date is out of range")
+                evidence = Evidence(question_id=_text(item.get("question_id")), timestamp=timestamp,
+                                    prompt=_text(item.get("prompt")), solution=_text(item.get("solution")),
+                                    explanation=_text(item.get("explanation")),
+                                    representation=_text(item.get("representation")),
+                                    structure=_text(item.get("structure")),
+                                    fingerprint=_text(item.get("fingerprint")),
+                                    difficulty=difficulty, assisted=assisted, retention=retention)
+                responses = item.get("responses")
+                if not isinstance(responses, list) or not 1 <= len(responses) <= 2:
+                    raise ValueError("invalid response list")
+                for response in responses:
+                    if not isinstance(response, dict) or type(response.get("correct")) is not bool:
+                        raise ValueError("invalid response")
+                    category = _text(response.get("misconception"))
+                    if category and category not in MISCONCEPTIONS:
+                        raise ValueError("invalid misconception")
+                    correct = response.get("correct")
+                    if not isinstance(correct, bool):
+                        raise ValueError("invalid response result")
+                    evidence.responses.append(Response(_text(response.get("answer")), correct,
+                                                       _number(response.get("seconds")), category))
+                if len(evidence.responses) == 2 and evidence.responses[0].correct:
+                    raise ValueError("attempt after a correct response")
+                progress.recent.append(evidence)
+            if len({e.question_id for e in progress.recent}) != len(progress.recent):
+                raise ValueError("duplicate question evidence")
+            if (len(progress.recent) != min(RECENT_LIMIT, progress.questions) or
+                    sum(len(e.responses) for e in progress.recent) > progress.attempts or
+                    sum(e.responses[0].correct for e in progress.recent) > progress.first_correct or
+                    sum(e.independent for e in progress.recent) > progress.independent_correct or
+                    sum(r.seconds for e in progress.recent for r in e.responses) > progress.seconds + .001):
+                raise ValueError("evidence exceeds saved totals")
+            skills[key] = progress
+        return cls(skills)
+
+
+def _number(value: object) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValueError("expected a number")
+    try:
+        number = float(value)
+    except OverflowError as error:
+        raise ValueError("number is too large") from error
+    if not math.isfinite(number) or number < 0:
+        raise ValueError("expected a finite nonnegative number")
+    return number
+
+
+def _integer(value: object) -> int:
+    if not isinstance(value, int) or isinstance(value, bool) or value < 0:
+        raise ValueError("expected a nonnegative integer")
+    return value
+
+
+def _text(value: object) -> str:
+    if not isinstance(value, str):
+        raise ValueError("expected text")
+    return value

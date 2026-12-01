@@ -1,0 +1,137 @@
+import json
+import os
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from learning import LearnerProfile
+from expeditions import ExpeditionProgress
+from storage import SCHEMA_VERSION, SaveError, SaveStore, SaveVersionError, new_save
+from test_learning import GENERIC, observe
+
+
+class SaveStoreTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.path = Path(self.temp.name) / "progress.json"
+        self.store = SaveStore(self.path)
+
+    def test_migrates_legacy_stars_and_worlds_without_inventing_learning(self):
+        legacy = {"worlds": {"dino-valley": {"best": 3, "chapters": 4}}, "stars": 72}
+        self.path.write_text(json.dumps(legacy), encoding="utf-8")
+        data = self.store.load()
+        self.assertEqual(data["schema_version"], SCHEMA_VERSION)
+        self.assertEqual(data["worlds"], legacy["worlds"])
+        self.assertEqual(data["stars"], 72)
+        self.assertEqual(data["learning"], {})
+        self.store.write(data)
+        self.assertEqual(json.loads(self.store.backup.read_text(encoding="utf-8"))["stars"], 72)
+
+    def test_learning_survives_restart_and_remains_local(self):
+        profile = LearnerProfile()
+        for i in range(9):
+            observe(profile, correct=i != 0, now=1000 + i)
+        data = new_save()
+        data["learning"] = profile.to_data()
+        self.store.write(data)
+        loaded = SaveStore(self.path).load()
+        restored = LearnerProfile.from_data(loaded["learning"])
+        self.assertEqual(restored.to_data(), profile.to_data())
+        self.assertEqual(restored.progress(GENERIC).questions, 9)
+
+    def test_version_two_migrates_without_fabricating_marks_and_new_marks_survive_restart(self):
+        profile = LearnerProfile()
+        for i in range(8):
+            observe(profile, now=1000 + i)
+        legacy = {"schema_version": 2, "worlds": {"old": {"best": 3, "chapters": 2}},
+                  "stars": 36, "learning": profile.to_data()}
+        self.path.write_text(json.dumps(legacy), encoding="utf-8")
+        migrated = self.store.load()
+        self.assertEqual(migrated["schema_version"], SCHEMA_VERSION)
+        self.assertEqual(migrated["expeditions"], {"skills": []})
+        marks = ExpeditionProgress.from_data(migrated["expeditions"])
+        marks.refresh(LearnerProfile.from_data(migrated["learning"]))
+        migrated["expeditions"] = marks.to_data()
+        self.store.write(migrated)
+        loaded = SaveStore(self.path).load()
+        self.assertEqual(ExpeditionProgress.from_data(loaded["expeditions"]).skills, {GENERIC})
+        self.assertEqual(loaded["learning"], legacy["learning"])
+        self.assertEqual(loaded["worlds"], legacy["worlds"])
+        self.assertEqual(loaded["stars"], 36)
+
+    def test_invalid_or_missing_current_expedition_progress_blocks_overwrite(self):
+        key = GENERIC
+        for expeditions in (None, {"skills": ["unknown"]}, {"skills": [key, key]}):
+            with self.subTest(expeditions=expeditions):
+                data = new_save()
+                data["expeditions"] = expeditions
+                self.path.write_text(json.dumps(data), encoding="utf-8")
+                store = SaveStore(self.path)
+                with self.assertRaises(SaveError):
+                    store.load()
+                with self.assertRaises(SaveError):
+                    store.write(new_save())
+        data = new_save()
+        del data["expeditions"]
+        self.path.write_text(json.dumps(data), encoding="utf-8")
+        with self.assertRaises(SaveError):
+            SaveStore(self.path).load()
+
+    def test_failed_atomic_replace_preserves_primary_backup_and_cleans_temp_files(self):
+        data = new_save()
+        self.store.write(data)
+        before = self.path.read_bytes()
+        real_replace = os.replace
+
+        def fail_primary(source, target):
+            if Path(target) == self.path:
+                raise PermissionError("test: primary file is locked")
+            real_replace(source, target)
+
+        data["stars"] = 10
+        with patch("storage.os.replace", side_effect=fail_primary):
+            with self.assertRaisesRegex(SaveError, "locked"):
+                self.store.write(data)
+        self.assertEqual(self.path.read_bytes(), before)
+        self.assertEqual(self.store.backup.read_bytes(), before)
+        self.assertEqual(list(self.path.parent.glob("*.tmp")), [])
+        self.store.write(data)
+        self.assertEqual(SaveStore(self.path).load()["stars"], 10)
+
+    def test_corrupt_primary_recovers_last_good_backup_without_overwriting_it_with_corruption(self):
+        data = new_save()
+        self.store.write(data)
+        data["stars"] = 10
+        self.store.write(data)
+        self.path.write_text("{broken", encoding="utf-8")
+        recovered = SaveStore(self.path)
+        restored = recovered.load()
+        self.assertEqual(restored["stars"], 0)
+        self.assertIn("backup", recovered.notice)
+        recovered.write(restored)
+        self.assertEqual(SaveStore(self.path).load()["stars"], 0)
+        self.assertEqual(json.loads(recovered.backup.read_text(encoding="utf-8"))["stars"], 0)
+
+    def test_unrecoverable_or_future_saves_are_not_overwritten(self):
+        for raw in ('[]', '{"stars": -1}', '{"schema_version": 999}'):
+            with self.subTest(raw=raw):
+                self.path.write_text(raw, encoding="utf-8")
+                store = SaveStore(self.path)
+                with self.assertRaises(SaveError):
+                    store.load()
+                with self.assertRaises(SaveError):
+                    store.write(new_save())
+                self.assertEqual(self.path.read_text(encoding="utf-8"), raw)
+
+    def test_future_save_is_not_downgraded_to_older_backup(self):
+        self.store.backup.write_text(json.dumps(new_save()), encoding="utf-8")
+        self.path.write_text('{"schema_version": 999}', encoding="utf-8")
+        with self.assertRaises(SaveVersionError):
+            self.store.load()
+        self.assertTrue(self.store.blocked)
+
+
+if __name__ == "__main__":
+    unittest.main()

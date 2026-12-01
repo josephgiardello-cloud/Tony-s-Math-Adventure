@@ -144,7 +144,9 @@ def _linear_nonlinear(rng):
     kind=rng.choice(("linear","nonlinear")); linear=f"y = {term(rng.randint(2,6))}{const(rng.randint(-5,5))}"; nonlinear=rng.choice(("y = x²","y = 1/x","y = √x"))
     if kind=="linear":
         return pick(f"Which equation is {kind}?",linear,["y = x²","y = 1/x","y = √x"],"Linear equations have constant rate and no variable powers or reciprocals.","Look for a power or reciprocal.")
-    return pick(f"Which equation is {kind}?",nonlinear,[linear,"y = 2x − 1","y = 3x + 4"],"Nonlinear equations have variable powers or reciprocals.","Look for a power or reciprocal.")
+    others=[linear]+[candidate for candidate in ("y = 2x − 1","y = 3x + 4","y = 4x + 1")
+                     if candidate != linear][:2]
+    return pick(f"Which equation is {kind}?",nonlinear,others,"Nonlinear equations have variable powers or reciprocals.","Look for a power or reciprocal.")
 
 def _construct_function(rng):
     x1=rng.randint(-3,2); y1=rng.randint(-8,8); dx=rng.choice((1,2)); dy=rng.choice((-4,-2,2,4)); x2=x1+dx; y2=y1+dy
