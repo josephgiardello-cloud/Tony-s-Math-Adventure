@@ -1,7 +1,9 @@
 import os
 import random
+import re
 import sys
 import unittest
+from fractions import Fraction
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -72,6 +74,40 @@ class CurriculumStandardsTests(unittest.TestCase):
                 self.assertTrue(s.standard.startswith(GRADE_PREFIXES[grade]), s)
                 self.assertLessEqual(len(s.name), 28, s.name)
             self.assertEqual(ma.GRADE_STANDARDS[grade][names[0]], skills[0].standard)
+
+    def test_kindergarten_classifies_both_plane_and_solid_shapes(self):
+        examples = {}
+        solids = {"cube", "sphere", "cone", "cylinder"}
+        for seed in range(100):
+            question = ma.generate_question(0, random.Random(seed), skill="Flat or Solid")
+            kind, shape = question.visual
+            expected = "solid" if shape in solids else "flat"
+            self.assertEqual(question.answer, expected)
+            self.assertEqual(kind, "solid" if shape in solids else "shape")
+            examples[shape] = question.answer
+        self.assertEqual(set(examples.values()), {"flat", "solid"})
+        self.assertEqual(set(examples), solids | {"circle", "triangle", "square", "rectangle", "hexagon"})
+
+    def test_grade_five_place_values_vary_and_are_mathematically_correct(self):
+        units = {"thousands": 1000, "hundreds": 100, "tens": 10, "ones": 1,
+                 "tenths": Fraction(1, 10), "hundredths": Fraction(1, 100),
+                 "thousandths": Fraction(1, 1000)}
+        seen_places, seen_digits, answers = set(), set(), set()
+        for seed in range(300):
+            question = ma.generate_question(5, random.Random(seed), skill="Place Value Decimals")
+            match = re.fullmatch(r"What is the value of the (\w+) digit in (\d+\.\d{3})\?", question.prompt)
+            if match is None:
+                self.fail(question.prompt)
+            place, text = match.groups()
+            unit = units[place]
+            digit = int(Fraction(text) / unit) % 10
+            self.assertEqual(Fraction(question.answer), digit * unit)
+            seen_places.add(place)
+            seen_digits.add(digit)
+            answers.add(question.answer)
+        self.assertEqual(seen_places, set(units))
+        self.assertEqual(seen_digits, set(range(10)))
+        self.assertGreater(len(answers), 30)
 
 
 class QuestionGenerationTests(unittest.TestCase):

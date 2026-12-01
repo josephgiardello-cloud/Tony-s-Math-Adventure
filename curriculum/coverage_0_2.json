@@ -1,0 +1,520 @@
+[
+  {
+    "id": "K.CC.A.1",
+    "expectation": "Count the full sequence through 100 by ones and by tens.",
+    "practice_skills": ["0:Count by Tens", "0:Count Forward"],
+    "evidence": ["curriculum\\grade_k.py:_count_by_tens", "curriculum\\grade_k.py:_count_forward"],
+    "gap": "Selecting the next term does not demonstrate producing the entire oral count; ones tasks end at 99 and do not assess a complete count through 100."
+  },
+  {
+    "id": "K.CC.A.2",
+    "expectation": "Continue counting from a supplied starting number rather than restarting at one.",
+    "practice_skills": ["0:Count Forward"],
+    "evidence": ["curriculum\\grade_k.py:_count_forward"],
+    "gap": "Only one next-number choice follows a three-number cue, with the last cue restricted to 3 through 98; independently continuing a sequence is not assessed."
+  },
+  {
+    "id": "K.CC.A.3",
+    "expectation": "Write numerals zero through twenty and use them to record quantities, including an empty set.",
+    "practice_skills": ["0:Count Out Objects"],
+    "evidence": ["curriculum\\grade_k.py:_count_out"],
+    "gap": "The child selects a numeral for a nonempty pictured set; there is no numeral-writing or independent entry task and no empty-set example in this activity."
+  },
+  {
+    "id": "K.CC.B.4a",
+    "expectation": "Match each counted object to exactly one spoken number in the counting sequence.",
+    "practice_skills": ["0:Count Objects", "0:Count Out Objects"],
+    "evidence": ["curriculum\\grade_k.py:_count_objects", "curriculum\\grade_k.py:_count_out"],
+    "gap": "A final multiple-choice count is observed, not one-to-one touches or counting order; skipped or double-counted objects cannot be identified."
+  },
+  {
+    "id": "K.CC.B.4b",
+    "expectation": "Understand that the final count names the quantity, unchanged by rearranging or recounting in a different order.",
+    "practice_skills": ["0:Count Objects", "0:Count Out Objects"],
+    "evidence": ["curriculum\\grade_k.py:_count_objects", "curriculum\\grade_k.py:_count_out"],
+    "gap": "The child counts one fixed display; the same set is not rearranged to test conservation of quantity or counting in another order."
+  },
+  {
+    "id": "K.CC.B.4c",
+    "expectation": "Connect the next counting word to a quantity that contains exactly one additional object.",
+    "practice_skills": ["0:One More"],
+    "evidence": ["curriculum\\grade_k.py:_more_one"],
+    "gap": "The starting quantity is restricted to 1 through 9 and the child chooses a numeral; building the extra object and explaining the successor relationship are absent."
+  },
+  {
+    "id": "K.CC.B.5",
+    "expectation": "Count sets up to twenty in organized layouts and up to ten scattered objects, and construct a requested set of one to twenty.",
+    "practice_skills": ["0:Count Objects", "0:Count Out Objects"],
+    "evidence": ["curriculum\\grade_k.py:_count_objects", "curriculum\\grade_k.py:_count_out"],
+    "gap": "Despite its name, Count Out Objects asks for an existing set's size rather than constructing a requested set; circular and scattered arrangements are not explicitly authored."
+  },
+  {
+    "id": "K.CC.C.6",
+    "expectation": "Compare groups of at most ten objects as greater, smaller, or equal using counting or matching.",
+    "practice_skills": ["0:Compare Groups"],
+    "evidence": ["curriculum\\grade_k.py:_compare_groups"],
+    "gap": "The sampled groups are always unequal and the prompt always asks which has more; equal groups, fewer, and object-matching strategies are not assessed."
+  },
+  {
+    "id": "K.CC.C.7",
+    "expectation": "Compare two written numerals in the range one through ten.",
+    "practice_skills": ["0:Compare Numbers"],
+    "evidence": ["curriculum\\grade_k.py:_compare_numbers"],
+    "gap": "The task only selects the larger of distinct numerals; equality and independently expressing a comparison are absent, while zero is mixed into the practice range."
+  },
+  {
+    "id": "K.OA.A.1",
+    "expectation": "Represent joining and separating situations with concrete, visual, spoken, acted, or symbolic mathematics.",
+    "practice_skills": ["0:Add Within 10", "0:Subtract Within 10"],
+    "evidence": ["curriculum\\arithmetic.py:question"],
+    "gap": "The game supplies a picture or equation and asks for a choice; children do not construct their own joining or separating representation or explanation."
+  },
+  {
+    "id": "K.OA.A.2",
+    "expectation": "Solve addition and subtraction situations within ten, supported by objects or drawings.",
+    "practice_skills": ["0:Add Within 10", "0:Subtract Within 10"],
+    "evidence": ["curriculum\\arithmetic.py:question"],
+    "gap": "Authored levels vary results and missing change, but do not cover the full family of compare and start-unknown situations or independently drawn solutions."
+  },
+  {
+    "id": "K.OA.A.3",
+    "expectation": "Break a number no larger than ten into pairs in multiple ways and record the decompositions.",
+    "practice_skills": ["0:Decompose Numbers"],
+    "evidence": ["curriculum\\grade_k.py:_decompose"],
+    "gap": "Only one missing positive part of a total from 3 through 10 is chosen; multiple decompositions of the same total, zero parts, and recording equations are not requested."
+  },
+  {
+    "id": "K.OA.A.4",
+    "expectation": "Find the complement to ten for every starting amount from one through nine and record it visually or symbolically.",
+    "practice_skills": ["0:Make a Ten", "0:Unknown Addend"],
+    "evidence": ["curriculum\\grade_k.py:_make_ten", "curriculum\\grade_k.py:_unknown_addend"],
+    "gap": "Make a Ten supplies the frame and choices rather than letting the child build or record the complement; Unknown Addend also uses totals other than ten."
+  },
+  {
+    "id": "K.OA.A.5",
+    "expectation": "Develop fluent addition and subtraction for all facts within five.",
+    "practice_skills": ["0:Fluency Within 5"],
+    "evidence": ["curriculum\\arithmetic.py:question"],
+    "gap": "Three authored levels offer fact practice, but there is no complete fact-family sampling guarantee or independently validated fluency assessment; response speed is not used as a mastery criterion."
+  },
+  {
+    "id": "K.NBT.A.1",
+    "expectation": "Compose and decompose eleven through nineteen as ten ones and additional ones, recording the relationship.",
+    "practice_skills": ["0:Tens and Ones"],
+    "evidence": ["curriculum\\place_value.py:question", "lessons.py:place_value_lesson"],
+    "gap": "A worked and guided bundling lesson exists, but the independent check is numeral recognition; independent construction, recording decompositions, and transfer beyond the fixed examples are not assessed."
+  },
+  {
+    "id": "K.MD.A.1",
+    "expectation": "Describe measurable properties and identify several such properties of the same object.",
+    "practice_skills": ["0:Compare Lengths", "0:Heavy or Light"],
+    "evidence": ["curriculum\\grade_k.py:_length", "curriculum\\grade_k.py:_heavy"],
+    "gap": "Children choose a longer or heavier item but never describe multiple measurable attributes of one object."
+  },
+  {
+    "id": "K.MD.A.2",
+    "expectation": "Directly compare a shared measurable property of two objects and describe how they differ.",
+    "practice_skills": ["0:Compare Lengths", "0:Heavy or Light"],
+    "evidence": ["curriculum\\grade_k.py:_length", "curriculum\\grade_k.py:_heavy"],
+    "gap": "Only unequal length pairs and a small set of balance comparisons are supplied; equality, height and other attributes, direct alignment, and describing the difference are not independently assessed."
+  },
+  {
+    "id": "K.MD.B.3",
+    "expectation": "Sort objects into categories, count each group up to ten, and order categories by their counts.",
+    "practice_skills": ["0:Sort and Count"],
+    "evidence": ["curriculum\\grade_k.py:_sort"],
+    "gap": "The categories are already sorted and counts are restricted to 1 through 8; children neither sort objects nor order categories by count."
+  },
+  {
+    "id": "K.G.A.1",
+    "expectation": "Use shape names for real objects and describe relative positions with spatial vocabulary.",
+    "practice_skills": ["0:Shape Positions", "0:Name Shapes"],
+    "evidence": ["curriculum\\grade_k.py:_position", "curriculum\\grade_k.py:_shape_name"],
+    "gap": "Position prompts translate above, below, and beside into synonyms; front, behind, real-object shape modeling, and independently describing an arrangement are absent."
+  },
+  {
+    "id": "K.G.A.2",
+    "expectation": "Name familiar plane and solid shapes despite changes in orientation or size.",
+    "practice_skills": ["0:Name Shapes", "0:Flat or Solid"],
+    "evidence": ["curriculum\\grade_k.py:_shape_name", "curriculum\\grade_k.py:_flat_solid"],
+    "gap": "Plane shapes use standard renderer poses; solid names are provided in the prompt rather than elicited, and orientation and size invariance are not deliberately assessed."
+  },
+  {
+    "id": "K.G.A.3",
+    "expectation": "Distinguish two-dimensional flat shapes from three-dimensional solids.",
+    "practice_skills": ["0:Flat or Solid"],
+    "evidence": ["curriculum\\grade_k.py:_flat_solid"],
+    "gap": "Both plane and solid shapes are now sampled, but the prompt supplies the shape name; independently classifying unfamiliar real-object models and explaining dimensionality are not assessed."
+  },
+  {
+    "id": "K.G.B.4",
+    "expectation": "Compare plane and solid shapes using informal descriptions of parts, similarities, and differences across sizes and orientations.",
+    "practice_skills": ["0:Sides and Corners"],
+    "evidence": ["curriculum\\grade_k.py:_sides_corners"],
+    "gap": "Only side counts for four plane-shape names are asked; corners, equal lengths, solid-shape parts, comparisons, and varied orientations are not assessed."
+  },
+  {
+    "id": "K.G.B.5",
+    "expectation": "Construct or draw shapes that model objects in the surrounding world.",
+    "practice_skills": [],
+    "evidence": [],
+    "gap": "There is no shape-building or drawing task, component editor, or independently assessed physical construction activity."
+  },
+  {
+    "id": "K.G.B.6",
+    "expectation": "Join simple shapes to create a larger shape.",
+    "practice_skills": ["0:Compose Shapes"],
+    "evidence": ["curriculum\\grade_k.py:_compose_shapes"],
+    "gap": "One fixed verbal triangle-to-square question replaces composing shapes; the answer can be memorized and no placement, rotation, or alternative composition is tested."
+  },
+  {
+    "id": "1.OA.A.1",
+    "expectation": "Solve addition and subtraction situations within twenty across join, separate, part-whole, and comparison structures with every unknown position.",
+    "practice_skills": ["1:Word Problems Add", "1:Word Problems Subtract"],
+    "evidence": ["curriculum\\arithmetic.py:question"],
+    "gap": "The authored word-problem tracks use result-unknown joining and separating; compare situations and unknown starting amounts or changes are not covered by these tracks."
+  },
+  {
+    "id": "1.OA.A.2",
+    "expectation": "Solve situations involving three whole-number addends with totals no greater than twenty.",
+    "practice_skills": ["1:Three Addends"],
+    "evidence": ["curriculum\\grade_1.py:_three_addends"],
+    "gap": "All three addends lie from 2 through 6, limiting totals to 6 through 18; the task does not elicit a model, written equation, or a chosen solution strategy."
+  },
+  {
+    "id": "1.OA.B.3",
+    "expectation": "Use addition properties to choose effective addition and subtraction strategies.",
+    "practice_skills": ["1:Properties of Addition"],
+    "evidence": ["curriculum\\grade_1.py:_equation_prop"],
+    "gap": "The questions ask for computed sums rather than selecting or explaining equivalent regroupings; no subtraction strategy or demonstrated use of a property is assessed."
+  },
+  {
+    "id": "1.OA.B.4",
+    "expectation": "Interpret subtraction as finding an unknown addend.",
+    "practice_skills": ["1:Unknown Addend", "1:Subtract with Addition"],
+    "evidence": ["curriculum\\grade_1.py:_unknown_addend", "curriculum\\grade_1.py:_sub_as_add"],
+    "gap": "The related addition equation is supplied and examples favor teen totals; independently translating subtraction into a related addition equation is not assessed."
+  },
+  {
+    "id": "1.OA.C.5",
+    "expectation": "Explain how counting on or back relates to addition or subtraction.",
+    "practice_skills": ["1:Count On"],
+    "evidence": ["curriculum\\grade_1.py:_count_on"],
+    "gap": "Only counting forward from 8 through 15 by 2 through 5 is sampled; counting back and explaining the connection to the operation are absent."
+  },
+  {
+    "id": "1.OA.C.6",
+    "expectation": "Add and subtract within twenty with fluency within ten and a range of mental strategies.",
+    "practice_skills": ["1:Add and Subtract 20"],
+    "evidence": ["curriculum\\arithmetic.py:question", "lessons.py:arithmetic_lesson"],
+    "gap": "Making-ten lessons and three levels exist, but doubles, near doubles, equivalent easier sums, exhaustive fact coverage, and independent strategy explanations are not all assessed."
+  },
+  {
+    "id": "1.OA.D.7",
+    "expectation": "Treat the equal sign as a relation and judge varied addition and subtraction equations.",
+    "practice_skills": ["1:True or False Equations"],
+    "evidence": ["curriculum\\grade_1.py:_equal_sign"],
+    "gap": "Every choice has addition on the left and a numeral on the right; subtraction, a numeral on the left, and expressions on both sides are not assessed."
+  },
+  {
+    "id": "1.OA.D.8",
+    "expectation": "Find an unknown whole number in any position of a three-number addition or subtraction equation.",
+    "practice_skills": ["1:Unknown in Equations"],
+    "evidence": ["curriculum\\grade_1.py:_unknown_position"],
+    "gap": "Several unknown positions are sampled, but zero and the smallest facts are omitted and the child never produces or justifies a completed equation independently."
+  },
+  {
+    "id": "1.NBT.A.1",
+    "expectation": "Count, read, write, and connect quantities to numerals through 120 from any starting point.",
+    "practice_skills": ["1:Count to 120"],
+    "evidence": ["curriculum\\grade_1.py:_to_one_twenty"],
+    "gap": "The activity asks one successor after numbers 10 through 118, so 120 is never the correct next term; writing numerals and representing counted sets are not assessed."
+  },
+  {
+    "id": "1.NBT.B.2a",
+    "expectation": "Treat ten ones as one bundled unit called a ten.",
+    "practice_skills": ["1:Tens and Ones"],
+    "evidence": ["curriculum\\place_value.py:question", "lessons.py:place_value_lesson"],
+    "gap": "The optional lesson and workmat demonstrate bundling, but the scored question checks a numeral or digit value rather than independently bundling and explaining the unit."
+  },
+  {
+    "id": "1.NBT.B.2b",
+    "expectation": "Interpret each teen number as one ten and the appropriate number of additional ones.",
+    "practice_skills": ["1:Tens and Ones"],
+    "evidence": ["curriculum\\place_value.py:question"],
+    "gap": "Teen decompositions can occur within the wider generator, but there is no deliberate all-teen assessment or independent composition and recorded explanation."
+  },
+  {
+    "id": "1.NBT.B.2c",
+    "expectation": "Interpret the multiples of ten from ten through ninety as whole numbers of tens with zero ones.",
+    "practice_skills": ["1:Tens and Ones"],
+    "evidence": ["curriculum\\place_value.py:question"],
+    "gap": "Zero ones can occur at higher levels, but multiples of ten are not a dedicated assessment set and the independent response does not demonstrate treating tens as units."
+  },
+  {
+    "id": "1.NBT.B.3",
+    "expectation": "Compare two-digit numbers using place value and record the relation with comparison symbols.",
+    "practice_skills": ["1:Compare Two-Digit"],
+    "evidence": ["curriculum\\grade_1.py:_compare_two_digit"],
+    "gap": "The comparison and explanation are supplied as choices; children do not record a comparison or explain which place determines it, and equality is only incidental."
+  },
+  {
+    "id": "1.NBT.C.4",
+    "expectation": "Add within one hundred using models and place-value strategies, including one-digit and multiple-of-ten addends, and explain composing a ten.",
+    "practice_skills": ["1:Add Within 100"],
+    "evidence": ["curriculum\\grade_1.py:_add_within_hundred"],
+    "gap": "Both addends are at least ten, so one-digit addends are absent; no construction or written-method explanation is elicited, and Grade 2 regrouping lessons are not available on this Grade 1 skill."
+  },
+  {
+    "id": "1.NBT.C.5",
+    "expectation": "Mentally determine ten more and ten less than a two-digit number and explain the place-value reasoning.",
+    "practice_skills": ["1:Ten More or Less"],
+    "evidence": ["curriculum\\grade_1.py:_ten_more_less"],
+    "gap": "Starting numbers 10 through 19 are omitted and no reasoning is elicited; the fixed hint about only the tens digit changing fails to explain crossing into a hundred."
+  },
+  {
+    "id": "1.NBT.C.6",
+    "expectation": "Subtract multiples of ten within ten through ninety, including zero differences, using and explaining place-value models.",
+    "practice_skills": ["1:Subtract Tens"],
+    "evidence": ["curriculum\\grade_1.py:_subtract_tens"],
+    "gap": "Subtrahends begin at twenty and must be smaller than the minuend, omitting subtracting ten and zero differences; no model construction or explanation is assessed."
+  },
+  {
+    "id": "1.MD.A.1",
+    "expectation": "Order three objects by length and compare two lengths indirectly through a third object.",
+    "practice_skills": ["1:Order by Length"],
+    "evidence": ["curriculum\\grade_1.py:_order_lengths"],
+    "gap": "Selecting the shortest of three visible ribbons does not assess ordering all three or using an intermediary object for indirect comparison."
+  },
+  {
+    "id": "1.MD.A.2",
+    "expectation": "Measure whole-number lengths by repeating equal-sized units without gaps or overlaps.",
+    "practice_skills": ["1:Measure with Units"],
+    "evidence": ["curriculum\\grade_1.py:_length_units"],
+    "gap": "A prepared centimeter ruler is read rather than laying repeated nonstandard length units; gaps, overlaps, and unequal unit sizes are not tested."
+  },
+  {
+    "id": "1.MD.B.3",
+    "expectation": "Read and write whole-hour and half-hour times in analog and digital forms.",
+    "practice_skills": ["1:Time to Half Hour"],
+    "evidence": ["curriculum\\grade_1.py:_clock"],
+    "gap": "The task reads analog into a digital choice only; independently writing time, setting hands, and interpreting digital-to-analog are absent."
+  },
+  {
+    "id": "1.MD.C.4",
+    "expectation": "Organize and represent up to three data categories and answer category, total, and comparison questions.",
+    "practice_skills": ["1:Read Picture Data"],
+    "evidence": ["curriculum\\grade_1.py:_data"],
+    "gap": "A prebuilt bar graph supplies the categories and only a single category count is requested; collecting, organizing, graphing, totaling, and comparing categories are absent."
+  },
+  {
+    "id": "1.G.A.1",
+    "expectation": "Distinguish defining shape properties from incidental properties and construct shapes with given attributes.",
+    "practice_skills": ["1:Shape Attributes"],
+    "evidence": ["curriculum\\grade_1.py:_defining_shape"],
+    "gap": "A small set of obvious verbal choices replaces construction and varied examples; no drawing or building task verifies the required attributes."
+  },
+  {
+    "id": "1.G.A.2",
+    "expectation": "Compose and recompose plane or solid shapes into composite figures.",
+    "practice_skills": ["1:Compose Shapes"],
+    "evidence": ["curriculum\\grade_1.py:_compose_shapes"],
+    "gap": "Every question is the same two-rectangles example; the child never manipulates pieces or explores solid-shape or multi-stage compositions."
+  },
+  {
+    "id": "1.G.A.3",
+    "expectation": "Partition circles and rectangles into halves and quarters, describe their wholes, and relate smaller shares to more equal parts.",
+    "practice_skills": ["1:Halves and Fourths"],
+    "evidence": ["curriculum\\grade_1.py:_halves_fourths"],
+    "gap": "Only prepartitioned circles and the names of one share are tested; rectangles, child-created partitions, whole descriptions, and comparison of share sizes are absent."
+  },
+  {
+    "id": "2.OA.A.1",
+    "expectation": "Solve one- and two-step addition and subtraction situations within one hundred across structures and unknown positions.",
+    "practice_skills": ["2:One-Step Word Problems", "2:Two-Step Word Problems"],
+    "evidence": ["curriculum\\grade_2.py:_one_step_word", "curriculum\\grade_2.py:_two_step_word"],
+    "gap": "The two-step template is always add then subtract with the final quantity unknown; compare, start-unknown, change-unknown, and other operation orders are not authored."
+  },
+  {
+    "id": "2.OA.B.2",
+    "expectation": "Use mental strategies fluently within twenty and recall every sum of two one-digit numbers.",
+    "practice_skills": ["2:Add and Subtract 20"],
+    "evidence": ["curriculum\\arithmetic.py:question", "lessons.py:arithmetic_lesson"],
+    "gap": "Crossing-ten lessons and missing facts are available, but all one-digit sum families are not systematically checked and multiple-choice success does not establish independent fact recall."
+  },
+  {
+    "id": "2.OA.C.3",
+    "expectation": "Determine parity of groups up to twenty by pairing or counting in twos and express even totals as equal-addend sums.",
+    "practice_skills": ["2:Odd and Even"],
+    "evidence": ["curriculum\\grade_2.py:_odd_even"],
+    "gap": "The generator mostly samples numbers above twenty and relies on a ones-digit hint; no object pairing, counting-by-twos action, or equal-addend equation is elicited."
+  },
+  {
+    "id": "2.OA.C.4",
+    "expectation": "Find totals in arrays up to five by five with repeated addition and record the equal-addend equation.",
+    "practice_skills": ["2:Arrays as Addition"],
+    "evidence": ["curriculum\\grade_2.py:_arrays"],
+    "gap": "The child chooses only the total, while the repeated-addition equation is revealed afterward; one-row and one-column arrays and independently writing the equation are absent."
+  },
+  {
+    "id": "2.NBT.A.1a",
+    "expectation": "Interpret one hundred as a bundled unit made from ten tens.",
+    "practice_skills": ["2:Place Value to 1000"],
+    "evidence": ["curriculum\\place_value.py:question", "lessons.py:place_value_lesson"],
+    "gap": "The optional lesson trades tens into a hundred, but scored questions assess a numeral or digit value rather than independent bundling or explanation."
+  },
+  {
+    "id": "2.NBT.A.1b",
+    "expectation": "Interpret one hundred through nine hundred as units of hundreds with no tens or ones.",
+    "practice_skills": ["2:Place Value to 1000"],
+    "evidence": ["curriculum\\place_value.py:question"],
+    "gap": "Exact hundreds can occur at higher levels but are not systematically assessed as a set; numeral recognition alone does not demonstrate unitizing hundreds."
+  },
+  {
+    "id": "2.NBT.A.2",
+    "expectation": "Count within one thousand and skip-count by fives, tens, and hundreds.",
+    "practice_skills": ["2:Skip Count and 100"],
+    "evidence": ["curriculum\\grade_2.py:_skip_count"],
+    "gap": "Only one missing next term is asked, with low starts for fives and tens; counting by ones, varied starts near a thousand, and producing sequences are absent."
+  },
+  {
+    "id": "2.NBT.A.3",
+    "expectation": "Read and write numbers through one thousand in numeral, number-name, and expanded forms.",
+    "practice_skills": ["2:Expanded Form"],
+    "evidence": ["curriculum\\grade_2.py:_expanded_form"],
+    "gap": "Only expanded form to a selected numeral from 100 through 999 is tested; number names, writing forms, reverse conversion, and the endpoint 1000 are absent."
+  },
+  {
+    "id": "2.NBT.A.4",
+    "expectation": "Compare three-digit numbers by place value and record the result with comparison symbols.",
+    "practice_skills": ["2:Compare Three-Digit"],
+    "evidence": ["curriculum\\grade_2.py:_compare_three"],
+    "gap": "The child chooses a supplied comparison and does not record or justify it; equal and same-hundreds or same-tens cases are not deliberately balanced."
+  },
+  {
+    "id": "2.NBT.B.5",
+    "expectation": "Fluently add and subtract within one hundred using place value, operation properties, or inverse relationships.",
+    "practice_skills": ["2:Add Within 100", "2:Subtract Within 100"],
+    "evidence": ["curriculum\\arithmetic.py:question", "lessons.py:arithmetic_lesson"],
+    "gap": "Authored regrouping instruction exists, but independent checks still select results; alternative strategies and demonstrated written or constructed methods are not assessed."
+  },
+  {
+    "id": "2.NBT.B.6",
+    "expectation": "Add as many as four two-digit numbers using place-value or operation-property strategies.",
+    "practice_skills": ["2:Add Four Two-Digit"],
+    "evidence": ["curriculum\\grade_2.py:_add_four"],
+    "gap": "Exactly four addends from 10 through 30 are used and totals are capped at 100; larger valid totals, varied addend counts, and independently demonstrating a strategy are omitted."
+  },
+  {
+    "id": "2.NBT.B.7",
+    "expectation": "Add and subtract within one thousand using models and written methods, including composing and decomposing tens or hundreds.",
+    "practice_skills": ["2:Add Hundreds"],
+    "evidence": ["curriculum\\grade_2.py:_add_hundred"],
+    "gap": "Only a three-digit number plus a 10-through-80 addend is generated; three-digit subtraction, two three-digit addends, regrouping across zero, and model-to-written-method explanation are absent."
+  },
+  {
+    "id": "2.NBT.B.8",
+    "expectation": "Mentally add and subtract ten or one hundred from starting numbers one hundred through nine hundred.",
+    "practice_skills": ["2:Ten or Hundred Change"],
+    "evidence": ["curriculum\\grade_2.py:_ten_hundred_more"],
+    "gap": "Starting numbers stop at 800, omitting 801 through 900; selecting the result does not elicit the mental place-value reasoning."
+  },
+  {
+    "id": "2.NBT.B.9",
+    "expectation": "Explain why addition and subtraction strategies work using place value and operation properties.",
+    "practice_skills": [],
+    "evidence": ["lessons.py:arithmetic_lesson"],
+    "gap": "The game supplies worked explanations, but never asks the child to construct or evaluate an explanation of why a strategy works."
+  },
+  {
+    "id": "2.MD.A.1",
+    "expectation": "Select and use appropriate standard measuring tools to determine an object's length.",
+    "practice_skills": ["2:Measure in Units"],
+    "evidence": ["curriculum\\grade_2.py:_measure_length"],
+    "gap": "A ruler and its unit are predetermined; tool selection, positioning a tool, and using yardsticks, meter sticks, or measuring tapes are not assessed."
+  },
+  {
+    "id": "2.MD.A.2",
+    "expectation": "Measure one object in two different-sized units and explain how unit size changes the numerical measure.",
+    "practice_skills": [],
+    "evidence": [],
+    "gap": "No activity measures the same object twice in different units or asks the child to relate unit size to the resulting counts."
+  },
+  {
+    "id": "2.MD.A.3",
+    "expectation": "Estimate lengths in inches, feet, centimeters, and meters.",
+    "practice_skills": ["2:Estimate Length"],
+    "evidence": ["curriculum\\grade_2.py:_estimate_length"],
+    "gap": "Every question asks which unit suits a bus and the answer is always meters; no numerical estimate or varied object and unit family is elicited."
+  },
+  {
+    "id": "2.MD.A.4",
+    "expectation": "Measure and express the difference between two lengths in a shared standard unit.",
+    "practice_skills": ["2:Compare Lengths"],
+    "evidence": ["curriculum\\grade_2.py:_compare_lengths"],
+    "gap": "The lengths in centimeters are provided, so only subtraction is assessed; independently measuring the objects and using other standard units are absent."
+  },
+  {
+    "id": "2.MD.B.5",
+    "expectation": "Solve length addition and subtraction situations within one hundred using matching units and mathematical representations.",
+    "practice_skills": ["2:Length Word Problems"],
+    "evidence": ["curriculum\\grade_2.py:_length_word"],
+    "gap": "Only final-length grow or shrink situations with supplied centimeter values are used; unknown initial length or change and child-created diagrams or equations are absent."
+  },
+  {
+    "id": "2.MD.B.6",
+    "expectation": "Use a zero-based, equally spaced number line to represent whole numbers and sums or differences within one hundred.",
+    "practice_skills": ["2:Number Line Problems"],
+    "evidence": ["curriculum\\grade_2.py:_number_line"],
+    "gap": "The child reads an already drawn interval between the start and result rather than creating a zero-based line or placing jumps; numbers near 100 are not sampled."
+  },
+  {
+    "id": "2.MD.C.7",
+    "expectation": "Tell and write time to the nearest five minutes from analog and digital clocks, distinguishing morning and afternoon.",
+    "practice_skills": ["2:Time to Five Minutes"],
+    "evidence": ["curriculum\\grade_2.py:_clock"],
+    "gap": "The analog-to-digital choice omits a.m. and p.m., writing time, and setting or interpreting clocks in the reverse direction."
+  },
+  {
+    "id": "2.MD.C.8",
+    "expectation": "Solve monetary situations with dollar bills and common U.S. coins using dollar and cent notation.",
+    "practice_skills": ["2:Money Word Problems", "2:Count Coins"],
+    "evidence": ["curriculum\\grade_2.py:_money_word", "curriculum\\grade_2.py:_money"],
+    "gap": "Coin counting and adding two cent amounts are present, but dollar bills, unknown-cost or change situations, and independently recording notation are not assessed."
+  },
+  {
+    "id": "2.MD.D.9",
+    "expectation": "Collect whole-unit length measurements and construct a line plot of the resulting data.",
+    "practice_skills": ["2:Read a Line Plot"],
+    "evidence": ["curriculum\\grade_2.py:_line_plot"],
+    "gap": "The data and plot are supplied and the only question counts marks at the maximum; measurement collection and plot construction are absent."
+  },
+  {
+    "id": "2.MD.D.10",
+    "expectation": "Create single-unit picture and bar graphs for up to four categories and solve total, difference, and comparison questions.",
+    "practice_skills": ["2:Read Bar Graph"],
+    "evidence": ["curriculum\\grade_2.py:_bar_graph"],
+    "gap": "Only the largest category of a prepared bar graph is selected; graph creation, picture graphs, combined totals, subtraction, and comparison amounts are not assessed."
+  },
+  {
+    "id": "2.G.A.1",
+    "expectation": "Recognize and draw shapes with specified attributes, including named polygons and cubes.",
+    "practice_skills": ["2:Shape Attributes"],
+    "evidence": ["curriculum\\grade_2.py:_shape_attributes"],
+    "gap": "The generator only asks for flat-face counts of four solids; plane polygons, drawing to specifications, and matching different defining attributes are absent."
+  },
+  {
+    "id": "2.G.A.2",
+    "expectation": "Partition a rectangle into equal square rows and columns and count the resulting squares.",
+    "practice_skills": ["2:Partition a Rectangle"],
+    "evidence": ["curriculum\\grade_2.py:_partition_rectangle"],
+    "gap": "The grid is already drawn and only its total is chosen; child-created partitioning and one-row or one-column arrangements are absent."
+  },
+  {
+    "id": "2.G.A.3",
+    "expectation": "Partition circles and rectangles into halves, thirds, and fourths, describe each whole, and recognize equal shares with different shapes.",
+    "practice_skills": ["2:Partition in Words"],
+    "evidence": ["curriculum\\grade_2.py:_partition_words"],
+    "gap": "Only the name of one share of a prepartitioned rectangle is selected; circles, partition construction, descriptions of wholes, and differently shaped equal-area shares are absent."
+  }
+]

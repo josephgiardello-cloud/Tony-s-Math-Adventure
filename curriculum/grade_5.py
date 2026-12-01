@@ -51,14 +51,19 @@ def _g5_coordinate(rng: random.Random) -> dict:
 
 
 def _g5_place_decimals(rng: random.Random) -> dict:
-    a = rng.randint(1, 9)
-    b = rng.randint(0, 9)
-    c = rng.randint(0, 9)
-    value = Fraction(a*100+b*10+c,100)
-    text = fmt_decimal(value)
-    return q(f"What is the value of the tenths digit in 12.8{a}{b}?", "0.8",
-             "In the tenths place, 8 is 8 tenths, or 0.8.", "Read the place immediately after the decimal.",
-             ["8", "0.08", "0.008", "80"])
+    thousandths = rng.randint(0, 9_999_999)
+    text = f"{thousandths // 1000}.{thousandths % 1000:03d}"
+    place, divisor = rng.choice((
+        ("thousands", 1_000_000), ("hundreds", 100_000), ("tens", 10_000),
+        ("ones", 1000), ("tenths", 100), ("hundredths", 10), ("thousandths", 1),
+    ))
+    digit = thousandths // divisor % 10
+    unit = Fraction(divisor, 1000)
+    answer = digit * unit
+    return q(f"What is the value of the {place} digit in {text}?", fmt_decimal(answer),
+             f"The {place} digit is {digit}; {digit} × {fmt_decimal(unit)} = {fmt_decimal(answer)}.",
+             "Find the named place, then multiply its unit value by the digit.",
+             [fmt_decimal(value) for value in (answer * 10, digit, (digit + 1) * unit, (digit + 2) * unit)])
 
 
 def _g5_powers(rng: random.Random) -> dict:

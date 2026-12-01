@@ -158,6 +158,21 @@ Click **Expeditions** on world selection or press **E**. Browse all nine grades,
 - Visiting starts a separate optional six-step story with normal adaptive questions, hints, stars and chapter-rating rules. The selected location appears in its introduction, play header and finale; completing it returns to the route browser. These are authored narrative missions, not new free-roaming environments or 27 new backgrounds.
 - Unlocks and the collection are saved locally with the learner profile. The active mission's position is not checkpointed, like ordinary in-progress chapters; re-entering starts that mission again. Existing world stars and ratings still include completed mission chapters. Save warnings also apply to expedition progress: if saving fails, new rewards remain temporary until a write succeeds.
 
+## Full standards audit and advanced-program scope
+
+See [the full curriculum audit](CURRICULUM_AUDIT.md) for all **229 numbered CCSS-M K–8 standards, expanded into 287 leaf expectations**, plus all eight Mathematical Practices in every grade. The independent standards inventory is not generated from the existing question tags. Each leaf lists its actual supporting activities, source references, and specific omissions. Partial-practice counts are **not curriculum-completion percentages**; no grade currently constitutes a full curriculum.
+
+The report also defines grade-specific enrichment targets and the original CCSSI Appendix A's five-unit Algebra I scope, including course restrictions. These are **not yet playable programs**. The intended advanced segment is open to everyone, with evidence-based recommendations rather than access locks or gifted identification. NAGC programming guidance informs its design; it is not a separate national gifted-math syllabus or certification.
+
+Regenerate and validate the report from the repository root:
+
+```bash
+python -m curriculum.audit --output CURRICULUM_AUDIT.md
+python -m unittest discover -s tests -p test_curriculum_audit.py
+```
+
+The audit rejects missing/duplicate/unknown leaf IDs, wrong-grade or nonexistent skill mappings, empty expectations or gaps, and stale source-symbol references. It does not replace expert mathematical review, student-outcome validation, or the substantial instructional content still missing.
+
 ## Project layout
 
 - `math_adventure.py`: game content and rules (worlds, story, `MathSession`). It has no display side effects, so it can be tested headlessly.

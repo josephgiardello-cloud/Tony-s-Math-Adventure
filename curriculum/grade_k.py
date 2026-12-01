@@ -152,10 +152,16 @@ def _position(rng):
 
 
 def _flat_solid(rng):
-    solid = rng.choice(("cube", "sphere", "cone", "cylinder"))
-    return pick(f"Dot holds a {solid}. Is it flat or solid?", "solid",
-                ["flat", "both", "neither"], f"A {solid} is a 3-D solid.",
-                "A solid has depth.", ("solid", solid))
+    shape = rng.choice(("circle", "triangle", "square", "rectangle", "hexagon",
+                        "cube", "sphere", "cone", "cylinder"))
+    solid = shape in ("cube", "sphere", "cone", "cylinder")
+    answer = "solid" if solid else "flat"
+    other = "flat" if solid else "solid"
+    description = "3-D solid" if solid else "2-D flat shape"
+    return pick(f"Dot sees a {shape}. Is it flat or solid?", answer,
+                [other, "both", "neither"], f"A {shape} is a {description}.",
+                "A solid has depth; a flat shape has two dimensions.",
+                ("solid" if solid else "shape", shape))
 
 
 def _sides_corners(rng):
