@@ -7,7 +7,7 @@ from functools import lru_cache
 import hashlib
 import random
 
-from .course import CourseLesson, Task
+from .course import CourseLesson, TASK_STAGES, Task
 
 PARAMETER_STAGES = ("independent", "application", "retention")
 REVISION = 1
@@ -24,19 +24,19 @@ class Binding:
 # Source fingerprints make content changes require explicit re-review, rather
 # than silently attaching an old generator to a revised lesson.
 BINDINGS = {
-    "K.CC.A.2": Binding("count", "35405ee8fb9fc998686999802f11fd95d06e9c6f150a960ac5f3798903d173a3", ((43,), (37,), (91,), (48,), (79,))),
+    "K.CC.A.2": Binding("count", "7c6a8fc1e69864f78c16f691255d0ce6ed57141cf2203e26ef322343e01e691c", ((43,), (37,), (91,), (48,), (79,))),
     "K.OA.A.5": Binding("binary", "4eb98d8d0b78cf8e9510444374f18f584664830c8f4de008f425c16a99757e9c", ((0,4,1),(1,5,2),(0,2,1),(1,4,2),(0,3,2),(0,1,3),(1,5,1),(0,2,2))),
     "K.NBT.A.1": Binding("teen", "6dee3d3c7d499bc52dcc59a2af8c9b585290f757ac0030ab651102b539cbfc1a", ((15,),(16,),(14,),(18,),(19,),(17,))),
     "1.OA.C.6": Binding("binary", "b7ce09a3cb563e85693c2a4f1f3ebe213765ccfd72df9533ed3b7291304ea298", ((1,13,5),(1,18,6),(1,19,3),(0,13,4),(1,19,5),(0,12,6),(0,16,3),(0,9,8),(1,16,7))),
-    "1.NBT.C.4": Binding("binary", "f1d93e3a311e9e72b5937acc7976e3969d84384d72083bfb841ee7679aafa4e0", ((0,59,6),(0,28,5),(0,46,7),(0,34,20),(0,61,30),(0,23,4),(0,37,8),(0,58,6))),
+    "1.NBT.C.4": Binding("binary", "991d19bb693923c637149f03c4a4c832c377a8264d16afddc91d83193ce41290", ((0,59,6),(0,28,5),(0,46,7),(0,34,20),(0,61,30),(0,23,4),(0,37,8),(0,58,6))),
     "1.NBT.C.5": Binding("binary", "849f4672ace1b1f92e1ad077703273cbfccdb41a9b55ce388ac7e08518311db0", ((0,36,10),(1,36,10),(0,47,10),(1,62,10),(0,35,10),(1,89,10),(0,48,10),(0,58,10),(1,58,10),(1,68,10),(0,62,10),(1,64,10))),
-    "1.NBT.C.6": Binding("binary", "067dad8bb7b0c2b67b3208eba34b1d8894b26e86df1a0f8ece58923e354749b9", ((1,90,60),(1,70,30),(1,80,50),(1,90,20),(1,60,60),(1,50,20),(1,40,10),(1,80,70))),
+    "1.NBT.C.6": Binding("binary", "e3e4dbc57a66abc877b88a36f92bd78739b4d0edec24779c823cb026230a0912", ((1,90,60),(1,70,30),(1,80,50),(1,90,20),(1,60,60),(1,50,20),(1,40,10),(1,80,70))),
     "2.OA.B.2": Binding("binary", "7ab4abadc136fd74dc2f823c297c33c8f952fef9beaeb516e6e14ee9c2fed354", ((0,9,8),(0,8,7),(0,6,9),(0,7,6),(0,9,7),(0,5,8),(0,4,9),(0,6,6))),
     "2.NBT.B.5": Binding("binary", "b6ba958c5efd933e4a797561f2a47b3221ace2d8137716a24f5758afedfaa522", ((1,63,28),(1,63,23),(1,86,22),(0,12,4),(1,18,5),(0,40,23),(0,64,22),(1,76,38),(0,47,26))),
     "2.NBT.B.7": Binding("binary", "654970393c4cabc8630b9867c4bbf68c57cb4cec86a5efa2522ffaa9cc87529c", ((0,326,158),(0,368,457),(0,584,239),(1,603,275),(1,742,368),(0,475,268),(0,519,386),(1,900,456),(1,731,285))),
     "3.OA.A.1": Binding("multiply", "6e347530a99dd22e36f315663737787aa02b1a08a74cc2de4982300344061e27", ((4,6),(3,4),(5,5),(7,2))),
     "3.OA.A.2": Binding("divide", "af2301166f18161f2d435c306276ce8f43b26844062da31b85b96af626620474", ((35,5),(56,7),(77,7),(60,6),(56,8))),
-    "3.NF.A.1": Binding("fraction_model", "9ab2866345cb8444b485153842db75451c3efd75ec14ce8076e823b994106913", ((3,8),(1,8),(3,4),(1,6),(5,8),(2,3))),
+    "3.NF.A.1": Binding("fraction_model", "f8351ca5550139a64a65e29ee1f803daf2e3d0a41c7a8fbdbb631abdc2840f53", ((3,8),(1,8),(3,4),(1,6),(5,8),(2,3))),
     "3.MD.C.7b": Binding("area", "957d834c3fb0b5909124ee44edc746b2f60083a638e6be7191921ad5b648eedc", ((6,4),(3,4),(7,4),(5,3),(2,2),(6,8),(6,3),(6,5))),
     "4.NBT.B.4": Binding("binary", "b64e533ee71997d3dfb51d062a70a72788d47bcee8054201e16087be97fa2e3c", ((0,3648,2579),(0,4786,2957),(1,8003,2468))),
     "4.NBT.B.5": Binding("multiply", "a41f1b519f62362d0a0e1fead257e22c93ef92e8315515de9df2ff10e5fee31f", ((23,14),(2314,4),(3105,6),(27,34),(46,25))),
@@ -84,7 +84,26 @@ SCOPES = {
 
 
 def source_fingerprint(lesson: CourseLesson) -> str:
-    return hashlib.sha256(repr(lesson).encode()).hexdigest()
+    signature = repr(lesson)
+    constraints = tuple((stage, lesson.task(stage).answer_denominators)
+                        for stage in TASK_STAGES if lesson.task(stage).answer_denominators)
+    if constraints:
+        signature += repr(constraints)
+    formats = tuple((stage, lesson.task(stage).answer_formats)
+                    for stage in TASK_STAGES if lesson.task(stage).answer_formats)
+    if formats:
+        signature += repr(("answer_formats", formats))
+    multiples = tuple((stage, lesson.task(stage).answer_multiples)
+                      for stage in TASK_STAGES if lesson.task(stage).answer_multiples)
+    if multiples:
+        signature += repr(("answer_multiples", multiples))
+    splits = tuple(stage for stage in TASK_STAGES if lesson.task(stage).vertical_split)
+    if splits:
+        signature += repr(("vertical_split", splits))
+    tens_rows = tuple(stage for stage in TASK_STAGES if lesson.task(stage).blue_tens_rows)
+    if tens_rows:
+        signature += repr(("blue_tens_rows", tens_rows))
+    return hashlib.sha256(signature.encode()).hexdigest()
 
 
 def binding_for(lesson: CourseLesson) -> Binding | None:

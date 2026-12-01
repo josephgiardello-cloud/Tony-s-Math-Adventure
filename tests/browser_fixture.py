@@ -22,7 +22,7 @@ def main():
                 if task.kind in cases:
                     continue
                 r=witness(task)
-                cases[task.kind]={"url":lesson_url(lesson.id,stage,True),"kind":task.kind,
+                cases[task.kind]={"url":lesson_url(lesson.id,stage,True,context=game.profile_context),"kind":task.kind,
                                   "entries":r.entries,"indices":r.indices,
                                   "cards":len(task.cards),"cells":[[x,y,c] for (x,y),c in r.cells.items()],
                                   "columns":r.columns,"rows":r.rows,"dynamic":task.dynamic_grid,
@@ -30,6 +30,8 @@ def main():
                                   "denominator":r.denominator,"partition":task.partition,
                                   "heights":r.heights,"sequence":r.sequence}
         server=BrowserServer(("127.0.0.1",0),game)
+        if "--unconfigured" not in sys.argv:
+            server.security.initialize("fixture teacher password", "123456")
         thread=threading.Thread(target=server.serve_forever,daemon=True)
         thread.start()
         print(json.dumps({"base":f"http://127.0.0.1:{server.server_port}",

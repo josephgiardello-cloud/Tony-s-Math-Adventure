@@ -23,6 +23,7 @@ from .course import CourseLesson, Response, TASK_STAGES, Task, check, load_cours
 from .extension_scope import ALGEBRA_I
 from .standards import LEAF_STANDARDS
 from .assessments import BINDINGS, PARAMETER_STAGES, SCOPES, binding_for, build, parameter_pool
+from .authored_validation import validate_authored
 
 
 @dataclass(frozen=True)
@@ -52,16 +53,22 @@ class Report:
 def witness(task: Task) -> Response:
     """Construct an example response using the workspace's bounded controls."""
     entries: list[str] = []
-    for answer in task.answers:
+    for index, answer in enumerate(task.answers):
         # Equivalent canonical numeric/text spellings can be entered on the keypad.
         number: Fraction | None = numeric_value(answer)
-        candidate = str(number) if number is not None else str(normalize_answer(answer))
+        candidate = (answer if (task.answer_denominators and task.answer_denominators[index]) or
+                     (task.answer_formats and task.answer_formats[index] != "any")
+                     else str(number) if number is not None else str(normalize_answer(answer)))
         entries.append(candidate)
     response = Response(entries=entries, indices=list(task.answer), points=list(task.points),
                         positions=list(task.values), heights=list(task.heights),
                         sequence=list(task.sequence), denominator=task.denominator,
                         columns=task.columns, rows=task.rows)
     if task.kind == "tiles":
+        if task.vertical_split:
+            response.cells = {(x, y): 1 if x < task.columns // 2 else 2
+                              for y in range(task.rows) for x in range(task.columns)}
+            return response
         cells: list[tuple[int, int]] = []
         if task.row_counts and task.column_counts:
             remaining = list(task.column_counts)
@@ -180,7 +187,9 @@ def validate_lessons(lessons: Iterable[CourseLesson], *, full_inventory: bool = 
     findings: list[Finding] = []
     counts: Counter[str] = Counter(lessons=len(lessons), tasks=0, arithmetic_checked=0,
                                    arithmetic_unchecked=0, arithmetic_invalid=0,
-                                   constructible_exemplars=0)
+                                   constructible_exemplars=0, authored_oracle_checked=0,
+                                   authored_oracle_unchecked=0, authored_oracle_mismatches=0,
+                                   authored_math_checked=0, authored_math_unchecked=0)
 
     def add(severity: str, code: str, message: str, lesson: str = "", stage: str = "") -> None:
         findings.append(Finding(severity, code, message, lesson, stage))
@@ -240,6 +249,7 @@ def validate_lessons(lessons: Iterable[CourseLesson], *, full_inventory: bool = 
             except (ValueError, ZeroDivisionError, IndexError) as error:
                 add("error", "exemplar_error", f"Cannot construct or grade exemplar: {error}", lesson.id, stage)
 
+            arithmetic_checked = False
             expr = _expression(task)
             if expr is not None:
                 try:
@@ -247,6 +257,7 @@ def validate_lessons(lessons: Iterable[CourseLesson], *, full_inventory: bool = 
                 except ZeroDivisionError:
                     add("error", "arithmetic_division_by_zero", "Compute expression divides by zero.", lesson.id, stage)
                     counts["arithmetic_invalid"] += 1
+                    arithmetic_checked = True
                 except (ValueError, SyntaxError, OverflowError):
                     counts["arithmetic_unchecked"] += 1
                     counts[f"arithmetic_unchecked_{task.kind}"] += 1
@@ -258,9 +269,11 @@ def validate_lessons(lessons: Iterable[CourseLesson], *, full_inventory: bool = 
                         counts[f"arithmetic_unchecked_{task.kind}"] += 1
                         add("review", "arithmetic_unsupported", "The authored answer is not a supported numeric value.", lesson.id, stage)
                     elif answer != result:
+                        arithmetic_checked = True
                         counts["arithmetic_checked"] += 1
                         add("error", "arithmetic_mismatch", f"Compute expression evaluates to {result}; authored answer is {task.answers[0]!r}.", lesson.id, stage)
                     else:
+                        arithmetic_checked = True
                         counts["arithmetic_checked"] += 1
             else:
                 counts["arithmetic_unchecked"] += 1
@@ -268,6 +281,24 @@ def validate_lessons(lessons: Iterable[CourseLesson], *, full_inventory: bool = 
                 if task.prompt.startswith("Compute "):
                     add("review", "arithmetic_unsupported",
                         "Compute prompt is outside the supported single-answer numeric expression grammar.", lesson.id, stage)
+
+            independent = validate_authored(task)
+            if independent is None:
+                counts["authored_oracle_unchecked"] += 1
+                counts[f"authored_oracle_unchecked_{task.kind}"] += 1
+            else:
+                counts["authored_oracle_checked"] += 1
+                counts[f"authored_oracle_{independent.family}"] += 1
+                if not independent.valid:
+                    counts["authored_oracle_mismatches"] += 1
+                    add("error", "authored_answer_mismatch", independent.detail, lesson.id, stage)
+
+            if arithmetic_checked or independent is not None:
+                counts["authored_math_checked"] += 1
+            else:
+                counts["authored_math_unchecked"] += 1
+                add("review", "authored_math_unchecked",
+                    "No independent mathematical oracle covers this complete authored task.", lesson.id, stage)
 
             if task.kind == "entry" and task.answers and task.hint.strip():
                 # Literal full-answer matches are only a review signal; hints can
@@ -280,7 +311,8 @@ def validate_lessons(lessons: Iterable[CourseLesson], *, full_inventory: bool = 
 
     return Report(dict(sorted(counts.items())), tuple(findings), (
         "Coverage counts lesson IDs, not coverage of every standard clause or Mathematical Practice; no completion is awarded.",
-        "Arithmetic checks only single-answer entry prompts beginning 'Compute ' with supported numeric +, -, *, / and parentheses; all other task mathematics and all instructional prose are unchecked.",
+        "Compute arithmetic counts cover only single-answer 'Compute ' prompts. The separate authored oracle checks selected arithmetic, fraction forms, number lines, sequences, ordering, equations, geometry, graph, probability and statistical tasks; other task mathematics remains unchecked.",
+        "Oracle checks establish only agreement with recognized explicit prompt mathematics, not instructional prose, answer completeness, hidden assumptions or every alternative construction.",
         "An accepted constructible exemplar tests the grader and bounded response representation, not whether the exemplar answers the prompt correctly or whether UI events/rendering work.",
         "Distinct normalized prompts are not proof of distinct problems, independent transfer, delayed retention, or instructional quality. Equal answers alone are not duplicate tasks.",
         "Literal hint-answer matches are possible leaks, not proof; equivalent or indirect leaks may be missed.",

@@ -136,7 +136,7 @@ def choice_key(value):
     return ("n", number) if number is not None else ("s", normalize_answer(value))
 
 
-def numeric_value(value):
+def numeric_value(value: object) -> Fraction | None:
     """Exact Fraction for numeric answer text (handles $, ¢, −, commas), else None."""
     return _numeric_value(value)
 

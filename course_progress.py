@@ -33,7 +33,19 @@ def _time(value: JSONValue) -> float:
 
 
 def task_fingerprint(lesson: CourseLesson, stage: str) -> str:
-    return hashlib.sha256(repr(lesson.task(stage)).encode("utf-8")).hexdigest()
+    task = lesson.task(stage)
+    signature = repr(task)
+    if task.answer_denominators:
+        signature += repr(task.answer_denominators)
+    if task.answer_formats:
+        signature += repr(("answer_formats", task.answer_formats))
+    if task.answer_multiples:
+        signature += repr(("answer_multiples", task.answer_multiples))
+    if task.vertical_split:
+        signature += repr(("vertical_split", task.vertical_split))
+    if task.blue_tens_rows:
+        signature += repr(("blue_tens_rows", task.blue_tens_rows))
+    return hashlib.sha256(signature.encode("utf-8")).hexdigest()
 
 
 def _digest(value: JSONValue) -> str:

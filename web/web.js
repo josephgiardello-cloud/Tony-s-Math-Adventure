@@ -51,7 +51,8 @@
   });
   if (document.body.dataset.question) {
     const timing = paused => {
-      const body = new URLSearchParams({ question: document.body.dataset.question, paused: String(paused) });
+      const body = new URLSearchParams({ question: document.body.dataset.question, paused: String(paused),
+        profile_context: document.body.dataset.profileContext });
       fetch("/timing", { method: "POST", body, keepalive: true }).then(response => {
         if (!response.ok) throw new Error("Visible-time update rejected");
       }).catch(() => {

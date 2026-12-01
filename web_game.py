@@ -9,6 +9,7 @@ import hashlib
 from http.cookies import CookieError, SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import io
+import ipaddress
 import logging
 from pathlib import Path
 import secrets
@@ -18,6 +19,8 @@ from urllib.parse import parse_qs, urlencode, urlsplit
 
 from accessibility import AccessibilitySettings
 from accessible_math import checked_math_input, fraction_input
+from classroom import LocalClassroom
+from classroom_security import ClassroomSecurity, validate_pin
 from course_progress import CourseProgress
 from curriculum.assessments import Assessment, binding_for, PARAMETER_STAGES
 from curriculum.course import CourseLesson, Response, STAGES, TASK_STAGES, Task, check, load_course
@@ -77,6 +80,11 @@ class CourseWorkspace:
 
 class BrowserGame:
     def __init__(self, path: Path = DEFAULT_SAVE):
+        self.classroom = LocalClassroom(path)
+        self.profile_id = "default"
+        self.profile_name = "Default learner"
+        self.profile_context = secrets.token_urlsafe(24)
+        self.persistence_failed = False
         self.store = SaveStore(path)
         self.notice = ""
         try:
@@ -84,6 +92,7 @@ class BrowserGame:
             self.notice = self.store.notice
         except SaveError as error:
             logging.error("Browser progress cannot be loaded: %s", error)
+            self.persistence_failed = True
             self.saved = new_save()
             self.notice = f"Practice is in memory only. {error}"
         self.signature = self.disk_signature()
@@ -123,9 +132,30 @@ class BrowserGame:
             self.store.write(self.saved)
             self.signature = self.disk_signature()
             self.notice = self.store.notice
+            self.persistence_failed = False
         except (SaveError, OSError) as error:
             logging.error("Browser progress was not saved: %s", error)
+            self.persistence_failed = True
             self.notice = f"Progress is NOT saved. {error}"
+
+    def select_profile(self, identifier: str) -> None:
+        if self.persistence_failed:
+            raise ValueError(f"Current progress is not safely saved. Resolve the save notice before switching learners. {self.notice}")
+        store, data, name = self.classroom.load(identifier)
+        self.store, self.saved = store, data
+        self.profile_id, self.profile_name = identifier, name
+        self.signature = self.disk_signature()
+        self.learner = LearnerProfile.from_data(data["learning"])
+        self.course = CourseProgress.from_data(data["course"])
+        self.expeditions = ExpeditionProgress.from_data(data["expeditions"])
+        self.settings = AccessibilitySettings.from_data(data["accessibility"])
+        self.story = None
+        self.workspace = None
+        self.blocks = None
+        self.strips = None
+        self.chapter_saved = self.write_conflict = False
+        self.notice = store.notice
+        self.profile_context = secrets.token_urlsafe(24)
 
     def open_course(self, key: str, stage: str, authored: bool = False, new: bool = False) -> CourseWorkspace:
         if key not in self.lessons or stage not in STAGES:
@@ -151,7 +181,8 @@ class BrowserGame:
         if self.workspace is None:
             return "/academy"
         ws = self.workspace
-        return "/lesson?" + urlencode({"id": ws.lesson.id, "stage": ws.stage, "authored": int(ws.authored)})
+        return "/lesson?" + urlencode({"id": ws.lesson.id, "stage": ws.stage, "authored": int(ws.authored),
+                                       "profile_context": self.profile_context})
 
     def read_response(self, fields: Fields) -> Response:
         ws = self.workspace
@@ -475,6 +506,21 @@ class BrowserServer(ThreadingHTTPServer):
         super().__init__(address, BrowserHandler)
         self.game = game
         self.session_key = secrets.token_urlsafe(32)
+        self.security = ClassroomSecurity(game.classroom.legacy_path)
+        self.teacher_sessions: dict[str, tuple[float, bytes]] = {}
+        self.learner_key = ""
+        self.learner_revision = b""
+        self.failures: dict[str, list[float]] = {}
+
+    def guard_attempt(self, kind: str) -> None:
+        now = time.monotonic()
+        self.failures[kind] = [moment for moment in self.failures.get(kind, []) if now - moment < 60]
+        if len(self.failures[kind]) >= 5:
+            raise ValueError("Too many attempts. Wait one minute and try again.")
+
+    def failed_attempt(self, kind: str) -> None:
+        self.failures[kind].append(time.monotonic())
+        raise ValueError("Those access details were not accepted.")
 
 
 class BrowserHandler(BaseHTTPRequestHandler):
@@ -488,7 +534,7 @@ class BrowserHandler(BaseHTTPRequestHandler):
         logging.info("%s %s", self.command, urlsplit(self.path).path)
 
     def send_content(self, status: int, body: bytes, kind: str = "text/html; charset=utf-8",
-                     cookie: bool = False, location: str = "") -> None:
+                     cookie: bool = False, location: str = "", extra_cookie: str = "") -> None:
         self.send_response(status)
         self.send_header("Content-Type", kind)
         self.send_header("Content-Length", str(len(body)))
@@ -499,22 +545,161 @@ class BrowserHandler(BaseHTTPRequestHandler):
                          "img-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
         if cookie:
             self.send_header("Set-Cookie", f"tony_session={self.app_server.session_key}; HttpOnly; SameSite=Strict; Path=/")
+        if extra_cookie:
+            self.send_header("Set-Cookie", extra_cookie)
         if location:
             self.send_header("Location", location)
         self.end_headers()
         self.wfile.write(body)
 
-    def authorized(self) -> bool:
+    def cookie_value(self, name: str) -> str:
         cookies = SimpleCookie()
         try:
             cookies.load(self.headers.get("Cookie", ""))
         except CookieError:
-            return False
-        cookie = cookies.get("tony_session")
-        return cookie is not None and cookie.value.isascii() and secrets.compare_digest(cookie.value, self.app_server.session_key)
+            return ""
+        cookie = cookies.get(name)
+        return cookie.value if cookie is not None and cookie.value.isascii() else ""
+
+    def authorized(self) -> bool:
+        return secrets.compare_digest(self.cookie_value("tony_session"), self.app_server.session_key)
+
+    def teacher_authorized(self) -> bool:
+        token = self.cookie_value("tony_teacher")
+        session = self.app_server.teacher_sessions.get(token)
+        return bool(session and session[0] > time.monotonic()
+                    and session[1] == self.app_server.security.fingerprint())
+
+    def learner_authorized(self) -> bool:
+        token = self.cookie_value("tony_learner")
+        server = self.app_server
+        return bool(token and server.learner_key and secrets.compare_digest(token, server.learner_key)
+                    and server.learner_revision == server.security.fingerprint())
+
+    @staticmethod
+    def access_cookie(name: str, token: str, max_age: int | None = None) -> str:
+        age = f"; Max-Age={max_age}" if max_age is not None else ""
+        return f"{name}={token}; HttpOnly; SameSite=Strict; Path=/{age}"
+
+    def security_action(self, fields: Fields) -> None:
+        from web_access import recovery_code
+        server, game, security = self.app_server, self.app_server.game, self.app_server.security
+        command = value(fields, "action")
+        if command == "setup":
+            password = value(fields, "password")
+            if password != value(fields, "confirm"):
+                raise ValueError("The teacher passwords do not match.")
+            code = security.initialize(password, value(fields, "pin"))
+            self.send_content(200, recovery_code(code).encode())
+            return
+        if not security.configured():
+            raise ValueError("Set up classroom access first.")
+        if command == "recover":
+            password = value(fields, "password")
+            if password != value(fields, "confirm"):
+                raise ValueError("The teacher passwords do not match.")
+            server.guard_attempt("recovery")
+            old_revision = security.fingerprint()
+            try:
+                code = security.recover(value(fields, "code"), password)
+            except ValueError:
+                server.failed_attempt("recovery")
+                return
+            server.failures.pop("recovery", None)
+            server.teacher_sessions.clear()
+            if server.learner_key and server.learner_revision == old_revision:
+                server.learner_revision = security.fingerprint()
+            self.send_content(200, recovery_code(code).encode())
+            return
+        if command == "teacher_login":
+            server.guard_attempt("teacher")
+            if not security.verify_teacher(value(fields, "password")):
+                server.failed_attempt("teacher")
+            server.failures.pop("teacher", None)
+            token = secrets.token_urlsafe(32)
+            now = time.monotonic()
+            server.teacher_sessions = {key: session for key, session in server.teacher_sessions.items() if session[0] > now}
+            server.teacher_sessions[token] = (now + 900, security.fingerprint())
+            self.send_content(303, b"", location="/profiles",
+                              extra_cookie=self.access_cookie("tony_teacher", token, 900))
+            return
+        if command == "learner_login":
+            server.guard_attempt("pin")
+            try:
+                valid = security.verify_pin(value(fields, "profile"), value(fields, "pin"))
+            except ValueError:
+                valid = False
+            if not valid:
+                server.failed_attempt("pin")
+            server.failures.pop("pin", None)
+            game.select_profile(value(fields, "profile"))
+            server.learner_key = secrets.token_urlsafe(32)
+            server.learner_revision = security.fingerprint()
+            self.send_content(303, b"", location="/",
+                              extra_cookie=self.access_cookie("tony_learner", server.learner_key))
+            return
+        if command == "learner_logout":
+            if not self.learner_authorized():
+                raise ValueError("Sign in as the learner first.")
+            if game.persistence_failed:
+                raise ValueError("Current progress is not safely saved. Resolve the save notice before locking.")
+            if game.story is not None:
+                game.story.pause_timing()
+            server.learner_key = ""
+            self.send_content(303, b"", location="/access",
+                              extra_cookie=self.access_cookie("tony_learner", "", 0))
+            return
+        if not self.teacher_authorized():
+            raise ValueError("Teacher sign-in is required.")
+        if command == "teacher_logout":
+            server.teacher_sessions.pop(self.cookie_value("tony_teacher"), None)
+            self.send_content(303, b"", location="/teacher-login",
+                              extra_cookie=self.access_cookie("tony_teacher", "", 0))
+            return
+        if command == "rotate_recovery":
+            old_revision = security.fingerprint()
+            code = security.rotate_recovery()
+            token = self.cookie_value("tony_teacher")
+            server.teacher_sessions = {token: (time.monotonic()+900, security.fingerprint())}
+            if server.learner_key and server.learner_revision == old_revision:
+                server.learner_revision = security.fingerprint()
+            self.send_content(200, recovery_code(code).encode(),
+                              extra_cookie=self.access_cookie("tony_teacher", token, 900))
+            return
+        if command not in ("profile_create", "pin_reset"):
+            raise ValueError("Unknown classroom access action.")
+        context = value(fields, "profile_context")
+        if not context.isascii() or not secrets.compare_digest(context, game.profile_context):
+            raise ValueError("The learner changed in another tab. Reload the classroom overview.")
+        pin = value(fields, "pin" if command == "profile_create" else "replacement_pin")
+        validate_pin(pin)
+        if game.persistence_failed:
+            raise ValueError("Current progress is not safely saved. Resolve the save notice before changing access.")
+        old_revision = security.fingerprint()
+        if command == "profile_create":
+            identifier = game.classroom.create(value(fields, "name"))
+            try:
+                security.set_pin(identifier, pin)
+            except (SaveError, OSError) as error:
+                raise SaveError(f"The learner was created but remains locked; set its PIN from the overview. {error}") from error
+            game.message = "Learner created. Use Choose a learner and enter its PIN to begin."
+        else:
+            identifier = value(fields, "profile")
+            game.classroom.load(identifier)
+            security.set_pin(identifier, pin)
+            game.message = "Learner PIN changed."
+        token = self.cookie_value("tony_teacher")
+        server.teacher_sessions = {token: (time.monotonic()+900, security.fingerprint())}
+        if command == "pin_reset" and identifier == game.profile_id:
+            server.learner_key = ""
+        elif server.learner_key and server.learner_revision == old_revision:
+            server.learner_revision = security.fingerprint()
+        self.send_content(303, b"", location="/profiles#feedback",
+                          extra_cookie=self.access_cookie("tony_teacher", token, 900))
 
     def do_GET(self) -> None:
         from web_views import render_page, error_page
+        from web_access import access, recovery, teacher_login
         parsed = urlsplit(self.path)
         try:
             fields = parse_qs(parsed.query, keep_blank_values=True, max_num_fields=16)
@@ -529,12 +714,27 @@ class BrowserHandler(BaseHTTPRequestHandler):
                     self.send_content(200, (ROOT / "web" / parsed.path[1:]).read_bytes(),
                                       "text/css" if parsed.path.endswith(".css") else "text/javascript")
                 elif parsed.path == "/preferences.css":
-                    p = self.app_server.game.settings
-                    css = f"html {{ font-size: {p.text_scale*100:g}%; }}"
-                    if p.high_contrast:
-                        css += ":root {--ink:#fff;--paper:#080808;--page:#000;--line:#fff;--accent:#9bd6ff;--focus:#ffda7a;color-scheme:dark;}"
-                    css += "body {font-family:" + ("Arial,Helvetica,sans-serif" if p.readable_font else "Georgia,'Times New Roman',serif") + ";}"
+                    css = ""
+                    if self.learner_authorized() or self.teacher_authorized():
+                        p = self.app_server.game.settings
+                        css = f"html {{ font-size: {p.text_scale*100:g}%; }}"
+                        if p.high_contrast:
+                            css += ":root {--ink:#fff;--paper:#080808;--page:#000;--line:#fff;--accent:#9bd6ff;--focus:#ffda7a;color-scheme:dark;}"
+                        css += "body {font-family:" + ("Arial,Helvetica,sans-serif" if p.readable_font else "Georgia,'Times New Roman',serif") + ";}"
                     self.send_content(200,css.encode(),"text/css")
+                elif parsed.path in ("/access", "/teacher-login", "/recover"):
+                    configured = self.app_server.security.configured()
+                    if parsed.path != "/access" and not configured:
+                        self.send_content(303, b"", location="/access")
+                        return
+                    content = (access(self.app_server.game.classroom.profiles() if configured else [], configured)
+                               if parsed.path == "/access" else teacher_login() if parsed.path == "/teacher-login"
+                               else recovery())
+                    self.send_content(200, content.encode())
+                elif parsed.path == "/profiles" and not self.teacher_authorized():
+                    self.send_content(303, b"", location="/teacher-login")
+                elif parsed.path != "/profiles" and not self.learner_authorized():
+                    self.send_content(303, b"", location="/access")
                 elif parsed.path in ("/diagram.png", "/model.png"):
                     self.send_content(200,self.app_server.game.diagram(model=parsed.path=="/model.png"),"image/png")
                 elif parsed.path.startswith("/world/"):
@@ -543,8 +743,12 @@ class BrowserHandler(BaseHTTPRequestHandler):
                         raise ValueError("Unknown world illustration")
                     self.send_content(200,Path(world["background"]).read_bytes(),"image/jpeg")
                 else:
+                    if parsed.path == "/lesson":
+                        context = value(fields, "profile_context")
+                        if not context.isascii() or not secrets.compare_digest(context, self.app_server.game.profile_context):
+                            raise ValueError("The learner changed in another tab. Reload the Academy before continuing.")
                     self.send_content(200,render_page(self.app_server.game,parsed.path,fields).encode())
-        except (ValueError, KeyError) as error:
+        except (ValueError, KeyError, SaveError) as error:
             self.send_content(400,error_page(str(error)).encode())
         except OSError as error:
             logging.error("Browser resource unavailable: %s", error)
@@ -556,7 +760,7 @@ class BrowserHandler(BaseHTTPRequestHandler):
             self.send_content(403,error_page("This action must come from the authorized game window.").encode())
             return
         try:
-            if self.path not in ("/action", "/timing") or self.headers.get_content_type() != "application/x-www-form-urlencoded":
+            if self.path not in ("/action", "/timing", "/security") or self.headers.get_content_type() != "application/x-www-form-urlencoded":
                 raise ValueError("Unsupported game request")
             length = int(self.headers.get("Content-Length","0"))
             if not 0<length<=65536:
@@ -564,6 +768,14 @@ class BrowserHandler(BaseHTTPRequestHandler):
             fields = parse_qs(self.rfile.read(length).decode("utf-8"), keep_blank_values=True, max_num_fields=512)
             game = self.app_server.game
             with game.lock:
+                if self.path == "/security":
+                    self.security_action(fields)
+                    return
+                if not self.learner_authorized():
+                    raise ValueError("Learner sign-in is required.")
+                context = value(fields, "profile_context")
+                if not context.isascii() or not secrets.compare_digest(context, game.profile_context):
+                    raise ValueError("The learner changed in another tab. Reload before continuing.")
                 if self.path == "/timing":
                     if game.story is None or value(fields,"question") != game.story.question_id:
                         raise ValueError("This question is no longer active")
@@ -575,7 +787,7 @@ class BrowserHandler(BaseHTTPRequestHandler):
                     return
                 destination = game.action(fields)
             self.send_content(303,b"",location=destination)
-        except (ValueError, KeyError) as error:
+        except (ValueError, KeyError, SaveError) as error:
             if self.path == "/timing":
                 self.send_content(409,str(error).encode(),"text/plain; charset=utf-8")
                 return
@@ -589,13 +801,22 @@ def main() -> None:
     parser.add_argument("--host", default="127.0.0.1", help="Loopback by default. LAN binding is for a trusted private network only.")
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--save", type=Path, default=DEFAULT_SAVE)
+    parser.add_argument("--allow-insecure-lan", action="store_true",
+                        help="Explicitly allow unencrypted LAN access, including passwords and PINs.")
     args = parser.parse_args()
+    try:
+        loopback = args.host == "localhost" or ipaddress.ip_address(args.host).is_loopback
+    except ValueError:
+        loopback = False
+    if not loopback and not args.allow_insecure_lan:
+        parser.error("Non-loopback HTTP exposes passwords and PINs. Use --allow-insecure-lan only on a trusted network.")
     logging.basicConfig(level=logging.INFO,format="%(levelname)s: %(message)s")
     server = BrowserServer((args.host,args.port), BrowserGame(args.save))
     print(f"Open http://{'127.0.0.1' if args.host=='0.0.0.0' else args.host}:{server.server_port}/?key={server.session_key}",flush=True)
-    print("One learner per server. Close the Pygame game before sharing its save. Ctrl+C stops the server.",flush=True)
-    if args.host not in ("127.0.0.1","localhost","::1"):
-        print("LAN mode: HTTP is not encrypted. Use a trusted private network, never public Wi-Fi or port forwarding. "
+    print("Local learner profiles share this server, one active learner at a time. Ctrl+C stops the server.",flush=True)
+    if not loopback:
+        print("WARNING: LAN HTTP exposes passwords, PINs, recovery codes and learner data. "
+              "Use a trusted private network, never public Wi-Fi or port forwarding. "
               "On the Chromebook, replace the host in the launch link with this computer's LAN address.",flush=True)
     try:
         server.serve_forever()

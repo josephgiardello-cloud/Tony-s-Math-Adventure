@@ -3,23 +3,29 @@ from fractions import Fraction
 import http.client
 from pathlib import Path
 import random
+import re
+import subprocess
+import sys
 import tempfile
 import threading
+import time
 import unittest
 from unittest.mock import patch
 from urllib.parse import urlencode
 
 from accessibility import AccessibilitySettings
 from accessible_math import describe_visual, fraction_input, math_markup
+from classroom import LocalClassroom
+from classroom_security import ClassroomSecurity
 from curriculum.assessments import BINDINGS
-from curriculum.course import TASK_STAGES
+from curriculum.course import Response, TASK_STAGES
 from curriculum.quality import witness
 from learning import CATALOG
 from manipulatives import BaseTenSpec, FractionStrip, FractionStripSpec
 import math_adventure as ma
 from storage import SaveStore, new_save, validate_save
 from web_game import BrowserGame, BrowserServer
-from web_views import render_page, response_controls
+from web_views import plot_preview, render_page, response_controls
 
 
 def fields_for(task, response):
@@ -126,6 +132,72 @@ class BrowserLearningTests(unittest.TestCase):
         self.assertEqual(seen,{"entry","select","order","tiles","plot","number_line","bars","sequence","dot_plot","box_plot"})
         self.assertEqual(SaveStore(self.path).load()["course"],self.game.course.to_data())
 
+    def test_unordered_point_plot_accepts_reverse_order_without_connecting_points(self):
+        for lesson,stage in (("ALG.F.IF.7b","guided"),("5.OA.B.3","independent"),("ENRICH.5","application")):
+            with self.subTest(lesson=lesson):
+                ws=self.game.open_course(lesson,stage,authored=True)
+                ws.response.points=list(reversed(ws.task.points))
+                preview=plot_preview(ws)
+                self.assertNotIn("<polyline",preview)
+                self.assertEqual(preview.count('<circle class="marker"'),len(ws.task.points))
+                fields=dict(fields_for(ws.task,ws.response),action=["course_check"],workspace=[ws.token])
+                self.game.action(fields)
+                self.assertTrue(ws.solved)
+                self.assertIn("Correct.",self.game.message)
+
+    def test_equal_width_regions_reject_checkerboard_and_accept_swapped_colors(self):
+        ws=self.game.open_course("ENRICH.3","guided",authored=True)
+        checkerboard=Response(cells={(x,y):1+(x+y)%2 for y in range(3) for x in range(8)},
+                             columns=8,rows=3)
+        fields=dict(fields_for(ws.task,checkerboard),action=["course_check"],workspace=[ws.token])
+        self.game.action(fields)
+        self.assertFalse(ws.solved)
+        valid=Response(cells={(x,y):2 if x<4 else 1 for y in range(3) for x in range(8)},
+                       columns=8,rows=3)
+        fields=dict(fields_for(ws.task,valid),action=["course_check"],workspace=[ws.token])
+        self.game.action(fields)
+        self.assertTrue(ws.solved)
+        self.assertIn("Correct.",self.game.message)
+
+    def test_tens_rows_reject_scattered_blue_then_accept_full_rows(self):
+        for lesson in ("1.NBT.C.4","1.NBT.C.6"):
+            with self.subTest(lesson=lesson):
+                ws=self.game.open_course(lesson,"application",authored=True)
+                valid=witness(ws.task)
+                scattered=replace(valid,cells=dict(valid.cells))
+                if lesson.endswith(".4"):
+                    scattered.cells[(0,0)],scattered.cells[(0,2)]=2,1
+                else:
+                    del scattered.cells[(0,0)]
+                    scattered.cells[(0,3)]=1
+                self.game.action(dict(fields_for(ws.task,scattered),action=["course_check"],workspace=[ws.token]))
+                self.assertFalse(ws.solved)
+                self.game.action(dict(fields_for(ws.task,valid),action=["course_check"],workspace=[ws.token]))
+                self.assertTrue(ws.solved)
+                self.assertIn("Correct.",self.game.message)
+
+    def test_counterexample_accepts_an_alternative_and_records_evidence(self):
+        ws=self.game.open_course("ENRICH.3","independent",authored=True)
+        self.action("course_check",entry0="12")
+        self.assertTrue(ws.solved)
+        self.assertIn("Correct.",self.game.message)
+        self.assertTrue(self.game.course.evidence(ws.lesson,ws.stage).first_unaided)
+
+    def test_decimal_question_rejects_a_fraction_then_accepts_a_decimal(self):
+        ws=self.game.open_course("7.NS.A.2d","independent",authored=True)
+        self.action("course_check",entry0="7/8")
+        self.assertFalse(ws.solved)
+        self.action("course_check",entry0="0.875")
+        self.assertTrue(ws.solved)
+        self.assertFalse(self.game.course.evidence(ws.lesson,ws.stage).first_unaided)
+
+    def test_unsimplified_fraction_is_required_in_browser(self):
+        ws=self.game.open_course("5.NF.B.5b","application",authored=True)
+        self.action("course_check",entry0="2/3")
+        self.assertFalse(ws.solved)
+        self.action("course_check",entry0="8/12")
+        self.assertTrue(ws.solved)
+
     def test_fresh_form_reset_hints_and_stale_tabs_do_not_fabricate_independent_evidence(self):
         ws=self.game.open_course("3.OA.A.1","independent")
         instance=ws.assessment
@@ -225,18 +297,97 @@ class BrowserLearningTests(unittest.TestCase):
             self.assertIn("/preferences.css",html)
             self.assertNotRegex(html,r"<[^>]*\bautoplay")
 
+    def test_local_profiles_keep_existing_story_academy_and_settings_separate(self):
+        self.game.start_story(0)
+        story = self.game.story
+        self.action("story_answer", question=story.question_id, answer=story.question.answer)
+        ws = self.game.open_course("K.OA.A.1", "guided", authored=True)
+        self.game.action(dict(fields_for(ws.task, witness(ws.task)), action=["course_check"], workspace=[ws.token]))
+        self.action("settings",text_scale=2,high_contrast="on",reduce_motion="",simple_layout="",
+                    readable_font="",captions_enabled="on",narration_enabled="",speech_volume=1,speech_rate=1)
+        old_context = self.game.profile_context
+        identifier = self.game.classroom.create("Learner A")
+        self.game.select_profile(identifier)
+        self.assertNotEqual(old_context, self.game.profile_context)
+        self.assertEqual(self.game.profile_name, "Learner A")
+        self.assertFalse(self.game.learner.skills)
+        self.assertFalse(self.game.course.records)
+        self.assertEqual(self.game.settings.text_scale, 1)
+        self.assertIsNone(self.game.story)
+        self.assertIsNone(self.game.workspace)
+        self.game.start_story(1)
+        story2 = self.game.story
+        self.action("story_answer", question=story2.question_id, answer=story2.question.answer)
+        fresh = self.game.open_course("3.OA.A.1", "independent")
+        self.assertIsNotNone(fresh.assessment)
+        self.game.action(dict(fields_for(fresh.task, witness(fresh.task)), action=["course_check"], workspace=[fresh.token]))
+        overview = render_page(self.game, "/profiles", {})
+        self.assertIn("Default learner", overview)
+        self.assertIn("Learner A", overview)
+        self.assertIn('<th scope="row">Default learner</th><td>1</td><td>1</td><td>1</td>', overview)
+        self.assertIn('<th scope="row">Learner A</th><td>0</td><td>0</td><td>0</td>', overview)
+        restored = BrowserGame(self.path)
+        self.assertEqual(restored.profile_id, "default")
+        self.assertEqual(restored.settings.text_scale, 2)
+        self.assertEqual(sum(p.questions for p in restored.learner.skills.values()), 1)
+        self.assertTrue(restored.course.records)
+        restored.select_profile(identifier)
+        self.assertEqual(sum(p.questions for p in restored.learner.skills.values()), 1)
+        self.assertIn("3.OA.A.1", restored.course.records)
+        self.assertNotIn("K.OA.A.1", restored.course.records)
+        self.assertEqual(restored.course.evidence(fresh.lesson, "independent").fresh_unaided, 1)
+        self.assertEqual(restored.settings.text_scale, 1)
+
+    def test_profile_errors_and_backup_are_visible_without_overwriting_progress(self):
+        classroom = LocalClassroom(self.path)
+        with self.assertRaises(ValueError):
+            classroom.create("   ")
+        with self.assertRaises(ValueError):
+            classroom.path("../save")
+        identifier = classroom.create("Reader")
+        with self.assertRaises(ValueError):
+            classroom.create("reader")
+        store, data, _ = classroom.load(identifier)
+        store.write(data)
+        store.path.unlink()
+        self.assertIn(identifier, [p.identifier for p in classroom.profiles()])
+        recovered, _, _ = classroom.load(identifier)
+        self.assertTrue(recovered.recovered)
+        store.backup.write_text("{", encoding="utf-8")
+        with self.assertLogs(level="ERROR"):
+            html = render_page(self.game, "/profiles", {})
+        self.assertIn("Unable to load saved evidence", html)
+        self.game.persist()
+        other = SaveStore(self.path)
+        changed = other.load()
+        changed["stars"] = 99
+        other.write(changed)
+        with self.assertLogs(level="ERROR"):
+            self.game.persist()
+        with self.assertRaisesRegex(ValueError, "not safely saved"):
+            self.game.select_profile(identifier)
+        self.assertEqual(self.game.profile_id, "default")
+        self.assertEqual(SaveStore(self.path).load()["stars"], 99)
+
 
 class BrowserHTTPTests(unittest.TestCase):
     def setUp(self):
         self.temp=tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.server=BrowserServer(("127.0.0.1",0),BrowserGame(Path(self.temp.name)/"save.json"))
+        self.recovery = self.server.security.initialize("test password 123", "123456")
         thread=threading.Thread(target=self.server.serve_forever,daemon=True)
         thread.start()
         self.addCleanup(self.server.server_close)
         self.addCleanup(self.server.shutdown)
         self.port=self.server.server_port
-        self.cookie=f"tony_session={self.server.session_key}"
+        self.launch_cookie=f"tony_session={self.server.session_key}"
+        status, headers, _ = self.request("POST", "/security",
+            {"action":"learner_login","profile":"default","pin":"123456"},
+            {"Cookie":self.launch_cookie,"Origin":f"http://127.0.0.1:{self.port}",
+             "Content-Type":"application/x-www-form-urlencoded"})
+        self.assertEqual(status, 303)
+        self.cookie = self.launch_cookie + "; " + headers["Set-Cookie"].split(";")[0]
 
     def request(self,method,path,fields=None,headers=None):
         conn=http.client.HTTPConnection("127.0.0.1",self.port,timeout=10)
@@ -251,12 +402,14 @@ class BrowserHTTPTests(unittest.TestCase):
         self.assertEqual(status,303)
         self.assertIn("HttpOnly",headers["Set-Cookie"])
         self.assertEqual(headers["Location"],"/")
+        self.assertEqual(self.request("GET","/parent",headers={"Cookie":self.launch_cookie})[0],303)
+        self.assertEqual(self.request("GET","/profiles",headers={"Cookie":self.cookie})[0],303)
         status,headers,html=self.request("GET","/",headers={"Cookie":self.cookie})
         self.assertEqual(status,200)
         self.assertIn("frame-ancestors 'none'",headers["Content-Security-Policy"])
         self.assertNotIn('src="http',html)
         self.assertEqual(self.request("POST","/action",{"action":"story_start","grade":"0"},{"Cookie":self.cookie})[0],403)
-        status,_,_=self.request("POST","/action",{"action":"story_start","grade":"0"},
+        status,_,_=self.request("POST","/action",{"action":"story_start","grade":"0","profile_context":self.server.game.profile_context},
                                {"Cookie":self.cookie,"Origin":f"http://127.0.0.1:{self.port}","Content-Type":"application/x-www-form-urlencoded"})
         self.assertEqual(status,303)
         self.assertEqual(self.request("GET","/story",headers={"Cookie":self.cookie})[0],200)
@@ -270,6 +423,165 @@ class BrowserHTTPTests(unittest.TestCase):
         response=connection.getresponse()
         self.assertEqual(response.status,200)
         self.assertTrue(response.read().startswith(b"\x89PNG"))
+
+    def test_stale_tabs_cannot_record_actions_or_study_for_another_learner(self):
+        headers = {"Cookie":self.cookie,"Origin":f"http://127.0.0.1:{self.port}",
+                   "Content-Type":"application/x-www-form-urlencoded"}
+        old = self.server.game.profile_context
+        stale_lesson = "/lesson?" + urlencode({"id":"K.OA.A.1","stage":"teaching","profile_context":old})
+        status, login_headers, _ = self.request("POST", "/security",
+                                               {"action":"teacher_login","password":"test password 123"}, headers)
+        self.assertEqual(status, 303)
+        headers["Cookie"] += "; " + login_headers["Set-Cookie"].split(";")[0]
+        status, _, _ = self.request("POST", "/security",
+            {"action":"profile_create","name":"Learner B","pin":"654321","profile_context":old}, headers)
+        self.assertEqual(status, 303)
+        identifier = next(p.identifier for p in self.server.game.classroom.profiles() if p.name == "Learner B")
+        status, login_headers, _ = self.request("POST", "/security",
+            {"action":"learner_login","profile":identifier,"pin":"654321"}, headers)
+        self.assertEqual(status, 303)
+        headers["Cookie"] = self.launch_cookie + "; " + login_headers["Set-Cookie"].split(";")[0]
+        self.assertNotEqual(old, self.server.game.profile_context)
+        status, _, body = self.request("POST", "/action",
+                                       {"action":"story_start","grade":"0","profile_context":old}, headers)
+        self.assertEqual(status, 400)
+        self.assertIn("learner changed", body)
+        self.assertIsNone(self.server.game.story)
+        self.assertEqual(self.request("GET", stale_lesson, headers={"Cookie":headers["Cookie"]})[0], 400)
+        self.assertFalse(self.server.game.course.study)
+        self.assertEqual(self.request("POST", "/timing",
+            {"question":"expired","paused":"true","profile_context":old}, headers)[0], 409)
+
+    def test_teacher_and_learner_access_pin_reset_and_recovery(self):
+        headers = {"Cookie":self.cookie,"Origin":f"http://127.0.0.1:{self.port}",
+                   "Content-Type":"application/x-www-form-urlencoded"}
+        context = self.server.game.profile_context
+        self.assertEqual(self.request("POST", "/security",
+            {"action":"pin_reset","profile":"default","replacement_pin":"222222","profile_context":context}, headers)[0], 400)
+        self.assertEqual(self.request("POST", "/security",
+            {"action":"learner_login","profile":"default","pin":"999999"}, headers)[0], 400)
+        status, login_headers, _ = self.request("POST", "/security",
+            {"action":"teacher_login","password":"test password 123"}, headers)
+        self.assertEqual(status, 303)
+        teacher_cookie = login_headers["Set-Cookie"].split(";")[0]
+        headers["Cookie"] += "; " + teacher_cookie
+        self.assertEqual(self.request("GET", "/profiles", headers={"Cookie":headers["Cookie"]})[0], 200)
+        self.assertEqual(self.request("POST", "/security",
+            {"action":"pin_reset","profile":"default","replacement_pin":"222222","profile_context":context}, headers)[0], 303)
+        self.assertEqual(self.request("GET", "/parent", headers={"Cookie":self.cookie})[0], 303)
+        self.assertEqual(self.request("POST", "/security",
+            {"action":"learner_login","profile":"default","pin":"123456"}, headers)[0], 400)
+        status, fresh, _ = self.request("POST", "/security",
+            {"action":"learner_login","profile":"default","pin":"222222"}, headers)
+        self.assertEqual(status, 303)
+        learner_cookie = self.launch_cookie + "; " + fresh["Set-Cookie"].split(";")[0]
+        status, _, html = self.request("POST", "/security",
+            {"action":"recover","code":self.recovery,"password":"new password 456","confirm":"new password 456"}, headers)
+        self.assertEqual(status, 200)
+        self.assertIn("Recovery code:", html)
+        self.assertEqual(self.request("GET", "/profiles", headers={"Cookie":self.launch_cookie+"; "+teacher_cookie})[0], 303)
+        self.assertEqual(self.request("GET", "/parent", headers={"Cookie":learner_cookie})[0], 200)
+        self.assertEqual(self.request("POST", "/security",
+            {"action":"recover","code":self.recovery,"password":"new password 789","confirm":"new password 789"}, headers)[0], 400)
+
+    def test_failed_pin_attempts_are_temporarily_limited(self):
+        headers = {"Cookie":self.launch_cookie,"Origin":f"http://127.0.0.1:{self.port}",
+                   "Content-Type":"application/x-www-form-urlencoded"}
+        for _ in range(5):
+            self.assertEqual(self.request("POST", "/security",
+                {"action":"learner_login","profile":"default","pin":"999999"}, headers)[0], 400)
+        status, _, text = self.request("POST", "/security",
+            {"action":"learner_login","profile":"default","pin":"123456"}, headers)
+        self.assertEqual(status, 400)
+        self.assertIn("Too many attempts", text)
+        self.server.failures["pin"] = [time.monotonic()-61] * 5
+        self.assertEqual(self.request("POST", "/security",
+            {"action":"learner_login","profile":"default","pin":"123456"}, headers)[0], 303)
+
+    def test_external_credential_change_revokes_existing_sessions(self):
+        headers = {"Cookie":self.cookie,"Origin":f"http://127.0.0.1:{self.port}",
+                   "Content-Type":"application/x-www-form-urlencoded"}
+        status, response, _ = self.request("POST", "/security",
+            {"action":"teacher_login","password":"test password 123"}, headers)
+        self.assertEqual(status, 303)
+        teacher = self.launch_cookie + "; " + response["Set-Cookie"].split(";")[0]
+        self.server.security.set_pin("default", "555555")
+        self.assertEqual(self.request("GET", "/parent", headers={"Cookie":self.cookie})[0], 303)
+        self.assertEqual(self.request("GET", "/profiles", headers={"Cookie":teacher})[0], 303)
+
+    def test_teacher_signout_and_expiry_revoke_copied_cookie(self):
+        headers = {"Cookie":self.cookie,"Origin":f"http://127.0.0.1:{self.port}",
+                   "Content-Type":"application/x-www-form-urlencoded"}
+        status, response, _ = self.request("POST", "/security",
+            {"action":"teacher_login","password":"test password 123"}, headers)
+        self.assertEqual(status, 303)
+        teacher = response["Set-Cookie"].split(";")[0]
+        headers["Cookie"] += "; " + teacher
+        self.assertEqual(self.request("GET", "/profiles", headers={"Cookie":headers["Cookie"]})[0], 200)
+        self.assertEqual(self.request("POST", "/security", {"action":"teacher_logout"}, headers)[0], 303)
+        self.assertEqual(self.request("GET", "/profiles", headers={"Cookie":headers["Cookie"]})[0], 303)
+        status, response, _ = self.request("POST", "/security",
+            {"action":"teacher_login","password":"test password 123"}, headers)
+        self.assertEqual(status, 303)
+        token = response["Set-Cookie"].split(";")[0].split("=")[1]
+        expiry, revision = self.server.teacher_sessions[token]
+        self.server.teacher_sessions[token] = (time.monotonic()-1, revision)
+        self.assertGreater(expiry, time.monotonic())
+        self.assertEqual(self.request("GET", "/profiles",
+            headers={"Cookie":self.launch_cookie+"; tony_teacher="+token})[0], 303)
+
+    def test_insecure_lan_requires_explicit_opt_in(self):
+        result = subprocess.run([sys.executable, "web_game.py", "--host", "0.0.0.0"],
+                                capture_output=True, text=True, timeout=15, check=False)
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("--allow-insecure-lan", result.stderr)
+
+
+class BrowserSetupHTTPTests(unittest.TestCase):
+    def test_first_run_setup_and_recovery_do_not_erase_legacy_progress(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "legacy.json"
+            game = BrowserGame(path)
+            game.saved["stars"] = 9
+            game.persist()
+            server = BrowserServer(("127.0.0.1",0), game)
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            self.addCleanup(server.server_close)
+            self.addCleanup(server.shutdown)
+            port = server.server_port
+            cookie = f"tony_session={server.session_key}"
+            headers = {"Cookie":cookie, "Origin":f"http://127.0.0.1:{port}",
+                       "Content-Type":"application/x-www-form-urlencoded"}
+            def request(method, route, fields=None):
+                conn = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+                try:
+                    conn.request(method, route, body=urlencode(fields or {}), headers=headers)
+                    response = conn.getresponse()
+                    return response.status, response.read().decode()
+                finally:
+                    conn.close()
+            status, body = request("GET", "/access")
+            self.assertEqual(status, 200)
+            self.assertIn("Set up classroom access", body)
+            status, body = request("POST", "/security", {"action":"setup","password":"teacher password test",
+                                                        "confirm":"teacher password test","pin":"123456"})
+            self.assertEqual(status, 200)
+            match = re.search(r"<code>([^<]+)</code>", body)
+            self.assertIsNotNone(match)
+            code = match.group(1)
+            self.assertEqual(SaveStore(path).load()["stars"], 9)
+            self.assertEqual(request("POST", "/security", {"action":"setup","password":"teacher password test",
+                "confirm":"teacher password test","pin":"123456"})[0], 400)
+            self.assertEqual(request("POST", "/security", {"action":"recover","code":code,
+                "password":"replacement password","confirm":"replacement password"})[0], 200)
+            self.assertEqual(request("POST", "/security", {"action":"recover","code":code,
+                "password":"replacement password","confirm":"replacement password"})[0], 400)
+            self.assertEqual(SaveStore(path).load()["stars"], 9)
+            server.security.path.write_text("{", encoding="utf-8")
+            status, body = request("GET", "/access")
+            self.assertEqual(status, 400)
+            self.assertNotIn("Set up classroom access", body)
 
 
 if __name__=="__main__":

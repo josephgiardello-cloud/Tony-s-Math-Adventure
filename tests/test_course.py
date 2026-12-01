@@ -8,7 +8,8 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from course_progress import CourseProgress, DAY
+from course_progress import CourseProgress, DAY, task_fingerprint
+from curriculum.assessments import source_fingerprint
 from curriculum.course import CourseLesson, Response, TASK_STAGES, Task, check, curve_coefficients, load_course
 from curriculum.quality import validate_lessons, witness
 from curriculum.extension_scope import ALGEBRA_I
@@ -84,6 +85,21 @@ class CourseContentTests(unittest.TestCase):
             question = lessons["1.G.A.3"].task(stage)
             self.assertNotRegex(" ".join((question.prompt, *question.cards)), r"thirds|three equal shares")
 
+    def test_explicit_point_plots_accept_any_placement_order(self):
+        lessons = {current.id: current for current in self.lessons}
+        for key, stage in (("ALG.F.IF.7b", "guided"), ("ALG.F.IF.7b", "independent"),
+                           ("ALG.F.IF.7b", "application"), ("ALG.F.IF.7e", "guided"),
+                           ("ALG.F.IF.7e", "retention"), ("ALG.S.ID.6b", "application")):
+            question = lessons[key].task(stage)
+            with self.subTest(key=key, stage=stage):
+                self.assertFalse(question.ordered)
+                self.assertTrue(check(question, Response(points=list(reversed(question.points)))))
+                self.assertFalse(check(question, Response(points=list(question.points[:-1]))))
+                legacy = replace(lessons[key], **{stage: replace(question, ordered=True)})
+                progress = CourseProgress()
+                progress.record(legacy, stage, True, witness(legacy.task(stage)), now=1000)
+                self.assertIsNone(progress.evidence(lessons[key], stage))
+
     def test_numeric_computations_have_mathematically_correct_authored_answers(self):
         report = validate_lessons(self.lessons)
         self.assertGreater(report.counts["arithmetic_checked"], 0)
@@ -116,6 +132,119 @@ class TaskAssessmentTests(unittest.TestCase):
         self.assertFalse(check(question, Response(entries=["0.74", "1200"])))
         self.assertFalse(check(question, Response(entries=["0.75", "1200", "extra"])))
 
+    def test_explicit_fraction_denominators_are_enforced_without_changing_other_fields(self):
+        question = task("entry", labels=["Fraction", "Other"], answers=["35/100", "3/4"],
+                        answer_denominators=[100, 0])
+        self.assertTrue(check(question, Response(entries=["35/100", "0.75"])))
+        self.assertFalse(check(question, Response(entries=["7/20", "3/4"])))
+        self.assertFalse(check(question, Response(entries=["0.35", "3/4"])))
+        self.assertFalse(check(question, Response(entries=["35/0", "3/4"])))
+        self.assertFalse(check(question, Response(entries=["35/" + "9" * 5000, "3/4"])))
+        for invalid in ([100], [100, -1], [True, 0], [100, 0, 0]):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                task("entry", labels=["Fraction", "Other"], answers=["35/100", "3/4"],
+                     answer_denominators=invalid)
+
+    def test_actual_fraction_form_and_evidence_fingerprint(self):
+        lessons = {current.id: current for current in load_course()}
+        for key, stage, correct, wrong in (
+            ("3.NF.A.1", "independent", "1/6", "2/12"),
+            ("3.NF.A.3c", "guided", "4/1", "4"),
+            ("4.NF.C.6", "application", "35/100", "7/20"),
+            ("5.NF.B.5b", "application", "8/12", "2/3"),
+        ):
+            current = lessons[key]
+            question = current.task(stage)
+            with self.subTest(key=key):
+                self.assertTrue(check(question, Response(entries=[correct])))
+                self.assertFalse(check(question, Response(entries=[wrong])))
+                unconstrained = replace(current, **{stage: replace(question, answer_denominators=())})
+                self.assertNotEqual(task_fingerprint(current, stage), task_fingerprint(unconstrained, stage))
+
+    def test_authored_fraction_and_decimal_questions_require_requested_notation(self):
+        lessons = {current.id: current for current in load_course()}
+        for key, stage, correct, wrong in (
+            ("3.NF.A.3c", "retention", "18/6", "3"),
+            ("4.NF.C.5", "guided", "30/100", "3/10"),
+            ("4.NF.C.6", "guided", "0.62", "62/100"),
+            ("4.NF.C.6", "independent", ".7", "7/10"),
+            ("5.NBT.A.3a", "independent", "6.025", "241/40"),
+            ("5.NF.B.3", "independent", "2 1/3", "2.333333333"),
+            ("8.NS.A.1", "application", "1/2", "0.5"),
+            ("8.EE.A.4", "retention", "0.05", "1/20"),
+        ):
+            question = lessons[key].task(stage)
+            with self.subTest(key=key, stage=stage):
+                self.assertTrue(check(question, Response(entries=[correct])))
+                self.assertFalse(check(question, Response(entries=[wrong])))
+                unconstrained = replace(question, answer_denominators=(), answer_formats=())
+                original_lesson = lessons[key]
+                changed_lesson = replace(original_lesson, **{stage: unconstrained})
+                self.assertNotEqual(task_fingerprint(original_lesson, stage),
+                                    task_fingerprint(changed_lesson, stage))
+
+    def test_scientific_decimal_constraint_invalidates_old_evidence(self):
+        lesson = next(item for item in load_course() if item.id == "8.EE.A.4")
+        previous = replace(lesson, retention=replace(lesson.retention, answer_formats=()))
+        progress = CourseProgress()
+        progress.record(previous, "retention", True, Response(entries=["1/20"]), now=1000)
+        self.assertIsNone(progress.evidence(lesson, "retention"))
+
+    def test_answer_notation_schema_rejects_invalid_formats(self):
+        for formats in (["decimal", "fraction"], ["percent"], [], [True]):
+            with self.subTest(formats=formats), self.assertRaises(ValueError):
+                task("entry", labels=["value"], answers=["1/2"], answer_formats=formats)
+        fraction = task("entry", labels=["value"], answers=["3/2"], answer_formats=["fraction"])
+        self.assertTrue(check(fraction, Response(entries=["6/4"])))
+        self.assertTrue(check(fraction, Response(entries=["1 1/2"])))
+        self.assertFalse(check(fraction, Response(entries=["1.5"])))
+        decimal = task("entry", labels=["value"], answers=["0.75"], answer_formats=["decimal"])
+        self.assertTrue(check(decimal, Response(entries=[".75"])))
+        self.assertFalse(check(decimal, Response(entries=["3/4"])))
+
+    def test_terminating_decimal_questions_require_decimal_notation(self):
+        lesson = next(item for item in load_course() if item.id == "7.NS.A.2d")
+        for stage, decimal, fraction in (("guided", ".75", "3/4"), ("independent", ".875", "7/8"),
+                                         ("application", ".6", "3/5"), ("retention", ".45", "9/20")):
+            question = lesson.task(stage)
+            with self.subTest(stage=stage):
+                self.assertTrue(check(question, Response(entries=[decimal])))
+                self.assertFalse(check(question, Response(entries=[fraction])))
+                old = replace(lesson, **{stage: replace(question, answer_formats=())})
+                progress = CourseProgress()
+                progress.record(old, stage, True, Response(entries=[fraction]), now=1000)
+                self.assertIsNone(progress.evidence(lesson, stage))
+
+    def test_symmetry_question_excludes_rectangles_and_rhombi(self):
+        lesson = next(item for item in load_course() if item.id == "4.G.A.3")
+        self.assertIn("neither a rectangle nor a rhombus", lesson.application.prompt)
+        self.assertTrue(check(lesson.application, Response(entries=["no"])))
+        self.assertFalse(check(lesson.application, Response(entries=["yes"])))
+
+    def test_counterexample_accepts_any_integer_multiple_of_four(self):
+        lesson = next(item for item in load_course() if item.id == "ENRICH.3")
+        question = lesson.independent
+        for value in ("0", "4", "8", "12", "-4", "8.0", "4/1", "4 0/1", "+4 0/1", "4,000", "+4,000"):
+            with self.subTest(value=value):
+                self.assertTrue(check(question, Response(entries=[value])))
+        for value in ("2", "6", "5.5", "four", "", "+1 2/3", "1 2/3", "4,00", "4" * 121):
+            with self.subTest(value=value):
+                self.assertFalse(check(question, Response(entries=[value])))
+        old = replace(lesson, independent=replace(question, answer_multiples=()))
+        self.assertNotEqual(task_fingerprint(lesson, "independent"), task_fingerprint(old, "independent"))
+        progress = CourseProgress()
+        progress.record(old, "independent", True, Response(entries=["8"]), now=1000)
+        self.assertIsNone(progress.evidence(lesson, "independent"))
+
+    def test_integer_multiple_constraints_require_valid_field_metadata(self):
+        for constraints in ([], [4, 2], [-1], [True], [10001]):
+            with self.subTest(constraints=constraints), self.assertRaises(ValueError):
+                task("entry", labels=["value"], answers=["8"], answer_multiples=constraints)
+        question = task("entry", labels=["multiple", "other"], answers=["8", "1/2"], answer_multiples=[4, 0])
+        self.assertTrue(check(question, Response(entries=["12", "0.5"])))
+        self.assertFalse(check(question, Response(entries=["6", "0.5"])))
+        self.assertFalse(check(question, Response(entries=["12", "1/3"])))
+
     def test_order_and_selection_check_the_complete_argument(self):
         ordered = task("order", cards=["Subtract 2", "Divide by 3", "Start with 3x+2=11"], answer=[2, 0, 1])
         selected = task("select", cards=["2 is even", "3 is even", "4 is even"], answer=[0, 2])
@@ -134,6 +263,105 @@ class TaskAssessmentTests(unittest.TestCase):
         wrong_layout = {(0, 0): 1, (1, 0): 2, (2, 0): 1, (1, 1): 2}
         self.assertFalse(check(question, Response(cells=wrong_layout)))
         self.assertFalse(check(question, Response(cells=cells | {(8, 8): 1})))
+
+    def test_vertical_tile_regions_check_arrangement_and_both_color_orders(self):
+        lesson = next(item for item in load_course() if item.id == "ENRICH.3")
+        question = lesson.guided
+        left_blue = {(x, y): 1 if x < 4 else 2 for y in range(3) for x in range(8)}
+        left_gold = {point: 3-color for point, color in left_blue.items()}
+        checkerboard = {(x, y): 1+(x+y) % 2 for y in range(3) for x in range(8)}
+        stripes = {(x, y): 1+x % 2 for y in range(3) for x in range(8)}
+        self.assertTrue(check(question, Response(cells=left_blue)))
+        self.assertTrue(check(question, Response(cells=left_gold)))
+        self.assertFalse(check(question, Response(cells=checkerboard)))
+        self.assertFalse(check(question, Response(cells=stripes)))
+        self.assertFalse(check(question, Response(cells={p: c for p, c in left_blue.items() if p != (0, 0)})))
+        self.assertTrue(check(question, witness(question)))
+        for fields in (
+            {"columns": 3, "rows": 2, "counts": [3, 3], "vertical_split": True},
+            {"columns": 4, "rows": 2, "counts": [5, 3], "vertical_split": True},
+            {"columns": 4, "rows": 2, "counts": [4, 4], "vertical_split": "true"},
+            {"columns": 4, "rows": 2, "counts": [4, 4], "vertical_split": True, "layout": "circle"},
+            {"columns": 4, "rows": 2, "counts": [4, 4], "vertical_split": True, "dynamic_grid": True},
+        ):
+            with self.subTest(fields=fields), self.assertRaises(ValueError):
+                task("tiles", **fields)
+
+    def test_region_constraint_invalidates_only_affected_evidence(self):
+        lessons = {item.id: item for item in load_course()}
+        lesson = lessons["ENRICH.3"]
+        question = lesson.guided
+        without_constraint = replace(lesson, guided=replace(question, vertical_split=False))
+        self.assertNotEqual(task_fingerprint(lesson, "guided"), task_fingerprint(without_constraint, "guided"))
+        self.assertNotEqual(source_fingerprint(lesson), source_fingerprint(without_constraint))
+        legacy = replace(lesson, guided=replace(question, vertical_split=False,
+            prompt="Represent a 3-by-8 array split into two equal-width regions.",
+            hint="Each cell is one unit square; count full cells with no gaps or overlaps."))
+        self.assertEqual(task_fingerprint(legacy, "guided"), "3b70a11f0ee9a5e0c932137c73cd5b7c3f9c4920e3d100f4e727e9faf5610378")
+        progress = CourseProgress()
+        checkerboard = Response(cells={(x, y): 1+(x+y) % 2 for y in range(3) for x in range(8)})
+        self.assertTrue(check(legacy.guided, checkerboard))
+        progress.record(legacy, "guided", True, checkerboard, now=1000)
+        self.assertIsNone(progress.evidence(lesson, "guided"))
+        self.assertEqual(task_fingerprint(lessons["K.CC.A.1"], "guided"),
+                         "7f08e0c9980d4cc1f90b840fce99bbb9fe3f5064f46e78cad46e91321affce0a")
+        self.assertEqual(source_fingerprint(lessons["3.OA.A.1"]),
+                         "6e347530a99dd22e36f315663737787aa02b1a08a74cc2de4982300344061e27")
+
+    def test_tens_rows_reject_scattered_tiles_and_accept_different_rows(self):
+        lessons = {item.id: item for item in load_course()}
+        for key in ("1.NBT.C.4", "1.NBT.C.6"):
+            question = lessons[key].application
+            with self.subTest(key=key):
+                blue_rows = (0, 2) if key.endswith(".4") else (0, 2, 4)
+                valid = {(x, y): 1 for y in blue_rows for x in range(10)}
+                if key.endswith(".4"):
+                    valid.update({(x, 1): 2 for x in range(3, 10)})
+                scattered = dict(valid)
+                scattered[(0, 0)] = 2 if key.endswith(".4") else 1
+                if key.endswith(".4"):
+                    scattered[(3, 1)] = 1
+                else:
+                    del scattered[(0, 0)]
+                    scattered[(0, 1)] = 1
+                self.assertTrue(check(question, Response(cells=valid)))
+                self.assertFalse(check(question, Response(cells=scattered)))
+                self.assertFalse(check(question, Response(cells={p: c for p, c in valid.items() if p != (1, 0)})))
+                self.assertTrue(check(question, witness(question)))
+        for fields in (
+            {"columns": 9, "rows": 3, "counts": [20, 7]},
+            {"columns": 10, "rows": 3, "counts": [19, 7]},
+            {"columns": 10, "rows": 3, "counts": [0, 7]},
+            {"columns": 10, "rows": 3, "counts": [10, 10]},
+            {"columns": 10, "rows": 3, "counts": [10, 5, 5]},
+            {"columns": 10, "rows": 3, "counts": [20, 7], "layout": "circle"},
+            {"columns": 10, "rows": 3, "counts": [20, 7], "dynamic_grid": True},
+            {"columns": 10, "rows": 3, "counts": [20, 7], "row_counts": [10, 10, 7]},
+            {"columns": 10, "rows": 2, "counts": [10, 10], "vertical_split": True},
+        ):
+            with self.subTest(fields=fields), self.assertRaises(ValueError):
+                task("tiles", blue_tens_rows=True, **fields)
+        with self.assertRaises(ValueError):
+            task("tiles", columns=10, rows=3, counts=[20, 7], blue_tens_rows="true")
+
+    def test_tens_rows_invalidate_affected_fixed_evidence(self):
+        cases = (
+            ("1.NBT.C.4", "Show 23 plus 4 as tens and ones. Use BLUE for color 1, GOLD for color 2.",
+             "d50c4b1a0d8c830803d3f5abab206f4c36fa14c2f0b45dee4d21b74ea95e135a"),
+            ("1.NBT.C.6", "Show 50 minus 20 as full tens. Use BLUE for color 1.",
+             "cee401c0105f9ea85b4ed56b148e987d83926ff5b6f2065900e051a065515e96"),
+        )
+        lessons = {item.id: item for item in load_course()}
+        for key, prompt, old_hash in cases:
+            with self.subTest(key=key):
+                lesson = lessons[key]
+                legacy = replace(lesson, application=replace(lesson.application, prompt=prompt, blue_tens_rows=False))
+                self.assertEqual(task_fingerprint(legacy, "application"), old_hash)
+                self.assertNotEqual(task_fingerprint(lesson, "application"), task_fingerprint(
+                    replace(lesson, application=replace(lesson.application, blue_tens_rows=False)), "application"))
+                progress = CourseProgress()
+                progress.record(legacy, "application", True, witness(legacy.application), now=1000)
+                self.assertIsNone(progress.evidence(lesson, "application"))
 
     def test_graphs_require_exact_positions_and_no_duplicates(self):
         question = task("plot", bounds=[-4, 4, -4, 4], points=[[1, 2], [-2, 3]],
@@ -330,6 +558,14 @@ class CourseWorkspaceTests(unittest.TestCase):
         self.assertTrue(self.tool.solved)
         self.assertTrue(self.profile.evidence(current, "independent").first_unaided)
 
+    def test_counterexample_alternative_works_in_pygame_workspace(self):
+        question = next(item for item in load_course() if item.id == "ENRICH.3").independent
+        current = self.show(question)
+        self.tool.text_input("12")
+        self.tool.submit()
+        self.assertTrue(self.tool.solved)
+        self.assertTrue(self.profile.evidence(current, "independent").first_unaided)
+
     def test_grid_plot_and_line_respond_to_dragged_positions(self):
         plotted = task("plot", bounds=[-3, 3, -3, 3], points=[[2, 1]], ordered=False, closed=False)
         self.show(plotted)
@@ -469,6 +705,14 @@ class CourseWorkspaceTests(unittest.TestCase):
                     self.tool.submit()
                     self.assertTrue(self.tool.solved)
                     self.tool.draw(self.surface)
+
+    def test_point_plot_accepts_reverse_order_in_workspace(self):
+        current = next(item for item in load_course() if item.id == "ALG.F.IF.7b")
+        self.tool.open(current, 3)
+        self.tool.response.points = list(reversed(self.tool.task.points))
+        self.tool.draw(self.surface)
+        self.tool.submit()
+        self.assertTrue(self.tool.solved)
 
     def test_partitions_circles_and_repeated_dots_have_working_mouse_and_keyboard_input(self):
         import math

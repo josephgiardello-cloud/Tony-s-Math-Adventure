@@ -16,7 +16,7 @@
     "worked": "Starting at 38, count 39, 40, 41; each new count is one greater than the last.",
     "guided": {
       "kind": "sequence",
-      "prompt": "Count by ones, including the endpoint.",
+      "prompt": "Count from 91 up by 1 to 100, including both endpoints.",
       "start": 91,
       "stop": 100,
       "step": 1,
@@ -25,7 +25,7 @@
     },
     "independent": {
       "kind": "sequence",
-      "prompt": "Count by tens to one hundred.",
+      "prompt": "Count from 20 up by 10 to 100, including both endpoints.",
       "start": 20,
       "stop": 100,
       "step": 10,
@@ -77,7 +77,7 @@
     "worked": "Starting at 43, continue 44, 45, 46; the supplied start is part of the count.",
     "guided": {
       "kind": "sequence",
-      "prompt": "Continue counting from the displayed start.",
+      "prompt": "Count from 37 up by 1 to 43, including both endpoints.",
       "hint": "Enter every next term, including the endpoint.",
       "explanation": "The count follows the stated step.",
       "start": 37,
@@ -86,7 +86,7 @@
     },
     "independent": {
       "kind": "sequence",
-      "prompt": "Continue by ones from a different start.",
+      "prompt": "Count from 91 up by 1 to 100, including both endpoints.",
       "start": 91,
       "stop": 100,
       "step": 1,
@@ -858,7 +858,7 @@
     },
     "retention": {
       "kind": "order",
-      "prompt": "Order splits by first part.",
+      "prompt": "Order splits by increasing first part.",
       "hint": "Compare first addends.",
       "explanation": "First parts increase from one to four.",
       "cards": [
@@ -1271,7 +1271,7 @@
     "worked": "Sort five blue tiles and one gold tile: blue has the larger count and there are six in all.",
     "guided": {
       "kind": "bars",
-      "prompt": "Build a single-unit graph for the supplied categories.",
+      "prompt": "Build a bar graph from these counts: blue=2, gold=4, green=3.",
       "hint": "Use one bar unit per object.",
       "explanation": "Each bar ends at its category count.",
       "labels": [
@@ -1288,7 +1288,7 @@
     },
     "independent": {
       "kind": "entry",
-      "prompt": "Find the total and the category difference.",
+      "prompt": "Category counts are 2, 4, 3. Find the total and the category difference.",
       "hint": "Add for a total; subtract to compare.",
       "explanation": "The values follow from the listed counts.",
       "labels": [
@@ -1302,9 +1302,9 @@
     },
     "application": {
       "kind": "select",
-      "prompt": "Select true statements about category counts.",
+      "prompt": "Category counts are 4, 2, 6, 3. Select true statements about category counts.",
       "hint": "Compare counts and check claimed totals.",
-      "explanation": "Six is largest; four exceeds two by two.",
+      "explanation": "The total is 15, six is largest, and four exceeds two by two.",
       "cards": [
         "The total is 15",
         "The largest category has 6",
@@ -1312,13 +1312,14 @@
         "3 is greater than 6"
       ],
       "answer": [
+        0,
         1,
         2
       ]
     },
     "retention": {
       "kind": "bars",
-      "prompt": "Build a second category graph.",
+      "prompt": "Build a bar graph from these counts: cats=2, dogs=4, birds=3.",
       "hint": "Keep one unit per item.",
       "explanation": "Bars encode 2, 4, and 3.",
       "labels": [
@@ -2196,7 +2197,7 @@
     "worked": "For 8+4, count 9, 10, 11, 12; four forward counts produce twelve.",
     "guided": {
       "kind": "sequence",
-      "prompt": "Count on from the starting number by ones.",
+      "prompt": "Count from 7 up by 1 to 10, including both endpoints.",
       "start": 7,
       "stop": 10,
       "step": 1,
@@ -2205,7 +2206,7 @@
     },
     "independent": {
       "kind": "sequence",
-      "prompt": "Count backward from the given number.",
+      "prompt": "Count from 15 down by 1 to 11, including both endpoints.",
       "start": 15,
       "stop": 11,
       "step": -1,
@@ -2489,7 +2490,7 @@
     "worked": "From 117, the next numerals are 118, 119, 120; each written numeral records the next quantity.",
     "guided": {
       "kind": "sequence",
-      "prompt": "Continue by ones across the next decade.",
+      "prompt": "Count from 104 up by 1 to 110, including both endpoints.",
       "start": 104,
       "stop": 110,
       "step": 1,
@@ -2498,7 +2499,7 @@
     },
     "independent": {
       "kind": "sequence",
-      "prompt": "Continue by ones from a different start.",
+      "prompt": "Count from 87 up by 1 to 94, including both endpoints.",
       "start": 87,
       "stop": 94,
       "step": 1,
@@ -2873,9 +2874,10 @@
     },
     "application": {
       "kind": "tiles",
-      "prompt": "Show 23 plus 4 as tens and ones. Use BLUE for color 1, GOLD for color 2.",
+      "prompt": "Show 23 plus 4 as tens and ones. Paint each ten as a full BLUE row and each extra one GOLD.",
       "columns": 10,
       "rows": 3,
+      "blue_tens_rows": true,
       "counts": [
         20,
         7
@@ -3021,9 +3023,10 @@
     },
     "application": {
       "kind": "tiles",
-      "prompt": "Show 50 minus 20 as full tens. Use BLUE for color 1.",
+      "prompt": "Show 50 minus 20 as full tens. Paint each ten as a full BLUE row.",
       "columns": 10,
       "rows": 5,
+      "blue_tens_rows": true,
       "counts": [
         30
       ],
@@ -3297,7 +3300,7 @@
     "worked": "Two red, four blue, and three green votes total nine; blue has two more than red.",
     "guided": {
       "kind": "bars",
-      "prompt": "Build a single-unit graph for the supplied categories.",
+      "prompt": "Build a bar graph from these counts: red=2, blue=4, green=3.",
       "hint": "Use one bar unit per object.",
       "explanation": "Each bar ends at its category count.",
       "labels": [
@@ -3314,7 +3317,7 @@
     },
     "independent": {
       "kind": "entry",
-      "prompt": "Find the total and the category difference.",
+      "prompt": "Category counts are 2, 4, 3. Find the total and the category difference.",
       "hint": "Add for a total; subtract to compare.",
       "explanation": "The values follow from the listed counts.",
       "labels": [
@@ -3328,9 +3331,9 @@
     },
     "application": {
       "kind": "select",
-      "prompt": "Select true statements about category counts.",
+      "prompt": "Category counts are 4, 2, 6, 3. Select true statements about category counts.",
       "hint": "Compare counts and check claimed totals.",
-      "explanation": "Six is largest; four exceeds two by two.",
+      "explanation": "The total is 15, six is largest, and four exceeds two by two.",
       "cards": [
         "The total is 15",
         "The largest category has 6",
@@ -3338,13 +3341,14 @@
         "3 is greater than 6"
       ],
       "answer": [
+        0,
         1,
         2
       ]
     },
     "retention": {
       "kind": "bars",
-      "prompt": "Build a second category graph.",
+      "prompt": "Build a bar graph from these counts: cats=2, dogs=4, birds=3.",
       "hint": "Keep one unit per item.",
       "explanation": "Bars encode 2, 4, and 3.",
       "labels": [
@@ -4098,7 +4102,7 @@
     "worked": "Starting at 350, skip-count by fives to 355, 360, 365; each step adds five.",
     "guided": {
       "kind": "sequence",
-      "prompt": "Skip-count by fives, including the endpoint.",
+      "prompt": "Count from 125 up by 5 to 150, including both endpoints.",
       "start": 125,
       "stop": 150,
       "step": 5,
@@ -4107,7 +4111,7 @@
     },
     "independent": {
       "kind": "sequence",
-      "prompt": "Skip-count by hundreds.",
+      "prompt": "Count from 200 up by 100 to 700, including both endpoints.",
       "start": 200,
       "stop": 700,
       "step": 100,
@@ -4116,7 +4120,7 @@
     },
     "application": {
       "kind": "sequence",
-      "prompt": "Skip-count by tens.",
+      "prompt": "Count from 460 up by 10 to 500, including both endpoints.",
       "start": 460,
       "stop": 500,
       "step": 10,
@@ -5263,7 +5267,7 @@
       "kind": "select",
       "prompt": "Select groups worth 40 cents.",
       "hint": "Add the coin values.",
-      "explanation": "Four dimes and a quarter plus nickel each equal 40 cents.",
+      "explanation": "Four dimes equal 40 cents; a quarter and a nickel make 30 cents.",
       "cards": [
         "4 dimes",
         "1 quarter and 1 nickel",
@@ -5271,8 +5275,7 @@
         "2 quarters"
       ],
       "answer": [
-        0,
-        1
+        0
       ]
     },
     "retention": {
@@ -5339,7 +5342,7 @@
     },
     "application": {
       "kind": "bars",
-      "prompt": "Graph counts of the listed lengths.",
+      "prompt": "Build a bar graph from these counts: 2 units=1, 4 units=2, 7 units=1.",
       "hint": "Bar height records repeated measurements.",
       "explanation": "The counts are one, two, and one.",
       "labels": [
@@ -5388,7 +5391,7 @@
     "worked": "Counts 1, 5, and 3 total 9; the bar for five exceeds the bar for one by four.",
     "guided": {
       "kind": "bars",
-      "prompt": "Build a single-unit graph for the supplied categories.",
+      "prompt": "Build a bar graph from these counts: apples=4, pears=2, plums=6, grapes=3.",
       "hint": "Use one bar unit per object.",
       "explanation": "Each bar ends at its category count.",
       "labels": [
@@ -5407,7 +5410,7 @@
     },
     "independent": {
       "kind": "entry",
-      "prompt": "Find the total and the category difference.",
+      "prompt": "Category counts are 4, 2, 6, 3. Find the total and the category difference.",
       "hint": "Add for a total; subtract to compare.",
       "explanation": "The values follow from the listed counts.",
       "labels": [
@@ -5421,9 +5424,9 @@
     },
     "application": {
       "kind": "select",
-      "prompt": "Select true statements about category counts.",
+      "prompt": "Category counts are 4, 2, 6, 3. Select true statements about category counts.",
       "hint": "Compare counts and check claimed totals.",
-      "explanation": "Six is largest; four exceeds two by two.",
+      "explanation": "The total is 15, six is largest, and four exceeds two by two.",
       "cards": [
         "The total is 15",
         "The largest category has 6",
@@ -5431,13 +5434,14 @@
         "3 is greater than 6"
       ],
       "answer": [
+        0,
         1,
         2
       ]
     },
     "retention": {
       "kind": "bars",
-      "prompt": "Build a second category graph.",
+      "prompt": "Build a bar graph from these counts: cats=2, dogs=4, birds=3.",
       "hint": "Keep one unit per item.",
       "explanation": "Bars encode 2, 4, and 3.",
       "labels": [
@@ -5827,7 +5831,7 @@
     "worked": "Four hoops, five beanbag, and three ring-toss visitors make 4+5+3=12; a graph shows bars 4, 5, and 3.",
     "guided": {
       "kind": "bars",
-      "prompt": "Build bars for booth totals.",
+      "prompt": "Build a bar graph from these counts: hoops=4, beanbags=5, ring toss=3.",
       "hint": "One visitor is one graph unit.",
       "explanation": "Bars show category counts.",
       "labels": [
@@ -5873,7 +5877,7 @@
       "kind": "select",
       "prompt": "Select fair equal-share plans.",
       "hint": "Each plan must use the whole and make equal groups.",
-      "explanation": "The first two divide equally; the last counts total eight.",
+      "explanation": "The first two divide the whole into equal groups; the last has unequal groups.",
       "cards": [
         "12 into 3 groups of 4",
         "10 into 2 groups of 5",
@@ -5882,8 +5886,7 @@
       ],
       "answer": [
         0,
-        1,
-        3
+        1
       ]
     },
     "misconception": "Check the quantities and their relationship, not just the surface form of the puzzle.",
@@ -5908,7 +5911,7 @@
     "worked": "Attendance 24, 16, 32, and 18 group as (24+16)+(32+18)=40+50=90. The graph still records each original count.",
     "guided": {
       "kind": "bars",
-      "prompt": "Build four exhibit bars.",
+      "prompt": "Build a bar graph from these counts: fossils=3, space=5, maps=2, machines=4.",
       "hint": "Use one unit per visitor.",
       "explanation": "Bars encode 3, 5, 2, and 4.",
       "labels": [

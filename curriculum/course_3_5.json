@@ -185,7 +185,7 @@
     },
     "retention": {
       "kind": "entry",
-      "prompt": "Share 72 counters among 8 teams. Counters per team?",
+      "prompt": "Share 72 counters equally among 8 teams. Counters per team?",
       "hint": "Use equal sharing and check with multiplication.",
       "explanation": "72 / 8 = 9.",
       "labels": [
@@ -347,7 +347,7 @@
     "worked": "Thirty-five buttons in five equal jars means 35÷5=7 buttons per jar, because 5×7=35.",
     "guided": {
       "kind": "entry",
-      "prompt": "Share 48 beads among 6 bags. How many per bag?",
+      "prompt": "Share 48 beads equally among 6 bags. How many per bag?",
       "hint": "Use the related multiplication fact.",
       "explanation": "The quotient is the missing factor.",
       "labels": [
@@ -480,7 +480,7 @@
     "worked": "A team has 4 packs of 9 tokens and spends 6: first 4×9=36, then 36−6=30 tokens remain. Each step matches the story.",
     "guided": {
       "kind": "entry",
-      "prompt": "Four bags hold 8 shells each; 9 shells are given away. How many remain?",
+      "prompt": "4 bags hold 8 shells each; 9 shells are given away. How many remain?",
       "hint": "Multiply first, then subtract.",
       "explanation": "4×8−9=23.",
       "labels": [
@@ -504,7 +504,7 @@
     },
     "application": {
       "kind": "entry",
-      "prompt": "A coach shares 48 cones among 6 teams, then each team gets 2 more. Cones per team?",
+      "prompt": "A coach shares 48 cones equally among 6 teams, then each team gets 2 more. Cones per team?",
       "hint": "Divide for equal shares, then add.",
       "explanation": "48÷6+2=10.",
       "labels": [
@@ -554,7 +554,7 @@
     },
     "independent": {
       "kind": "entry",
-      "prompt": "A design starts with 4 tiles and adds 3 per stage. Count at stage 5.",
+      "prompt": "A design starts with 4 tiles at stage 1 and adds 3 per stage. Count at stage 5.",
       "hint": "There are four increases after stage one.",
       "explanation": "4+4×3=16.",
       "labels": [
@@ -566,7 +566,7 @@
     },
     "application": {
       "kind": "entry",
-      "prompt": "Find the next term: 7, 12, 17, 22, __.",
+      "prompt": "The sequence continues with the same difference. Find the next term: 7, 12, 17, 22, __.",
       "hint": "Find the repeated change.",
       "explanation": "Each term increases by five.",
       "labels": [
@@ -816,6 +816,7 @@
     "independent": {
       "kind": "entry",
       "prompt": "What unit fraction names one of 6 equal pieces?",
+      "answer_denominators": [6],
       "hint": "The denominator counts equal parts in the whole.",
       "explanation": "One piece is 1/6.",
       "labels": [
@@ -881,7 +882,7 @@
     },
     "independent": {
       "kind": "number_line",
-      "prompt": "Divide the whole interval into 6 equal parts and place the first fraction point.",
+      "prompt": "Divide 0 to 1 into 6 equal parts and place the first fraction point.",
       "hint": "Keep all six parts the same length and count one step from zero.",
       "explanation": "One of six equal intervals is 1/6.",
       "minimum": 0,
@@ -1133,6 +1134,7 @@
     "guided": {
       "kind": "entry",
       "prompt": "Write 4 as a fraction with denominator 1.",
+      "answer_denominators": [1],
       "hint": "One whole is one unit of size 1.",
       "explanation": "Four wholes are 4/1.",
       "labels": [
@@ -1169,6 +1171,7 @@
     "retention": {
       "kind": "entry",
       "prompt": "Write 3 wholes in sixths.",
+      "answer_denominators": [6],
       "hint": "There are six sixths in each whole.",
       "explanation": "Three wholes contain eighteen sixths.",
       "labels": [
@@ -1274,7 +1277,7 @@
     },
     "independent": {
       "kind": "entry",
-      "prompt": "A bus leaves 4:48 and arrives 5:26. Trip length?",
+      "prompt": "A bus leaves 4:48 and arrives 5:26. The trip lasts less than 12 hours. Trip length?",
       "hint": "Count across the hour.",
       "explanation": "12 minutes to 5:00 and 26 more equals 38.",
       "labels": [
@@ -1298,7 +1301,7 @@
     },
     "retention": {
       "kind": "entry",
-      "prompt": "A film runs 1:35 to 2:20. Duration?",
+      "prompt": "A film runs 1:35 to 2:20 and lasts less than 12 hours. Duration?",
       "hint": "Count to 2:00, then add remaining minutes.",
       "explanation": "25+20=45.",
       "labels": [
@@ -1393,7 +1396,7 @@
     "worked": "If each step on a chart represents 5 votes, a bar of length 4 represents 4×5=20 votes. Read the scale before comparing categories.",
     "guided": {
       "kind": "bars",
-      "prompt": "Build a scaled bar display for category totals.",
+      "prompt": "Build a bar graph from these counts: Robins=12, Owls=8, Finches=16.",
       "hint": "Read the scale and category values before comparing.",
       "explanation": "Each bar height represents the listed count.",
       "labels": [
@@ -2444,7 +2447,7 @@
     },
     "independent": {
       "kind": "entry",
-      "prompt": "Share 50 stickers among 6 players. How many stickers are left over?",
+      "prompt": "Share 50 stickers equally among 6 players, giving each as many whole stickers as possible. How many stickers are left over?",
       "hint": "Find the equal whole shares, then interpret what remains.",
       "explanation": "50=6×8+2.",
       "labels": [
@@ -2468,7 +2471,7 @@
     },
     "retention": {
       "kind": "entry",
-      "prompt": "A 398-seat hall is split into 6 equal sections. How many seats remain unassigned?",
+      "prompt": "A 398-seat hall is split into 6 equal sections, assigning as many whole seats as possible. How many seats remain unassigned?",
       "hint": "Estimate first, then divide the exact number.",
       "explanation": "398=6×66+2.",
       "labels": [
@@ -2572,7 +2575,7 @@
     },
     "independent": {
       "kind": "entry",
-      "prompt": "A design starts with 4 tiles and adds 3 per stage. Count at stage 5.",
+      "prompt": "A design starts with 4 tiles at stage 1 and adds 3 per stage. Count at stage 5.",
       "hint": "There are four increases after stage one.",
       "explanation": "4+4×3=16.",
       "labels": [
@@ -2584,7 +2587,7 @@
     },
     "application": {
       "kind": "entry",
-      "prompt": "Find the next term: 7, 12, 17, 22, __.",
+      "prompt": "The sequence continues with the same difference. Find the next term: 7, 12, 17, 22, __.",
       "hint": "Find the repeated change.",
       "explanation": "Each term increases by five.",
       "labels": [
@@ -3248,11 +3251,11 @@
     },
     "application": {
       "kind": "entry",
-      "prompt": "How many positive same-denominator parts are in 4/5 = 1/5 + ?/5?",
+      "prompt": "What numerator completes 4/5 = 1/5 + ?/5?",
       "hint": "The remaining numerator is four minus one.",
       "explanation": "Three fifths remains.",
       "labels": [
-        "parts"
+        "numerator"
       ],
       "answers": [
         "3"
@@ -3388,6 +3391,9 @@
       ],
       "answers": [
         "5/6"
+      ],
+      "answer_formats": [
+        "fraction"
       ]
     },
     "retention": {
@@ -3621,6 +3627,7 @@
     "guided": {
       "kind": "entry",
       "prompt": "Rename 3/10 as hundredths.",
+      "answer_denominators": [100],
       "hint": "Each tenth equals ten hundredths.",
       "explanation": "3 tenths are 30 hundredths.",
       "labels": [
@@ -3687,6 +3694,7 @@
     "guided": {
       "kind": "entry",
       "prompt": "Write 62/100 as a decimal.",
+      "answer_formats": ["decimal"],
       "hint": "Hundredths occupy two places after the decimal.",
       "explanation": "62 hundredths is 0.62.",
       "labels": [
@@ -3699,6 +3707,7 @@
     "independent": {
       "kind": "entry",
       "prompt": "Write 7/10 as a decimal.",
+      "answer_formats": ["decimal"],
       "hint": "Tenths occupy one place after the decimal.",
       "explanation": "Seven tenths is 0.7.",
       "labels": [
@@ -3711,6 +3720,7 @@
     "application": {
       "kind": "entry",
       "prompt": "What fraction with denominator 100 is 0.35?",
+      "answer_denominators": [100],
       "hint": "Read two decimal places as hundredths.",
       "explanation": "0.35 is 35 hundredths.",
       "labels": [
@@ -4573,9 +4583,9 @@
     },
     "application": {
       "kind": "entry",
-      "prompt": "Does a non-square parallelogram have a reflection line? Enter yes or no.",
-      "hint": "Reflect a generic slanted parallelogram across candidate lines.",
-      "explanation": "A generic parallelogram has no line symmetry.",
+      "prompt": "A parallelogram is neither a rectangle nor a rhombus. Does it have a reflection line? Enter yes or no.",
+      "hint": "Consider which parallelograms have matching halves across a reflection line.",
+      "explanation": "A parallelogram with reflection symmetry must be a rectangle or a rhombus.",
       "labels": [
         "answer"
       ],
@@ -4715,7 +4725,7 @@
     },
     "retention": {
       "kind": "entry",
-      "prompt": "Interpret (12+4)?2 without evaluating.",
+      "prompt": "Interpret (12+4)÷2 without evaluating.",
       "hint": "Parentheses name the quantity being divided.",
       "explanation": "The sum is split into two equal parts.",
       "labels": [
@@ -4753,7 +4763,7 @@
     },
     "independent": {
       "kind": "plot",
-      "prompt": "Graph corresponding terms for x: start 1, add 2; y: start 2, add 2.",
+      "prompt": "Plot the first four corresponding pairs: x starts at 1 and increases by 2; y starts at 2 and increases by 2. Plot points in any order without connecting them.",
       "hint": "Move horizontally for the first coordinate, then vertically for the second.",
       "explanation": "Pair terms at matching sequence positions.",
       "bounds": [
@@ -4780,7 +4790,7 @@
           8
         ]
       ],
-      "ordered": true,
+      "ordered": false,
       "closed": false
     },
     "application": {
@@ -4797,7 +4807,7 @@
     },
     "retention": {
       "kind": "entry",
-      "prompt": "For those same rules, what is x when y is 24?",
+      "prompt": "For paired rules x starts 0 and adds 3; y starts 0 and adds 6. What is x when y is 24?",
       "hint": "Find the matching position in each pattern.",
       "explanation": "The x-term is half the y-term.",
       "labels": [
@@ -4970,6 +4980,7 @@
     "independent": {
       "kind": "entry",
       "prompt": "Write “six and twenty-five thousandths” as a decimal.",
+      "answer_formats": ["decimal"],
       "hint": "Twenty-five thousandths is 0.025.",
       "explanation": "6+0.025=6.025.",
       "labels": [
@@ -5495,6 +5506,7 @@
     "independent": {
       "kind": "entry",
       "prompt": "Write 7 ÷ 3 as a fraction.",
+      "answer_formats": ["fraction"],
       "hint": "A quotient is numerator divided by denominator.",
       "explanation": "7÷3=7/3.",
       "labels": [
@@ -5766,7 +5778,8 @@
     },
     "application": {
       "kind": "entry",
-      "prompt": "Which fraction equals 2/3 after multiplying by 1 as 4/4?",
+      "prompt": "Multiply 2/3 by 4/4. Enter the resulting fraction without simplifying.",
+      "answer_denominators": [12],
       "hint": "Multiply numerator and denominator by four.",
       "explanation": "2/3×4/4=8/12.",
       "labels": [
@@ -5831,7 +5844,7 @@
     },
     "application": {
       "kind": "entry",
-      "prompt": "A 1 1/3 m strip is used for 3 crafts. Total length?",
+      "prompt": "A 1 1/3 m strip is used for each of 3 crafts. Total length?",
       "hint": "Multiply 4/3 by 3.",
       "explanation": "4/3×3=4.",
       "labels": [
@@ -5843,7 +5856,7 @@
     },
     "retention": {
       "kind": "entry",
-      "prompt": "A 2/5 kg portion is packed into 4 boxes. Total mass?",
+      "prompt": "A 2/5 kg portion is packed into each of 4 boxes. Total mass?",
       "hint": "Multiply amount per box by box count.",
       "explanation": "2/5×4=8/5.",
       "labels": [
@@ -5917,6 +5930,9 @@
       ],
       "answers": [
         "1/12"
+      ],
+      "answer_formats": [
+        "fraction"
       ]
     },
     "misconception": "Do not change the whole or compare denominator size alone; equal partitions must represent equal-sized pieces.",
@@ -6037,6 +6053,9 @@
       ],
       "answers": [
         "1/12"
+      ],
+      "answer_formats": [
+        "fraction"
       ]
     },
     "retention": {
@@ -6094,7 +6113,7 @@
     },
     "application": {
       "kind": "entry",
-      "prompt": "A 1.5 L bottle and 250 mL cup are used. How many mL are in both amounts?",
+      "prompt": "A bottle contains 1.5 L and a cup contains 250 mL. How many mL are in both amounts?",
       "hint": "Convert liters to milliliters before adding.",
       "explanation": "1,500+250=1,750.",
       "labels": [
@@ -6971,11 +6990,12 @@
     "worked": "A 4-by-6 array has 24 cells. Split each row into two groups of 3: 4×6=4×3+4×3=12+12. The claim “every product is even” fails at 3×3=9, but the narrower claim “a product with an even factor is even” is supported by splitting that factor into equal parts.",
     "guided": {
       "kind": "tiles",
-      "prompt": "Represent a 3-by-8 array split into two equal-width regions.",
-      "hint": "Each cell is one unit square; count full cells with no gaps or overlaps.",
+      "prompt": "Represent a 3-by-8 array split into two equal-width rectangles side by side. Paint one blue and the other gold.",
+      "hint": "Fill each row with four blue cells and four gold cells in matching columns.",
       "explanation": "Each color is a 3-by-4 region, so each covers 12 cells.",
       "columns": 8,
       "rows": 3,
+      "vertical_split": true,
       "counts": [
         12,
         12
@@ -6999,6 +7019,7 @@
     "independent": {
       "kind": "entry",
       "prompt": "A learner claims every multiple of 4 is odd. Give one counterexample.",
+      "answer_multiples": [4],
       "hint": "Choose a multiple of four and check its parity.",
       "explanation": "Eight is a multiple of four and is even.",
       "labels": [
@@ -7022,7 +7043,7 @@
     },
     "retention": {
       "kind": "entry",
-      "prompt": "How many unit squares are in a 5-by-4 rectangle?",
+      "prompt": "How many unit squares are in a rectangle with side lengths 5 and 4 units?",
       "hint": "Count rows of equal length or multiply side lengths.",
       "explanation": "5×4=20.",
       "labels": [
@@ -7144,7 +7165,7 @@
     },
     "application": {
       "kind": "plot",
-      "prompt": "Graph corresponding terms for x: start at 1, add 2; y: start at 2, add 2.",
+      "prompt": "Plot the first four corresponding pairs: x starts at 1 and increases by 2; y starts at 2 and increases by 2. Plot points in any order without connecting them.",
       "hint": "Move horizontally for the first coordinate, then vertically for the second.",
       "explanation": "Pair terms at the same sequence position, then compare the coordinates.",
       "bounds": [
@@ -7171,7 +7192,7 @@
           8
         ]
       ],
-      "ordered": true,
+      "ordered": false,
       "closed": false
     },
     "retention": {

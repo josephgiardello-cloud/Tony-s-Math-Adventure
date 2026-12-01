@@ -11,9 +11,10 @@ from fractions import Fraction
 import json
 import math
 from pathlib import Path
+import re
 from typing import TypeAlias, TypeGuard
 
-from .core import answers_match
+from .core import answers_match, numeric_value
 from .extension_scope import ALGEBRA_I
 from .standards import LEAF_STANDARDS, STANDARD_BY_ID
 
@@ -176,6 +177,9 @@ class Task:
     explanation: str
     labels: tuple[str, ...] = ()
     answers: tuple[str, ...] = ()
+    answer_denominators: tuple[int, ...] = field(default=(), repr=False)
+    answer_formats: tuple[str, ...] = field(default=(), repr=False)
+    answer_multiples: tuple[int, ...] = field(default=(), repr=False)
     cards: tuple[str, ...] = ()
     answer: tuple[int, ...] = ()
     columns: int = 0
@@ -183,6 +187,8 @@ class Task:
     counts: tuple[int, ...] = ()
     row_counts: tuple[int, ...] = ()
     column_counts: tuple[int, ...] = ()
+    vertical_split: bool = field(default=False, repr=False)
+    blue_tens_rows: bool = field(default=False, repr=False)
     dynamic_grid: bool = False
     layout: str = "rectangle"
     bounds: tuple[int, ...] = ()
@@ -221,7 +227,8 @@ class Task:
             "bars": {"labels", "values", "maximum"},
             "sequence": {"start", "stop", "step"},
         }
-        optional: set[str] = ({"row_counts", "column_counts", "dynamic_grid", "layout"} if kind == "tiles"
+        optional: set[str] = ({"answer_denominators", "answer_formats", "answer_multiples"} if kind == "entry"
+                              else {"row_counts", "column_counts", "dynamic_grid", "layout", "vertical_split", "blue_tens_rows"} if kind == "tiles"
                               else {"constraints", "curve"} if kind == "plot"
                               else {"partition"} if kind == "number_line"
                               else {"histogram"} if kind == "bars" else set())
@@ -232,7 +239,17 @@ class Task:
             labels, answers = strings(data["labels"], maximum=6), strings(data["answers"], maximum=6)
             if len(labels) != len(answers):
                 raise ValueError("Every answer needs one label")
-            return cls(*base, labels=labels, answers=answers)
+            denominators = (integers(data["answer_denominators"], 0, 10000, len(answers))
+                            if "answer_denominators" in data else ())
+            formats = strings(data["answer_formats"], maximum=6) if "answer_formats" in data else ()
+            multiples = (integers(data["answer_multiples"], 0, 10000, len(answers))
+                         if "answer_multiples" in data else ())
+            if formats and (len(formats) != len(answers) or any(
+                item not in ("any", "fraction", "decimal") for item in formats
+            )):
+                raise ValueError("Answer formats must match the fields and use supported notation")
+            return cls(*base, labels=labels, answers=answers, answer_denominators=denominators,
+                       answer_formats=formats, answer_multiples=multiples)
         if kind in ("select", "order"):
             cards = strings(data["cards"])
             answer = integers(data["answer"], 0, len(cards) - 1)
@@ -246,7 +263,7 @@ class Task:
             counts = integers(data["counts"], 0, columns * rows)
             row_counts = integers(data.get("row_counts", []), 0, columns)
             column_counts = integers(data.get("column_counts", []), 0, rows)
-            if not 1 <= len(counts) <= 3 or sum(counts) > columns * rows:
+            if not counts or len(counts) > 3 or sum(counts) > columns * rows:
                 raise ValueError("Tile counts exceed the board or available colors")
             if row_counts and (len(row_counts) != rows or sum(row_counts) != sum(counts)):
                 raise ValueError("Inconsistent row counts")
@@ -261,10 +278,23 @@ class Task:
                     for index in selected:
                         remaining[index] -= 1
             dynamic, layout = data.get("dynamic_grid", False), data.get("layout", "rectangle")
-            if type(dynamic) is not bool or layout not in ("rectangle", "circle"):
+            vertical_split = data.get("vertical_split", False)
+            blue_tens_rows = data.get("blue_tens_rows", False)
+            if (type(dynamic) is not bool or type(vertical_split) is not bool
+                    or type(blue_tens_rows) is not bool or layout not in ("rectangle", "circle")):
                 raise ValueError("Invalid partition construction settings")
+            if vertical_split and (layout != "rectangle" or dynamic or columns % 2
+                                   or counts != (columns * rows // 2, columns * rows // 2)):
+                raise ValueError("Vertical split requires a full rectangle in two equal colored regions")
+            blue_count = next(iter(counts))
+            if blue_tens_rows and (layout != "rectangle" or dynamic or vertical_split or columns != 10
+                                   or len(counts) > 2 or not blue_count or blue_count % 10
+                                   or (len(counts) == 2 and counts[1] >= 10)
+                                   or row_counts or column_counts):
+                raise ValueError("Tens rows require blue full tens and fewer than ten gold ones")
             return cls(*base, columns=columns, rows=rows, counts=counts,
-                       row_counts=row_counts, column_counts=column_counts, dynamic_grid=dynamic, layout=layout)
+                       row_counts=row_counts, column_counts=column_counts, vertical_split=vertical_split,
+                       blue_tens_rows=blue_tens_rows, dynamic_grid=dynamic, layout=layout)
         if kind == "plot":
             bounds = integers(data["bounds"], -12, 12, 4)
             x0, x1, y0, y1 = bounds
@@ -358,8 +388,44 @@ class Response:
 def check(task: Task, response: Response) -> bool:
     """Assess exactly the authored construction, not a proxy such as mouse clicks."""
     if task.kind == "entry":
-        return len(response.entries) == len(task.answers) and all(
-            answers_match(actual, expected) for actual, expected in zip(response.entries, task.answers))
+        if len(response.entries) != len(task.answers):
+            return False
+        denominators = task.answer_denominators or (0,) * len(task.answers)
+        formats = task.answer_formats or ("any",) * len(task.answers)
+        multiples = task.answer_multiples or (0,) * len(task.answers)
+        if (len(denominators) != len(task.answers) or len(formats) != len(task.answers)
+                or len(multiples) != len(task.answers)):
+            return False
+        for actual, expected, denominator, answer_format, multiple in zip(
+            response.entries, task.answers, denominators, formats, multiples
+        ):
+            if denominator or answer_format != "any" or multiple:
+                if len(actual) > 120:
+                    return False
+            if denominator:
+                fraction = re.fullmatch(r"\s*[+-]?\d+\s*/\s*(\d+)\s*", actual)
+                if fraction is None or int(fraction[1]) != denominator:
+                    return False
+            if answer_format == "fraction":
+                fraction = re.fullmatch(r"\s*[+−-]?(?:\d+\s+)?\d+\s*/\s*(\d+)\s*", actual)
+                if fraction is None or int(fraction[1]) == 0:
+                    return False
+            elif answer_format == "decimal":
+                if re.fullmatch(r"\s*[+−-]?(?:\d+\.\d+|\.\d+)\s*", actual) is None:
+                    return False
+            elif answer_format != "any":
+                return False
+            if multiple:
+                literal = actual.strip()
+                if not (re.fullmatch(r"[+−-]?(?:(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?|\.\d+|\d+\s*/\s*\d+)", literal)
+                        or re.fullmatch(r"[+−-]?\d+\s+\d+/\d+", literal)):
+                    return False
+                number = numeric_value(literal[1:] if literal.startswith("+") else literal)
+                if number is None or number.denominator != 1 or number.numerator % multiple:
+                    return False
+            elif not answers_match(actual, expected):
+                return False
+        return True
     if task.kind in ("order", "select"):
         if any(type(index) is not int or not 0 <= index < len(task.cards) for index in response.indices):
             return False
@@ -377,6 +443,17 @@ def check(task: Task, response: Response) -> bool:
                        for color in range(1, len(task.counts) + 1))
         rows = tuple(sum((x, y) in response.cells for x in range(task.columns)) for y in range(task.rows))
         columns = tuple(sum((x, y) in response.cells for y in range(task.rows)) for x in range(task.columns))
+        if task.vertical_split:
+            left = response.cells.get((0, 0))
+            right = response.cells.get((task.columns // 2, 0))
+            if (left not in (1, 2) or right not in (1, 2) or left == right
+                    or any(response.cells.get((x, y)) != (left if x < task.columns // 2 else right)
+                           for y in range(task.rows) for x in range(task.columns))):
+                return False
+        if task.blue_tens_rows and any(
+                sum(response.cells.get((x, y)) == 1 for x in range(task.columns)) not in (0, 10)
+                for y in range(task.rows)):
+            return False
         return (counts == task.counts and (not task.row_counts or rows == task.row_counts)
                 and (not task.column_counts or columns == task.column_counts))
     if task.kind == "plot":

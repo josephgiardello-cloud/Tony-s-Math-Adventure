@@ -6,10 +6,11 @@ import random
 import re
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from course_progress import CourseProgress, DAY
 from curriculum.assessments import (
-    BINDINGS, PARAMETER_STAGES, binding_for, build, choose, mathematical_key, parameter_pool,
+    BINDINGS, PARAMETER_STAGES, binding_for, build, choose, mathematical_key, parameter_pool, source_fingerprint,
 )
 from curriculum.assessment_validation import validate
 from curriculum.course import Response, check, load_course
@@ -103,6 +104,86 @@ class FreshAssessmentTests(unittest.TestCase):
             build(lesson, "guided", parameter_pool(lesson.id)[0])
         with self.assertRaises(ValueError):
             build(lesson, "independent", (9999, 9999))
+
+    def test_fraction_form_revision_invalidates_evidence_but_retains_exposure(self):
+        lesson = self.lessons["3.NF.A.1"]
+        legacy = replace(lesson, independent=replace(lesson.independent, answer_denominators=()))
+        original = replace(BINDINGS[lesson.id], source=source_fingerprint(legacy))
+        self.assertEqual(original.source, "9ab2866345cb8444b485153842db75451c3efd75ec14ce8076e823b994106913")
+        self.assertIsNone(binding_for(legacy))
+        progress = CourseProgress()
+        with patch.dict(BINDINGS, {lesson.id: original}):
+            old_form = progress.offer(legacy, "independent", now=1000, rng=random.Random(3))
+            self.assertIsNotNone(old_form)
+            assert old_form is not None
+            progress.record(legacy, "independent", True, witness(old_form.task), now=1001, instance=old_form)
+        self.assertIsNone(progress.evidence(lesson, "independent"))
+        new_form = progress.offer(lesson, "independent", now=1002, rng=random.Random(3))
+        self.assertIsNotNone(new_form)
+        assert new_form is not None
+        self.assertNotEqual(old_form.mathematical_key, new_form.mathematical_key)
+
+    def test_counting_prompt_revision_invalidates_fresh_evidence_and_retains_exposure(self):
+        lesson = self.lessons["K.CC.A.2"]
+        legacy = replace(lesson,
+                         guided=replace(lesson.guided, prompt="Continue counting from the displayed start."),
+                         independent=replace(lesson.independent, prompt="Continue by ones from a different start."))
+        original = replace(BINDINGS[lesson.id], source=source_fingerprint(legacy))
+        self.assertEqual(original.source, "35405ee8fb9fc998686999802f11fd95d06e9c6f150a960ac5f3798903d173a3")
+        self.assertIsNone(binding_for(legacy))
+        progress = CourseProgress()
+        with patch.dict(BINDINGS, {lesson.id: original}):
+            old_form = progress.offer(legacy, "independent", now=1000, rng=random.Random(3))
+            self.assertIsNotNone(old_form)
+            assert old_form is not None
+            progress.record(legacy, "independent", True, witness(old_form.task), now=1001, instance=old_form)
+        self.assertIsNone(progress.evidence(lesson, "independent"))
+        new_form = progress.offer(lesson, "independent", now=1002, rng=random.Random(3))
+        self.assertIsNotNone(new_form)
+        assert new_form is not None
+        self.assertNotEqual(old_form.mathematical_key, new_form.mathematical_key)
+
+    def test_tens_row_revisions_invalidate_fresh_evidence_and_retain_exposure(self):
+        cases = (
+            ("1.NBT.C.4", "Show 23 plus 4 as tens and ones. Use BLUE for color 1, GOLD for color 2.",
+             "f1d93e3a311e9e72b5937acc7976e3969d84384d72083bfb841ee7679aafa4e0", (0, 23, 4)),
+            ("1.NBT.C.6", "Show 50 minus 20 as full tens. Use BLUE for color 1.",
+             "067dad8bb7b0c2b67b3208eba34b1d8894b26e86df1a0f8ece58923e354749b9", (1, 50, 20)),
+        )
+        for key, prompt, old_hash, excluded in cases:
+            with self.subTest(key=key):
+                lesson = self.lessons[key]
+                legacy = replace(lesson, application=replace(lesson.application, prompt=prompt, blue_tens_rows=False))
+                original = replace(BINDINGS[key], source=source_fingerprint(legacy))
+                self.assertEqual(original.source, old_hash)
+                self.assertIsNone(binding_for(legacy))
+                self.assertIsNotNone(binding_for(lesson))
+                self.assertIn(excluded, BINDINGS[key].excluded)
+                self.assertNotIn(mathematical_key("binary", excluded),
+                                 {mathematical_key("binary", p) for p in parameter_pool(key)})
+                progress = CourseProgress()
+                with patch.dict(BINDINGS, {key: original}):
+                    old_form = progress.offer(legacy, "independent", now=1000, rng=random.Random(3))
+                    self.assertIsNotNone(old_form)
+                    assert old_form is not None
+                    progress.record(legacy, "independent", True, witness(old_form.task), now=1001, instance=old_form)
+                self.assertIsNone(progress.evidence(lesson, "independent"))
+                new_form = progress.offer(lesson, "independent", now=1002, rng=random.Random(3))
+                self.assertIsNotNone(new_form)
+                assert new_form is not None
+                self.assertNotEqual(old_form.mathematical_key, new_form.mathematical_key)
+
+    def test_notation_constraint_invalidates_reviewed_generator_binding(self):
+        lesson = self.lessons["3.NF.A.1"]
+        changed = replace(lesson, independent=replace(lesson.independent, answer_formats=("fraction",)))
+        self.assertNotEqual(source_fingerprint(lesson), source_fingerprint(changed))
+        self.assertIsNone(binding_for(changed))
+
+    def test_multiple_constraint_invalidates_reviewed_generator_binding(self):
+        lesson = self.lessons["3.NF.A.1"]
+        changed = replace(lesson, independent=replace(lesson.independent, answer_multiples=(4,)))
+        self.assertNotEqual(source_fingerprint(lesson), source_fingerprint(changed))
+        self.assertIsNone(binding_for(changed))
 
     def test_fraction_prompts_preserve_same_grade_four_and_unlike_grade_five_units(self):
         for key in ("4.NF.B.3a", "5.NF.A.1"):

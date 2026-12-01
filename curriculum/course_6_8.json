@@ -16,7 +16,7 @@
     "worked": "For 4 shells and 6 stones, shells to stones is 4:6 or 2:3. There are 10 objects, so shells to all objects is 4:10 or 2:5. The second comparison has a different second quantity.",
     "guided": {
       "kind": "entry",
-      "prompt": "A tank has 5 green fish and 3 orange fish. Enter the two numbers in the ratio green to orange, then the two numbers in green to all fish.",
+      "prompt": "A tank has 5 green fish and 3 orange fish. Enter the actual counts of green and orange fish, then the actual counts of green and all fish.",
       "hint": "All fish means green plus orange.",
       "labels": [
         "green in green:orange",
@@ -64,7 +64,7 @@
     },
     "retention": {
       "kind": "entry",
-      "prompt": "There are 7 gold tokens and 2 silver tokens. Give the silver-to-gold ratio as two numbers.",
+      "prompt": "There are 7 gold tokens and 2 silver tokens. Enter the actual counts of silver and gold tokens, in that order, to express the silver-to-gold ratio.",
       "hint": "Put silver first.",
       "labels": [
         "silver",
@@ -418,7 +418,7 @@
     "worked": "Flip a fair coin and spin a fair two-color spinner. The four equally likely pairs are HR, HB, TR, TB. Exactly HR and TR have red, so P(red)=2/4=1/2.",
     "guided": {
       "kind": "entry",
-      "prompt": "Flip two fair coins. How many ordered outcomes are possible, how many have two heads, and what is the probability of two heads?",
+      "prompt": "Flip two independent fair coins. How many ordered outcomes are possible, how many have two heads, and what is the probability of two heads?",
       "hint": "The pairs are HH, HT, TH and TT.",
       "labels": [
         "outcomes",
@@ -434,7 +434,7 @@
     },
     "independent": {
       "kind": "entry",
-      "prompt": "A fair spinner numbered 1, 2, 3 is spun twice. How many ordered outcomes have sum 4, and what is their probability?",
+      "prompt": "A spinner with equally likely outcomes 1, 2, 3 is spun independently twice. How many ordered outcomes have sum 4, and what is their probability?",
       "hint": "Count (1,3), (2,2), and (3,1) among all nine pairs.",
       "labels": [
         "favorable",
@@ -1033,7 +1033,7 @@
     },
     "independent": {
       "kind": "select",
-      "prompt": "A fair coin is flipped twice. Which claims are true?",
+      "prompt": "A fair coin is flipped twice independently. Which claims are true?",
       "hint": "List HH, HT, TH and TT.",
       "cards": [
         "Exactly one head has probability 1/2",
@@ -3743,7 +3743,7 @@
     "worked": "If 3 meters of ribbon cost $6, then k=6/3=2 dollars per meter.",
     "guided": {
       "kind": "entry",
-      "prompt": "For y=4x find k.",
+      "prompt": "For y=4x, find k in y=kx.",
       "hint": "In y=kx the constant k is the unit rate y/x when x is nonzero.",
       "explanation": "Interpret k in context as units of y per one unit of x. The result is 4.",
       "labels": [
@@ -3897,7 +3897,7 @@
     },
     "application": {
       "kind": "entry",
-      "prompt": "A graph of distance in kilometers against hours has rate 6 km/h. What y-value corresponds to one hour?",
+      "prompt": "A graph of distance in kilometers against hours starts at zero and has constant rate 6 km/h. What y-value corresponds to one hour?",
       "hint": "A point (x,y) relates x units of the input to y units of the output.",
       "explanation": "The origin means zero of each quantity, and (1,k) displays the rate k per input unit. The result is 6.",
       "labels": [
@@ -4394,6 +4394,7 @@
     "guided": {
       "kind": "entry",
       "prompt": "Write 3/4 as a terminating decimal.",
+      "answer_formats": ["decimal"],
       "hint": "Long division gives digits by repeatedly dividing the remainder times ten by the denominator.",
       "explanation": "There are finitely many possible remainders; reaching zero terminates, while a repeated remainder repeats subsequent digits. The result is 0.75.",
       "labels": [
@@ -4406,6 +4407,7 @@
     "independent": {
       "kind": "entry",
       "prompt": "Write 7/8 as a terminating decimal.",
+      "answer_formats": ["decimal"],
       "hint": "Long division gives digits by repeatedly dividing the remainder times ten by the denominator.",
       "explanation": "There are finitely many possible remainders; reaching zero terminates, while a repeated remainder repeats subsequent digits. The result is 0.875.",
       "labels": [
@@ -4418,6 +4420,7 @@
     "application": {
       "kind": "entry",
       "prompt": "A 3/5-meter ribbon is measured in decimal meters. Enter its length.",
+      "answer_formats": ["decimal"],
       "hint": "Long division gives digits by repeatedly dividing the remainder times ten by the denominator.",
       "explanation": "There are finitely many possible remainders; reaching zero terminates, while a repeated remainder repeats subsequent digits. The result is 0.6.",
       "labels": [
@@ -4430,6 +4433,7 @@
     "retention": {
       "kind": "entry",
       "prompt": "Write 9/20 as a terminating decimal.",
+      "answer_formats": ["decimal"],
       "hint": "Long division gives digits by repeatedly dividing the remainder times ten by the denominator.",
       "explanation": "There are finitely many possible remainders; reaching zero terminates, while a repeated remainder repeats subsequent digits. The result is 0.45.",
       "labels": [
@@ -5563,7 +5567,7 @@
     "worked": "A fair die gives probability 2/6=1/3 for 1 or 2; in 60 rolls the predicted count is 20, not a guaranteed count.",
     "guided": {
       "kind": "entry",
-      "prompt": "A fair die is rolled. Find the probability of a 5.",
+      "prompt": "A fair six-sided die numbered 1 to 6 is rolled. Find the probability of a 5.",
       "hint": "Assign equal probability to each outcome only when the outcomes are equally likely.",
       "explanation": "Compute favorable outcomes divided by total outcomes and compare predictions to observed frequencies, allowing for chance variation. The result is 1/6.",
       "labels": [
@@ -5575,7 +5579,7 @@
     },
     "independent": {
       "kind": "entry",
-      "prompt": "A fair four-color spinner has one red section. Find the probability of red.",
+      "prompt": "A spinner has 4 equal sections, 1 red. Find the probability of red.",
       "hint": "Assign equal probability to each outcome only when the outcomes are equally likely.",
       "explanation": "Compute favorable outcomes divided by total outcomes and compare predictions to observed frequencies, allowing for chance variation. The result is 1/4.",
       "labels": [
@@ -5599,7 +5603,7 @@
     },
     "retention": {
       "kind": "entry",
-      "prompt": "A fair die is rolled 30 times. Predict the number of even results.",
+      "prompt": "A fair six-sided die numbered 1 to 6 is rolled 30 times. Predict the number of even results.",
       "hint": "Assign equal probability to each outcome only when the outcomes are equally likely.",
       "explanation": "Compute favorable outcomes divided by total outcomes and compare predictions to observed frequencies, allowing for chance variation. The result is 15.",
       "labels": [
@@ -5693,7 +5697,7 @@
     "worked": "A fair coin and a fair two-color spinner give HR, HB, TR, TB. Two pairs have heads, so their probability is 2/4=1/2.",
     "guided": {
       "kind": "entry",
-      "prompt": "A fair coin and a fair three-section spinner are used. How many ordered pairs exist?",
+      "prompt": "A fair coin and a spinner with three distinct sections are used independently. How many ordered pairs exist?",
       "hint": "List ordered outcome pairs systematically, holding the first result fixed while varying the second.",
       "explanation": "For equally likely pairs, count the event outcomes and divide by the total number of pairs. The result is 6.",
       "labels": [
@@ -5705,7 +5709,7 @@
     },
     "independent": {
       "kind": "entry",
-      "prompt": "Two fair coins are tossed. How many ordered pairs have exactly one head?",
+      "prompt": "Two fair coins are tossed independently. How many ordered pairs have exactly one head?",
       "hint": "List ordered outcome pairs systematically, holding the first result fixed while varying the second.",
       "explanation": "For equally likely pairs, count the event outcomes and divide by the total number of pairs. The result is 2.",
       "labels": [
@@ -5717,7 +5721,7 @@
     },
     "application": {
       "kind": "entry",
-      "prompt": "A fair die and fair coin are used. Find the probability of 1 and heads.",
+      "prompt": "Roll a fair six-sided die and flip a fair coin independently. What is the probability of rolling 1 and getting heads?",
       "hint": "List ordered outcome pairs systematically, holding the first result fixed while varying the second.",
       "explanation": "For equally likely pairs, count the event outcomes and divide by the total number of pairs. The result is 1/12.",
       "labels": [
@@ -5729,7 +5733,7 @@
     },
     "retention": {
       "kind": "entry",
-      "prompt": "Two fair three-section spinners numbered 1 to 3 are spun. How many pairs sum to 6?",
+      "prompt": "Two independent spinners each have three sections numbered 1 to 3. How many ordered pairs sum to 6?",
       "hint": "List ordered outcome pairs systematically, holding the first result fixed while varying the second.",
       "explanation": "For equally likely pairs, count the event outcomes and divide by the total number of pairs. The result is 1.",
       "labels": [
@@ -5824,6 +5828,7 @@
     "guided": {
       "kind": "entry",
       "prompt": "Write 0.777... as a fraction.",
+      "answer_formats": ["fraction"],
       "hint": "A rational number is a quotient of integers with nonzero denominator; long division must eventually terminate or repeat because there are finitely many remainders.",
       "explanation": "A nonterminating decimal that never repeats is irrational; repeating decimals can be converted by subtracting shifted copies. The result is 7/9.",
       "labels": [
@@ -5848,6 +5853,7 @@
     "application": {
       "kind": "entry",
       "prompt": "A measurement is 0.5 meter. Express it as a fraction of a meter.",
+      "answer_formats": ["fraction"],
       "hint": "A rational number is a quotient of integers with nonzero denominator; long division must eventually terminate or repeat because there are finitely many remainders.",
       "explanation": "A nonterminating decimal that never repeats is irrational; repeating decimals can be converted by subtracting shifted copies. The result is 1/2.",
       "labels": [
@@ -5860,6 +5866,7 @@
     "retention": {
       "kind": "entry",
       "prompt": "Write 0.222... as a fraction.",
+      "answer_formats": ["fraction"],
       "hint": "A rational number is a quotient of integers with nonzero denominator; long division must eventually terminate or repeat because there are finitely many remainders.",
       "explanation": "A nonterminating decimal that never repeats is irrational; repeating decimals can be converted by subtracting shifted copies. The result is 2/9.",
       "labels": [
@@ -6192,6 +6199,9 @@
       ],
       "answers": [
         "0.05"
+      ],
+      "answer_formats": [
+        "decimal"
       ]
     },
     "misconception": "Technology E notation represents a power of ten, not multiplication by the displayed exponent.",
@@ -6667,7 +6677,7 @@
     "worked": "Function A is y=2x; B has (0,1) and (2,7), so its rate is (7-1)/2=3, one more than A's rate.",
     "guided": {
       "kind": "entry",
-      "prompt": "A table has (0,2) and (2,8). Find its rate.",
+      "prompt": "A table has (0,2) and (2,8). Find the average rate of change between these points.",
       "hint": "Compare rates of change or outputs using each representation's rule or table.",
       "explanation": "For a linear table, divide the change in output by the change in input. The result is 3.",
       "labels": [
@@ -6861,7 +6871,7 @@
     "worked": "A tank height rising steadily from 2 to 6 over 2 minutes has slope (6-2)/2=2 units per minute.",
     "guided": {
       "kind": "entry",
-      "prompt": "A graph moves from (0,1) to (2,5). Find its rate of change.",
+      "prompt": "A graph moves from (0,1) to (2,5). Find the average rate of change between these points.",
       "hint": "A graph increases when outputs rise as inputs increase and decreases when they fall.",
       "explanation": "Constant slope is linear; a curve may change rate. A flat segment has constant output. The result is 2.",
       "labels": [

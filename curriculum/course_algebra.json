@@ -252,9 +252,9 @@
     },
     "application": {
       "kind": "entry",
-      "prompt": "A pack needs 2 red and 3 blue pieces. If the supply has at least 8 red and 12 blue pieces, how many complete packs can be made?",
-      "hint": "Substitute each candidate into each restriction.",
-      "explanation": "A solution is viable only when it meets all contextual constraints at once. Correct response: 4",
+      "prompt": "A pack needs 2 red and 3 blue pieces. If the supply has 8 red and 12 blue pieces, what is the greatest number of complete packs that can be made?",
+      "hint": "Find how many complete packs each color can supply.",
+      "explanation": "The red and blue supplies each make four complete packs.",
       "labels": [
         "packs"
       ],
@@ -1177,7 +1177,7 @@
     "worked": "For P=100, r=0.1, n=2, multiplier (1.1)^2=1.21; final amount is 121.",
     "guided": {
       "kind": "entry",
-      "prompt": "For 50(1.2)^2, give repeated factor value and final amount.",
+      "prompt": "For 50(1.2)^2, give the compounded factor (1.2)^2 and the final amount.",
       "hint": "Evaluate the grouped factor first, then apply it to the initial amount.",
       "explanation": "Grouping makes the roles of the initial amount and repeated growth factor visible. Correct response: 1.44, 72",
       "labels": [
@@ -1485,9 +1485,9 @@
     },
     "application": {
       "kind": "entry",
-      "prompt": "An annual growth factor is 1.21. Give its positive per-year factor.",
-      "hint": "Express one base as a power of another, then multiply exponents.",
-      "explanation": "Exponent laws preserve values when applied to the entire power; rounding a base can make a model approximate.",
+      "prompt": "A two-year growth factor is 1.21, with the same positive factor each year. Give the per-year factor.",
+      "hint": "The two-year factor is the square of the per-year factor.",
+      "explanation": "The positive square root of 1.21 is 1.1, so the annual factor is 1.1.",
       "labels": [
         "factor"
       ],
@@ -1629,12 +1629,12 @@
       "kind": "entry",
       "prompt": "f(x)=2x and g(x)=x+5. Find f(3)*g(3).",
       "hint": "Evaluate each component at the same input, then apply the operation.",
-      "explanation": "Function addition combines outputs at the same input; units must be compatible.",
+      "explanation": "f(3)=6 and g(3)=8, so their product is 48.",
       "labels": [
         "product"
       ],
       "answers": [
-        "66"
+        "48"
       ]
     },
     "misconception": "Function operations combine outputs at the same input; quantities with incompatible units cannot be added.",
@@ -2001,7 +2001,7 @@
     },
     "application": {
       "kind": "entry",
-      "prompt": "A sequence begins 5, 8, 11. Find its fourth term.",
+      "prompt": "A sequence begins 5, 8, 11 and continues with the same difference. Find its fourth term.",
       "hint": "Track each integer index and its corresponding term.",
       "explanation": "A sequence is not automatically defined at every real input; its index domain matters.",
       "labels": [
@@ -2020,7 +2020,7 @@
         "a_of_2"
       ],
       "answers": [
-        "18"
+        "-7"
       ]
     },
     "misconception": "A sequence domain is usually integer indices, not every real number between them.",
@@ -2383,7 +2383,7 @@
           3
         ]
       ],
-      "ordered": true,
+      "ordered": false,
       "closed": false
     },
     "independent": {
@@ -2419,7 +2419,7 @@
           2
         ]
       ],
-      "ordered": true,
+      "ordered": false,
       "closed": false
     },
     "application": {
@@ -2455,7 +2455,7 @@
           2
         ]
       ],
-      "ordered": true,
+      "ordered": false,
       "closed": false
     },
     "retention": {
@@ -2516,7 +2516,7 @@
           8
         ]
       ],
-      "ordered": true,
+      "ordered": false,
       "closed": false
     },
     "independent": {
@@ -2568,7 +2568,7 @@
           9
         ]
       ],
-      "ordered": true,
+      "ordered": false,
       "closed": false
     },
     "misconception": "Exponential growth has a multiplicative pattern; a few points are not a full curve, and this is not logarithmic graphing.",
@@ -3028,7 +3028,7 @@
     },
     "application": {
       "kind": "entry",
-      "prompt": "An exponential rule has value 3 at x=0 and 12 at x=2 with equal factors. Give initial value and base.",
+      "prompt": "An exponential rule has value 3 at x=0 and 12 at x=2 with equal positive factors. Give initial value and base.",
       "hint": "Use differences for a linear model and ratios for an exponential model.",
       "explanation": "The chosen model type must fit the observed relationship, not merely pass through two points.",
       "labels": [
@@ -3042,7 +3042,7 @@
     },
     "retention": {
       "kind": "entry",
-      "prompt": "Exponential values are 5 at n=0 and 20 at n=2. Give initial value and factor.",
+      "prompt": "Exponential values are 5 at n=0 and 20 at n=2, with the same positive factor at each step. Give initial value and factor.",
       "hint": "Use differences for a linear model and ratios for an exponential model.",
       "explanation": "The chosen model type must fit the observed relationship, not merely pass through two points.",
       "labels": [
@@ -3070,17 +3070,17 @@
       "Evaluate both models at increasing integer inputs and compare outputs.",
       "Distinguish \"eventually exceeds\" from \"larger at every input\"; include linear, quadratic, and polynomial comparisons."
     ],
-    "worked": "For n>=1, 2^n and n^2 tie at n=2,4; at n=5, 32>25, so the exponential has overtaken this quadratic.",
+    "worked": "At n=1, 2^n exceeds n^2, but at n=3 it is smaller. They tie at n=4; at n=5, 32>25, so the exponential has overtaken the quadratic again.",
     "guided": {
       "kind": "entry",
       "prompt": "For integer n>=1, find the first n for which 2^n>n^2.",
-      "hint": "Build an integer table around where the order switches.",
-      "explanation": "A model can be larger early and smaller later; eventually concerns sufficiently large inputs.",
+      "hint": "Start the table at n=1, the smallest allowed input.",
+      "explanation": "At n=1, 2^1=2 and 1^2=1, so the first allowed input already works. This does not mean the exponential is larger at every later input.",
       "labels": [
         "n"
       ],
       "answers": [
-        "5"
+        "1"
       ]
     },
     "independent": {
@@ -3650,7 +3650,7 @@
     },
     "retention": {
       "kind": "box_plot",
-      "prompt": "Construct a box plot for sorted data 1, 1, 3, 4, 4, 7, 7, 9, 9 using the median of each half for quartiles.",
+      "prompt": "Construct a box plot for sorted data 1, 1, 3, 4, 4, 7, 7, 9, 9. Exclude the overall median when finding the medians of the lower and upper halves.",
       "hint": "Mark minimum, lower-half median, overall median, upper-half median, then maximum.",
       "explanation": "The five-number summary is 1, 2, 4, 8, 9.",
       "minimum": 0,
@@ -3910,7 +3910,7 @@
     },
     "independent": {
       "kind": "entry",
-      "prompt": "A supplied exponential model is P(t)=3-2^t. Find P(4).",
+      "prompt": "A supplied exponential model is P(t)=3 × 2^t. Find P(4).",
       "hint": "Substitute the input, then describe the result as predicted.",
       "explanation": "A fitted value is a model prediction and may differ from actual data.",
       "labels": [
@@ -4010,7 +4010,7 @@
           1
         ]
       ],
-      "ordered": true,
+      "ordered": false,
       "closed": false
     },
     "retention": {

@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import json
-from contextlib import contextmanager
+from contextlib import AbstractContextManager, contextmanager
 import hashlib
 import os
 from pathlib import Path
@@ -133,6 +133,12 @@ class SaveStore:
             data = self._load_unlocked()
             self._revision = self._signature()
             return data
+
+    def exclusive(self) -> AbstractContextManager[None]:
+        return self._exclusive()
+
+    def atomic_replace(self, text: str) -> None:
+        self._atomic_write(self.path, text)
 
     def _load_unlocked(self) -> dict[str, JSONValue]:
         try:

@@ -10,6 +10,7 @@ async function main() {
   const server = spawn(process.platform === "win32" ? "py" : "python3", ["-u", path.join("tests", "browser_fixture.py")],
     { cwd: path.join(__dirname, ".."), stdio: ["pipe", "pipe", "pipe"] });
   let browser;
+  let setupServer;
   let stderr = "";
   let diagnostics = () => ({});
   server.stderr.on("data", data => { stderr += data; });
@@ -51,6 +52,15 @@ async function main() {
       const result = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
       assert.deepEqual(result.violations.map(v => ({ id: v.id, nodes: v.nodes.map(n => n.target) })), [], `axe: ${name}`);
     };
+    await audit("learner sign in");
+    await page.getByLabel("Learner PIN").fill("123456");
+    await activate(page.getByRole("button", { name: "Open learner", exact: true }));
+    const activeContext = await page.locator("body").getAttribute("data-profile-context");
+    for (const sample of config.cases) {
+      const url = new URL(sample.url, config.base);
+      url.searchParams.set("profile_context", activeContext);
+      sample.url = url.pathname + url.search;
+    }
     await audit("worlds");
     await page.keyboard.press("Tab");
     assert.equal(await page.locator(":focus").textContent(), "Skip to activity");
@@ -167,7 +177,7 @@ async function main() {
     assert.equal(await summary.evaluate(el => el.parentElement.open), false);
     assert.equal(await summary.evaluate(el => document.activeElement === el), true);
     const noJS = await browser.newContext({ javaScriptEnabled: false });
-    await noJS.addCookies([{ name: "tony_session", value: config.key, url: config.base }]);
+    await noJS.addCookies(await context.cookies(config.base));
     const plain = await noJS.newPage();
     const entry = config.cases.find(c => c.kind === "entry");
     await plain.goto(config.base + entry.url);
@@ -175,6 +185,73 @@ async function main() {
     await Promise.all([plain.waitForNavigation(), plain.getByRole("button", { name: "Check my response", exact: true }).press("Enter")]);
     assert.match(await plain.locator("#feedback").textContent(), /Correct\./);
     await noJS.close();
+    await page.goto(config.base + "/profiles");
+    await audit("teacher sign in");
+    await page.getByLabel("Teacher password", { exact: true }).fill("fixture teacher password");
+    await activate(page.getByRole("button", { name: "Sign in as teacher", exact: true }));
+    await audit("local learners and classroom overview");
+    await page.setViewportSize({ width: 320, height: 900 });
+    await noOverflow("local classroom overview");
+    await page.setViewportSize({ width: 1280, height: 900 });
+    const stale = await context.newPage();
+    await stale.goto(config.base + "/academy");
+    const oldLesson = await stale.locator('a[href^="/lesson?"]').first().getAttribute("href");
+    await stale.goto(config.base + "/");
+    await page.locator("#name").fill("Learner A");
+    await page.getByLabel("New learner PIN (six digits)").fill("654321");
+    await activate(page.getByRole("button", { name: "Create learner", exact: true }));
+    assert.match(await page.locator("#feedback").textContent(), /Learner created/);
+    await activate(page.getByRole("button", { name: "Sign out teacher", exact: true }));
+    await page.goto(config.base + "/access");
+    await page.getByLabel("Learner", { exact: true }).selectOption({ label: "Learner A" });
+    await page.getByLabel("Learner PIN").fill("654321");
+    await activate(page.getByRole("button", { name: "Open learner", exact: true }));
+    assert.match(await page.locator("header").textContent(), /Current learner: Learner A/);
+    await audit("new learner world");
+    await Promise.all([stale.waitForNavigation(), stale.getByRole("button", { name: "Start Kindergarten story", exact: true }).press("Enter")]);
+    assert.match(await stale.locator('[role="alert"]').textContent(), /learner changed/);
+    assert.equal((await stale.goto(config.base + oldLesson)).status(), 400);
+    await stale.close();
+    await page.goto(config.base + "/access");
+    await page.getByLabel("Learner", { exact: true }).selectOption({ label: "Default learner" });
+    await page.getByLabel("Learner PIN").fill("123456");
+    await activate(page.getByRole("button", { name: "Open learner", exact: true }));
+    assert.match(await page.locator("header").textContent(), /Current learner: Default learner/);
+    setupServer = spawn(process.platform === "win32" ? "py" : "python3",
+      ["-u", path.join("tests", "browser_fixture.py"), "--unconfigured"],
+      { cwd: path.join(__dirname, ".."), stdio: ["pipe", "pipe", "pipe"] });
+    const setupConfig = await new Promise((resolve, reject) => {
+      let output = "";
+      let setupStderr = "";
+      const timeout = setTimeout(() => reject(new Error("Setup fixture timed out: " + setupStderr)), 30000);
+      setupServer.stderr.on("data", data => { setupStderr += data; });
+      setupServer.once("exit", code => { clearTimeout(timeout); reject(new Error(`Setup fixture exited ${code}: ${setupStderr}`)); });
+      setupServer.stdout.on("data", data => {
+        output += data;
+        const line = output.split(/\r?\n/).find(text => text.startsWith('{"base"'));
+        if (line) { clearTimeout(timeout); resolve(JSON.parse(line)); }
+      });
+    });
+    const setupCheckContext = await browser.newContext({ viewport: { width: 320, height: 900 } });
+    const setupCheck = await setupCheckContext.newPage();
+    await setupCheck.goto(`${setupConfig.base}/?key=${setupConfig.key}`);
+    const setupAudit = await new AxeBuilder({ page: setupCheck }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
+    assert.deepEqual(setupAudit.violations.map(v => v.id), [], "axe: first-run setup");
+    assert(await setupCheck.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), "setup reflow");
+    await setupCheckContext.close();
+    const setupContext = await browser.newContext({ javaScriptEnabled: false, viewport: { width: 320, height: 900 } });
+    const setupPage = await setupContext.newPage();
+    await setupPage.goto(`${setupConfig.base}/?key=${setupConfig.key}`);
+    await setupPage.getByLabel("Teacher password (10 to 128 characters)").fill("another fixture password");
+    await setupPage.getByLabel("Confirm teacher password").fill("another fixture password");
+    await setupPage.getByLabel("Default learner PIN (six digits)").fill("123456");
+    await Promise.all([setupPage.waitForNavigation(), setupPage.getByRole("button", { name: "Set up access" }).press("Enter")]);
+    assert.match(await setupPage.locator("main").textContent(), /Recovery code:/);
+    await setupPage.getByRole("link", { name: "Choose a learner" }).click();
+    await setupPage.getByLabel("Learner PIN").fill("123456");
+    await Promise.all([setupPage.waitForNavigation(), setupPage.getByRole("button", { name: "Open learner" }).press("Enter")]);
+    assert.match(await setupPage.locator("header").textContent(), /Current learner: Default learner/);
+    await setupContext.close();
     assert.deepEqual(errors, [], "browser JavaScript errors");
     assert.deepEqual(external, [], "runtime external requests");
     console.log("PASS: axe scans, keyboard story and all 10 task modes, no-JS grading, 200% text, 320px reflow, focus, local-only opt-in speech, no external requests.");
@@ -183,6 +260,10 @@ async function main() {
     throw error;
   } finally {
     if (browser) await browser.close();
+    if (setupServer) {
+      setupServer.stdin.end("stop\n");
+      if (setupServer.exitCode === null) await once(setupServer, "exit");
+    }
     server.stdin.end("stop\n");
     if (server.exitCode === null) await once(server, "exit");
     if (stderr && server.exitCode) process.stderr.write(stderr);

@@ -11,8 +11,12 @@ import time
 from accessible_math import describe_visual, math_markup as m
 from curriculum.assessments import binding_for, PARAMETER_STAGES
 from curriculum.course import STAGES, TASK_STAGES
+from course_progress import CourseProgress
 from expeditions import LOCATIONS
+from learner_intelligence import LearnerIntelligence
+from learning import CATALOG, LearnerProfile
 import math_adventure as ma
+from storage import SaveError
 
 if TYPE_CHECKING:
     from web_game import BrowserGame, CourseWorkspace, Fields
@@ -31,8 +35,9 @@ def button(label: str, action: str) -> str:
     return f'<button name="action" value="{e(action)}"{no_validation}>{e(label)}</button>'
 
 
-def form(action: str, label: str, **fields: object) -> str:
-    return '<form method="post" action="/action">' + "".join(hidden(k,v) for k,v in fields.items()) + button(label,action) + "</form>"
+def form(game: BrowserGame, action: str, label: str, **fields: object) -> str:
+    return ('<form method="post" action="/action">' + hidden("profile_context", game.profile_context)
+            + "".join(hidden(k,v) for k,v in fields.items()) + button(label,action) + "</form>")
 
 
 def input_field(name: str, label: str, val: object = "", kind: str = "text", extra: str = "") -> str:
@@ -43,8 +48,8 @@ def grade_name(grade: int) -> str:
     return "Kindergarten" if grade == 0 else "Algebra I" if grade == 9 else f"Grade {grade}"
 
 
-def lesson_url(key: str, stage: str = "discover", authored: bool = False) -> str:
-    return "/lesson?" + urlencode({"id":key,"stage":stage,"authored":int(authored)})
+def lesson_url(key: str, stage: str = "discover", authored: bool = False, *, context: str) -> str:
+    return "/lesson?" + urlencode({"id":key,"stage":stage,"authored":int(authored),"profile_context":context})
 
 
 def error_page(message: str, back: str = "/") -> str:
@@ -80,6 +85,8 @@ def render_page(game: BrowserGame, path: str, fields: Fields) -> str:
         title, content = "Optional expeditions", expeditions(game)
     elif path == "/parent":
         title, content = "Learning report", parent(game,number(fields,"grade",0,9,"0"))
+    elif path == "/profiles":
+        title, content = "Learners and classroom overview", profiles(game, number(fields,"grade",0,9,"0"))
     else:
         raise ValueError("This page does not exist")
     if game.story is not None:
@@ -92,7 +99,7 @@ def render_page(game: BrowserGame, path: str, fields: Fields) -> str:
                         (prefs.simple_layout,"simple"),(prefs.readable_font,"readable")) if enabled)
     nav = "".join(f'<a href="{url}"'+(' aria-current="page"' if path==url else '')+f'>{label}</a>'
                   for url,label in (("/","Worlds"),("/story","Current story"),("/academy","Academy"),
-                                    ("/expeditions","Expeditions"),("/parent","Learning report"),("/settings","Accessibility"),("/help","Help")))
+                                    ("/expeditions","Expeditions"),("/parent","Learning report"),("/profiles","Learners"),("/settings","Accessibility"),("/help","Help")))
     notice = f'<aside role="alert" class="warning"><h2>Save notice</h2><p>{e(game.notice)}</p></aside>' if game.notice else ""
     feedback = (f'<section id="feedback" tabindex="-1" class="feedback" role="{"alert" if game.error else "status"}" aria-atomic="true">'
                 f'<h2>{"Needs attention" if game.error else "Update"}</h2><p>{m(game.message)}</p></section>') if game.message else ""
@@ -104,8 +111,9 @@ def render_page(game: BrowserGame, path: str, fields: Fields) -> str:
     document = (f'<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
             f'<title>{e(title)} - Tony\'s Math Adventure</title><link rel="stylesheet" href="/web.css"><link rel="stylesheet" href="/preferences.css">'
             '<script defer src="/web.js"></script></head>'
-            f'<body class="{classes}" {speech_data} {question_data}><a class="skip" href="#main">Skip to activity</a>'
-            f'<header><p class="brand">Tony\'s Math Adventure</p><nav aria-label="Main navigation">{nav}</nav></header>'
+            f'<body class="{classes}" {speech_data} {question_data} data-profile-context="{e(game.profile_context,quote=True)}"><a class="skip" href="#main">Skip to activity</a>'
+            f'<header><p class="brand">Tony\'s Math Adventure</p><p>Current learner: {e(game.profile_name)}</p><nav aria-label="Main navigation">{nav}</nav>'
+            '<form method="post" action="/security"><button name="action" value="learner_logout">Lock learner</button></form></header>'
             f'<main id="main" tabindex="-1"><h1>{e(title)}</h1>{notice}{feedback}{speech}<div id="activity">{content}</div></main>'
             '<footer><p>No response deadlines. Take your time; mistakes are opportunities to learn. '
             'Progress stays on the computer running this server.</p></footer></body></html>')
@@ -118,8 +126,8 @@ def home(game: BrowserGame) -> str:
     for w in ma.WORLDS:
         cards.append(f'<section class="world"><img class="world-art" src="/world/{w["id"]}.jpg" alt="" width="480" height="270">'
                      f'<div><h2>{grade_name(w["grade"])}: {e(w["name"])}</h2><p>{e(w["tagline"])}</p>'
-                     + form("story_start",f'Start {grade_name(w["grade"])} story',grade=w["grade"])
-                     + form("recommend",f'Recommended next step for {grade_name(w["grade"])}',grade=w["grade"])
+                     + form(game,"story_start",f'Start {grade_name(w["grade"])} story',grade=w["grade"])
+                     + form(game,"recommend",f'Recommended next step for {grade_name(w["grade"])}',grade=w["grade"])
                      + f'<a href="{e("/academy?"+urlencode({"grade":w["grade"]}))}">Browse {grade_name(w["grade"])} Academy</a></div></section>')
     return ('<p class="intro">Help Tony and his friends rebuild their worlds with mathematics. Choose any grade; '
             'curriculum access never depends on stars or rewards.</p><p><a href="/settings">Set up reading, contrast and motion preferences</a></p>'
@@ -129,7 +137,7 @@ def home(game: BrowserGame) -> str:
 def settings(game: BrowserGame) -> str:
     p = game.settings
     output = '<p>These preferences apply to every page in this browser interface and are saved with this learner. Native Pygame screens do not yet apply them.</p>'
-    output += '<form method="post" action="/action"><fieldset><legend>Reading and display</legend>'
+    output += '<form method="post" action="/action">'+hidden("profile_context",game.profile_context)+'<fieldset><legend>Reading and display</legend>'
     output += '<label for="text_scale">Text size</label><select name="text_scale" id="text_scale">'
     output += "".join(f'<option value="{size}"'+(' selected' if p.text_scale==size else '')+f'>{int(size*100)}%</option>' for size in (1,1.25,1.5,1.75,2))
     output += '</select><p>Browser zoom is also supported. No full-screen mode is required.</p>'
@@ -156,7 +164,7 @@ def catalog(game: BrowserGame, grade: int) -> str:
     output = grade_filter(grade,"/academy")
     output += '<p>All lessons are open. Stages follow a predictable path from discovery to delayed revisiting. '
     output += 'Coverage is still incomplete: this is not a complete grade curriculum.</p>'
-    output += form("recommend",f"Choose a recommended {grade_name(grade)} activity",grade=grade)
+    output += form(game,"recommend",f"Choose a recommended {grade_name(grade)} activity",grade=grade)
     for track,label in (("core","Grade expectations"),("enrichment","Enrichment investigation"),("algebra","Algebra I")):
         lessons = [l for l in game.lessons.values() if l.grade==grade and l.track==track]
         if lessons:
@@ -164,7 +172,7 @@ def catalog(game: BrowserGame, grade: int) -> str:
             for l in lessons:
                 status = game.course.status(l)
                 fresh = binding_for(l) is not None
-                output += f'<li><a href="{e(lesson_url(l.id),quote=True)}">{e(l.title)}</a> <span>{e(", ".join(l.standards))} · {e(status)} · {"Fresh assessment pilot" if fresh else "Fixed authored examples"}</span></li>'
+                output += f'<li><a href="{e(lesson_url(l.id,context=game.profile_context),quote=True)}">{e(l.title)}</a> <span>{e(", ".join(l.standards))} · {e(status)} · {"Fresh assessment pilot" if fresh else "Fixed authored examples"}</span></li>'
             output += '</ul></section>'
     return output
 
@@ -173,7 +181,7 @@ def lesson(game: BrowserGame, ws: CourseWorkspace) -> str:
     l = ws.lesson
     output = f'<p>{grade_name(l.grade)} · {e(", ".join(l.standards))}</p><nav aria-label="Lesson stages"><ol class="stages">'
     for stage in STAGES:
-        output += f'<li><a href="{e(lesson_url(l.id,stage,ws.authored),quote=True)}"'+(' aria-current="step"' if stage==ws.stage else '')+f'>{STAGE_NAMES[stage]}</a></li>'
+        output += f'<li><a href="{e(lesson_url(l.id,stage,ws.authored,context=game.profile_context),quote=True)}"'+(' aria-current="step"' if stage==ws.stage else '')+f'>{STAGE_NAMES[stage]}</a></li>'
     output += '</ol></nav>'
     if ws.stage == "discover":
         output += f'<h2>Discover</h2><p>{m(l.discover)}</p>'
@@ -201,7 +209,7 @@ def lesson(game: BrowserGame, ws: CourseWorkspace) -> str:
             output += '<p>Fixed authored example: reopening this example is repeated practice, not a new problem.</p>'
         if ws.stage == "retention" and not game.course.retention_due(l):
             output += '<p class="warning">Delayed revisit is not due. You may practice now; it will not establish delayed retention.</p>'
-        output += '<form method="post" action="/action" id="response-form">'+hidden("workspace",ws.token)
+        output += '<form method="post" action="/action" id="response-form">'+hidden("profile_context",game.profile_context)+hidden("workspace",ws.token)
         output += response_controls(ws)
         output += '<div class="actions">'+button("Check my response","course_check")+button("Update construction without grading","course_preview")
         output += button("Give me a hint (counts as help)","course_hint")+button("Reset this same problem","course_reset")
@@ -213,7 +221,7 @@ def lesson(game: BrowserGame, ws: CourseWorkspace) -> str:
     index = STAGES.index(ws.stage)
     if index < len(STAGES)-1:
         stage = STAGES[index+1]
-        output += f'<p><a class="next" href="{e(lesson_url(l.id,stage,ws.authored),quote=True)}">Next stage: {STAGE_NAMES[stage]}</a></p>'
+        output += f'<p><a class="next" href="{e(lesson_url(l.id,stage,ws.authored,context=game.profile_context),quote=True)}">Next stage: {STAGE_NAMES[stage]}</a></p>'
     output += '<p><a href="/academy?grade='+str(l.grade)+'">Return to this grade\'s lessons</a></p>'
     return output
 
@@ -395,7 +403,7 @@ def story(game: BrowserGame) -> str:
             out+=f'<figure><img class="diagram" src="/diagram.png" alt="" width="1000" height="400"><figcaption>{m(description)}</figcaption></figure>'
         except ValueError as error:
             out+=f'<p role="alert">Diagram access limitation: {e(str(error))}. Please choose related Academy instruction with an educator.</p>'
-    out+='<form method="post" action="/action">'+hidden("question",s.question_id)
+    out+='<form method="post" action="/action">'+hidden("profile_context",game.profile_context)+hidden("question",s.question_id)
     out+='<fieldset><legend>Choose your answer</legend>'
     for choice in q.choices:
         out+=f'<label class="check"><input type="radio" name="answer" value="{e(choice,quote=True)}"'+(' disabled' if s.solved or choice in s.wrong_choices else '')+f'> {m(choice)}</label>'
@@ -421,7 +429,7 @@ def workshop(game: BrowserGame) -> str:
         out+='<img class="diagram" src="/model.png" alt="" width="1000" height="400"><p>The labeled count fields below describe every block in the model.</p>'
         for unit in b.units:
             label={1:"ones",10:"tens",100:"hundreds"}[unit]
-            out+='<form method="post" action="/action">'+hidden("question",qid)+hidden("unit",unit)
+            out+='<form method="post" action="/action">'+hidden("profile_context",game.profile_context)+hidden("question",qid)+hidden("unit",unit)
             out+=input_field("count"+str(unit),f"Number of {label}",b.count(unit),"number",f'min="0" max="{b.spec.maximum}"')
             # Each independent form needs the common field name, but a unique label ID.
             out=out.replace(f'name="count{unit}"', 'name="count"')
@@ -441,7 +449,7 @@ def workshop(game: BrowserGame) -> str:
             for i in range(strip.denominator):
                 out+=f'<rect class="{"marker" if i<strip.numerator else "math-line"}" x="{20+i*600/strip.denominator}" y="15" width="{600/strip.denominator}" height="60"/>'
             out+='</svg>'
-            out+='<form method="post" action="/action">'+hidden("question",qid)+hidden("row",row)
+            out+='<form method="post" action="/action">'+hidden("profile_context",game.profile_context)+hidden("question",qid)+hidden("row",row)
             out+=input_field(f"numerator{row}","Filled pieces",strip.numerator,"number",f'min="0" max="{strip.denominator}"')
             out=out.replace(f'name="numerator{row}"','name="numerator"')
             out+=button("Set filled pieces","tool_count")+f'<label for="denominator{row}">Equal parts in this strip</label><select id="denominator{row}" name="denominator">'
@@ -458,9 +466,51 @@ def expeditions(game: BrowserGame) -> str:
         unlocked=game.expeditions.unlocked(location)
         out+=f'<section><h2>{grade_name(location.grade)}: {e(location.name)}</h2><p>{e(location.intro)}</p>'
         out+=f'<p>Collectible: {e(location.collectible)}. Status: {"unlocked" if unlocked else "not yet unlocked"}.</p>'
-        out+=form("story_start",f"Visit {location.name}",grade=location.grade,location=location.key) if unlocked else f'<p>Demonstrate independent understanding in {location.required} skills in this grade to unlock this optional location.</p>'
+        out+=form(game,"story_start",f"Visit {location.name}",grade=location.grade,location=location.key) if unlocked else f'<p>Demonstrate independent understanding in {location.required} skills in this grade to unlock this optional location.</p>'
         out+='</section>'
     return out
+
+
+def profiles(game: BrowserGame, grade: int) -> str:
+    from web_access import teacher_controls
+    learners = game.classroom.profiles()
+    out = ('<p>One learner is active at a time for all tabs. Saved progress and accessibility preferences stay separate. '
+           'Use nicknames rather than full names. Local files are not encrypted; the legacy Pygame app bypasses these controls.</p>'
+           '<h2>Local learners</h2><ul>')
+    for learner in learners:
+        out += f'<li>{e(learner.name)}'
+        if learner.error:
+            out += f': could not load ({e(learner.error)}).'
+        if learner.notice:
+            out += f' <strong>{e(learner.notice)}</strong>'
+        out += '</li>'
+    out += '</ul>' + teacher_controls(game.profile_context, learners)
+    out += '<h2>Teacher overview of saved evidence</h2>' + grade_filter(grade, "/profiles")
+    out += ('<p>Numbers are saved observations for the selected grade, not grades or certified mastery. '
+            'Story questions and Academy attempts have different denominators. For details, select a learner and open Learning report.</p>'
+            '<div class="spatial" role="region" aria-label="Classroom evidence table" tabindex="0"><table><caption>Saved learner evidence for ' + grade_name(grade) + '</caption>'
+            '<thead><tr><th scope="col">Learner</th><th scope="col">Story questions</th>'
+            '<th scope="col">Story unaided first successes</th><th scope="col">Academy attempts</th>'
+            '<th scope="col">Lessons with current independent evidence</th>'
+            '<th scope="col">Lessons with current application evidence</th></tr></thead><tbody>')
+    for learner in learners:
+        try:
+            if learner.error:
+                raise ValueError(learner.error)
+            store, data, _ = game.classroom.load(learner.identifier)
+            story = LearnerProfile.from_data(data["learning"])
+            course = CourseProgress.from_data(data["course"])
+            engine = LearnerIntelligence(story, course, tuple(game.lessons.values()))
+            attempts, independent, application = engine.course_summary(grade)
+            skills = [progress for key, progress in story.skills.items() if CATALOG[key].grade == grade]
+            questions = sum(progress.questions for progress in skills)
+            unaided = sum(progress.independent_correct for progress in skills)
+            notice = f' ({e(store.notice)})' if store.notice else ""
+            out += (f'<tr><th scope="row">{e(learner.name)}{notice}</th><td>{questions}</td><td>{unaided}</td>'
+                    f'<td>{attempts}</td><td>{independent}</td><td>{application}</td></tr>')
+        except (SaveError, ValueError, KeyError) as error:
+            out += f'<tr><th scope="row">{e(learner.name)}</th><td colspan="5">Unable to load saved evidence: {e(str(error))}</td></tr>'
+    return out + '</tbody></table></div>'
 
 
 def parent(game: BrowserGame, grade: int) -> str:
@@ -469,7 +519,7 @@ def parent(game: BrowserGame, grade: int) -> str:
     attempts,independent,application=engine.course_summary(grade)
     fresh,first,unaided=engine.fresh_summary(grade)
     out=grade_filter(grade,"/parent")+f'<h2>{grade_name(grade)} evidence</h2><p>Recommended next step: {e(plan.reason)}</p>'
-    out+=form("recommend","Open recommended activity",grade=grade)
+    out+=form(game,"recommend","Open recommended activity",grade=grade)
     out+=f'<dl><dt>Academy recorded attempts</dt><dd>{attempts}</dd><dt>Lessons with current independent evidence</dt><dd>{independent}</dd><dt>Lessons with current application evidence</dt><dd>{application}</dd>'
     out+=f'<dt>Fresh-form first responses</dt><dd>{fresh}</dd><dt>Fresh-form first correct responses</dt><dd>{first}</dd><dt>Fresh-form first correct without help</dt><dd>{unaided}</dd></dl>'
     reports=game.learner.report(grade,time.time()) if grade<9 else []
@@ -505,7 +555,7 @@ def parent(game: BrowserGame, grade: int) -> str:
                 if record.last_mistake:
                     out+=f'Recent mistaken response: {e(record.last_mistake)}. '
                 out+='</li>'
-        out+=f'</ul><a href="{e(lesson_url(l.id),quote=True)}">Review this concept</a></details>'
+        out+=f'</ul><a href="{e(lesson_url(l.id,context=game.profile_context),quote=True)}">Review this concept</a></details>'
     return out+'<p>Story accuracy and Academy-form evidence have different denominators. These are local observations, not a diagnosis or externally validated mastery certificate.</p>'
 
 
@@ -527,4 +577,4 @@ def help_page() -> str:
             'This interface does not replace individualized school accommodations. The legacy Pygame interface is not screen-reader accessible.</p>'
             '<h2>Privacy and devices</h2><p>This interface makes no external resource or speech-service requests. Optional read-aloud selects only browser-reported local voices. '
             'Windows can run the Python server offline. Chromebook access requires an allowed Linux environment or a trusted-network host; '
-            'a managed Chromebook may not support Linux. One server is one learner, not a multi-student classroom service.</p>')
+            'a managed Chromebook may not support Linux. Browser PINs and teacher passwords do not encrypt local files or protect the Pygame app.</p>')
