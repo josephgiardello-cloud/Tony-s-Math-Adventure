@@ -41,8 +41,16 @@ def task_fingerprint(lesson: CourseLesson, stage: str) -> str:
         signature += repr(("answer_formats", task.answer_formats))
     if task.answer_multiples:
         signature += repr(("answer_multiples", task.answer_multiples))
+    if task.decomposition_total is not None:
+        signature += repr(("decomposition_total", task.decomposition_total))
+    if task.one_to_one:
+        signature += repr(("one_to_one", True))
     if task.collection:
         signature += repr(("collection", task.collection))
+    if task.clock:
+        signature += repr(("clock", task.clock))
+    if task.ruler:
+        signature += repr(("ruler", task.ruler))
     if task.order_dependencies:
         signature += repr(("order_dependencies", task.order_dependencies))
     if task.vertical_split:

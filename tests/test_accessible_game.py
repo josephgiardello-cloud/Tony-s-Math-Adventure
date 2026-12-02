@@ -183,6 +183,75 @@ class BrowserLearningTests(unittest.TestCase):
         self.assertIn("Correct.",self.game.message)
         self.assertTrue(self.game.course.evidence(ws.lesson,ws.stage).first_unaided)
 
+    def test_kindergarten_two_decompositions_accept_alternatives_and_mark_retry_assisted(self):
+        ws=self.game.open_course("K.OA.A.3","independent",authored=True)
+        html=response_controls(ws)
+        for label in ws.task.labels:
+            self.assertIn(label,html)
+        self.action("course_check",entry0="0",entry1="6",entry2="6",entry3="0")
+        self.assertFalse(ws.solved)
+        self.assertIn("same counts",self.game.message)
+        self.action("course_check",entry0="0",entry1="6",entry2="3",entry3="3")
+        self.assertTrue(ws.solved)
+        self.assertFalse(self.game.course.evidence(ws.lesson,ws.stage).first_unaided)
+        ws=self.game.open_course("K.OA.A.3","application",authored=True)
+        self.action("course_check",entry0="0",entry1="7",entry2="3",entry3="4")
+        self.assertTrue(ws.solved)
+        self.assertTrue(self.game.course.evidence(ws.lesson,ws.stage).first_unaided)
+
+    def test_kindergarten_sorts_mixed_items_and_orders_groups(self):
+        ws=self.game.open_course("K.MD.B.3","independent",authored=True)
+        self.assertIn("red, blue, green",ws.task.prompt)
+        self.action("course_check",entry0="2",entry1="2",entry2="2")
+        self.assertFalse(ws.solved)
+        self.assertIn("red tokens",self.game.message)
+        self.action("course_check",entry0="3",entry1="2",entry2="2")
+        self.assertTrue(ws.solved)
+        self.assertFalse(self.game.course.evidence(ws.lesson,ws.stage).first_unaided)
+        ws=self.game.open_course("K.MD.B.3","application",authored=True)
+        self.action("course_check",rank0="3",rank1="2",rank2="1")
+        self.assertTrue(ws.solved)
+        self.assertTrue(self.game.course.evidence(ws.lesson,ws.stage).first_unaided)
+
+    def test_one_to_one_counting_accepts_different_starting_objects(self):
+        ws=self.game.open_course("K.CC.B.4a","independent",authored=True)
+        html=response_controls(ws)
+        self.assertEqual(html.count('&#9679;'),4)
+        for label in ws.task.labels:
+            self.assertIn(label,html)
+        self.action("course_check",entry0="4",entry1="1",entry2="1",entry3="2")
+        self.assertFalse(ws.solved)
+        self.assertIn("do not skip or reuse",self.game.message)
+        self.action("course_check",entry0="4",entry1="1",entry2="3",entry3="2")
+        self.assertTrue(ws.solved)
+        self.assertFalse(self.game.course.evidence(ws.lesson,ws.stage).first_unaided)
+        ws=self.game.open_course("K.CC.B.4a","application",authored=True)
+        self.action("course_check",entry0="4",entry1="3",entry2="2",entry3="1")
+        self.assertTrue(ws.solved)
+        self.assertTrue(self.game.course.evidence(ws.lesson,ws.stage).first_unaided)
+
+    def test_grade_one_story_unknowns_and_assisted_retry(self):
+        ws=self.game.open_course("1.OA.A.1","independent",authored=True)
+        self.assertIn("5 flew away and 7 remained",ws.task.prompt)
+        self.action("course_check",entry0="2")
+        self.assertFalse(ws.solved)
+        self.assertIn(ws.task.hint,self.game.message)
+        self.action("course_check",entry0="12")
+        self.assertTrue(ws.solved)
+        self.assertFalse(self.game.course.evidence(ws.lesson,ws.stage).first_unaided)
+        ws=self.game.open_course("1.OA.A.1","application",authored=True)
+        self.action("course_check",entry0="5")
+        self.assertTrue(ws.solved)
+        self.assertTrue(self.game.course.evidence(ws.lesson,ws.stage).first_unaided)
+
+    def test_grade_one_fresh_story_uses_the_same_browser_grader(self):
+        ws=self.game.open_course("1.OA.A.1","independent")
+        self.assertIsNotNone(ws.assessment)
+        self.assertEqual(ws.assessment.family,"word_problem")
+        self.game.action(dict(fields_for(ws.task,witness(ws.task)),action=["course_check"],workspace=[ws.token]))
+        self.assertTrue(ws.solved)
+        self.assertEqual(self.game.course.evidence(ws.lesson,ws.stage).fresh_unaided,1)
+
     def test_decimal_question_rejects_a_fraction_then_accepts_a_decimal(self):
         ws=self.game.open_course("7.NS.A.2d","independent",authored=True)
         self.action("course_check",entry0="7/8")
@@ -206,6 +275,35 @@ class BrowserLearningTests(unittest.TestCase):
         self.assertEqual(evidence.assisted_attempts,1)
         self.assertEqual(evidence.fresh_unaided,0)
         self.assertEqual(evidence.unaided_at,0)
+
+    def test_fractional_area_fields_and_feedback_for_fixed_and_fresh_tasks(self):
+        for authored in (True, False):
+            with self.subTest(authored=authored):
+                ws=self.game.open_course("5.NF.B.4b","independent",authored=authored)
+                html=response_controls(ws)
+                self.assertIn("square units",html)
+                self.assertIn("squares",html)
+                self.action("course_check",entry0=ws.task.answers[0],entry1="1")
+                self.assertFalse(ws.solved)
+                self.assertIn(ws.task.labels[1],self.game.message)
+                self.assertIn(ws.task.hint,self.game.message)
+                self.action("course_check",entry0=ws.task.answers[0],entry1=ws.task.answers[1])
+                self.assertTrue(ws.solved)
+                self.assertFalse(self.game.course.evidence(ws.lesson,ws.stage).first_unaided)
+
+    def test_number_line_to_100_renders_tens_and_accepts_markers(self):
+        ws=self.game.open_course("2.MD.B.6","independent",authored=True)
+        html=response_controls(ws)
+        for value in range(0,101,10):
+            self.assertIn(f">{value}</text>",html)
+        self.assertNotIn(">72</text>",html)
+        for position in (72,80):
+            fields=dict(fields_for(ws.task,ws.response),action=["course_add"],workspace=[ws.token],
+                        new_position=[str(position)])
+            self.game.action(fields)
+        self.game.action(dict(fields_for(ws.task,ws.response),action=["course_check"],workspace=[ws.token]))
+        self.assertTrue(ws.solved)
+        self.assertTrue(self.game.course.evidence(ws.lesson,ws.stage).first_unaided)
 
     def test_revised_measurement_tasks_render_and_accept_correct_responses(self):
         for key in ("1.MD.A.1","1.MD.A.2","2.MD.B.5"):
@@ -265,8 +363,73 @@ class BrowserLearningTests(unittest.TestCase):
                 self.action("course_check",entry0=ws.task.answers[0])
                 self.assertTrue(ws.solved)
 
+    def test_teen_construction_checks_grouping_and_records_retry_help(self):
+        ws=self.game.open_course("K.NBT.A.1","independent",authored=True)
+        html=render_page(self.game,"/lesson",{"id":["K.NBT.A.1"],"stage":["independent"],"authored":["1"]})
+        self.assertIn("one full BLUE row",html)
+        valid=witness(ws.task)
+        scattered=Response(cells=dict(valid.cells),columns=valid.columns,rows=valid.rows)
+        scattered.cells[(0,0)],scattered.cells[(0,1)]=2,1
+        self.game.action(dict(fields_for(ws.task,scattered),action=["course_check"],workspace=[ws.token]))
+        self.assertFalse(ws.solved)
+        self.assertIn(ws.task.hint,self.game.message)
+        self.game.action(dict(fields_for(ws.task,valid),action=["course_check"],workspace=[ws.token]))
+        self.assertTrue(ws.solved)
+        self.assertFalse(self.game.course.evidence(ws.lesson,ws.stage).first_unaided)
+
+    def test_grade_two_fresh_stories_grade_and_record_assisted_retries(self):
+        for stage in ("independent","application","retention"):
+            with self.subTest(stage=stage):
+                ws=self.game.open_course("2.OA.A.1",stage)
+                self.assertIsNotNone(ws.assessment)
+                html=render_page(self.game,"/lesson",{"id":["2.OA.A.1"],"stage":[stage]})
+                self.assertIn("How many",html)
+                self.action("course_check",entry0="999")
+                self.assertFalse(ws.solved)
+                self.assertIn(ws.task.hint,self.game.message)
+                self.game.action(dict(fields_for(ws.task,witness(ws.task)),action=["course_check"],workspace=[ws.token]))
+                self.assertTrue(ws.solved)
+                evidence=self.game.course.evidence(ws.lesson,stage)
+                self.assertEqual(evidence.fresh_first_attempts,1)
+                self.assertEqual(evidence.fresh_unaided,0)
+
+    def test_clock_face_is_described_and_grades_separate_fields(self):
+        ws=self.game.open_course("1.MD.B.3","independent",authored=True)
+        html=response_controls(ws)
+        self.assertIn('role="img"',html)
+        self.assertIn("short hand points halfway between 8 and 9",html)
+        self.assertIn("long hand points to 6",html)
+        self.assertNotIn("8:30",html)
+        self.action("course_check",entry0="9",entry1="30")
+        self.assertFalse(ws.solved)
+        self.action("course_check",entry0="8",entry1="30")
+        self.assertTrue(ws.solved)
+        self.assertFalse(self.game.course.evidence(ws.lesson,ws.stage).first_unaided)
+
+    def test_money_notation_instructions_and_browser_grading(self):
+        ws=self.game.open_course("2.MD.C.8","independent",authored=True)
+        html=response_controls(ws)
+        self.assertIn("two digits after the decimal point",html)
+        self.action("course_check",entry0="0.5",entry1="1.50")
+        self.assertFalse(ws.solved)
+        self.action("course_check",entry0="0.50",entry1="1.50")
+        self.assertTrue(ws.solved)
+        self.assertFalse(self.game.course.evidence(ws.lesson,ws.stage).first_unaided)
+
+    def test_ruler_model_is_described_and_grades_measurements(self):
+        ws=self.game.open_course("2.MD.A.4","independent",authored=True)
+        html=response_controls(ws)
+        self.assertIn('role="img"',html)
+        self.assertIn("Strip A starts at 0 and ends at 7",html)
+        self.assertIn("Strip B starts at 0 and ends at 4",html)
+        self.action("course_check",entry0="7",entry1="4",entry2="4")
+        self.assertFalse(ws.solved)
+        self.action("course_check",entry0="7",entry1="4",entry2="3")
+        self.assertTrue(ws.solved)
+        self.assertFalse(self.game.course.evidence(ws.lesson,ws.stage).first_unaided)
+
     def test_grade_one_and_two_revised_tasks_render_and_grade(self):
-        for key in ("K.OA.A.4","1.OA.B.4","1.OA.D.8","1.NBT.A.1","1.NBT.B.2b","2.OA.A.1","2.NBT.A.1a","2.NBT.B.5","2.MD.A.4","2.MD.D.9"):
+        for key in ("K.OA.A.4","1.OA.B.4","1.OA.D.8","1.NBT.A.1","1.NBT.B.2b","2.OA.A.1","2.NBT.A.1a","2.NBT.A.1b","2.NBT.A.3","2.NBT.B.5","2.MD.A.4","2.MD.D.9"):
             for stage in TASK_STAGES:
                 with self.subTest(key=key,stage=stage):
                     ws=self.game.open_course(key,stage,authored=True)

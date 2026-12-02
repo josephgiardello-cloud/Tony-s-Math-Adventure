@@ -159,8 +159,11 @@ def describe_visual(v: tuple[object, ...]) -> str:
         return f"Number line divided into {ticks} equal intervals. Printed labels, counting the left tick as 0: " + "; ".join(labels)+f". {location}"
     if kind == "clock":
         hour, minute = _integer(v[1]) % 12 or 12, _integer(v[2])
-        hour_description = str(hour) if not minute else f"between {hour} and {hour % 12 + 1}, {minute}/60 of the way from {hour}"
-        return f"Clock: short hand points {hour_description}; long hand points to the {minute}th minute tick clockwise from 12."
+        hour_description = (str(hour) if not minute else f"halfway between {hour} and {hour % 12 + 1}"
+                            if minute == 30 else f"between {hour} and {hour % 12 + 1}, {minute}/60 of the way from {hour}")
+        minute_description = (str(minute // 5 or 12) if minute % 5 == 0
+                              else f"the {minute}th minute tick clockwise from 12")
+        return f"Clock: short hand points {hour_description}; long hand points to {minute_description}."
     if kind == "ruler":
         return f"Ruler unit: {v[2]}. Object begins at tick 0 and ends at tick {v[1]}."
     if kind == "lengths":

@@ -15,7 +15,7 @@ from curriculum.course import CourseLesson, Response, STAGES, TASK_STAGES, Task,
 from curriculum.assessments import Assessment, PARAMETER_STAGES, binding_for
 from curriculum.extension_scope import ALGEBRA_I
 from interaction_ui import Point, ToolText
-from representations import CartesianGraph, GridConstruction, NumberAxis, PixelRect
+from representations import CartesianGraph, GridConstruction, NumberAxis, PixelRect, clock_hands, clock_point, number_axis_labels
 
 
 INK = (46, 36, 88)
@@ -655,6 +655,10 @@ class CourseTool(ToolText):
         task = self.board_task
         if task is not None and task.collection:
             return pygame.Rect(90, 780, 560, 82)
+        if task is not None and task.clock:
+            return pygame.Rect(735, 470 + index * 155, 480, 82)
+        if task is not None and task.ruler:
+            return pygame.Rect(90 + index % 2 * 600, 680 + index // 2 * 140, 560, 82)
         return pygame.Rect(90 + index % 2 * 600, 450 + index // 2 * 150, 560, 82)
 
     @staticmethod
@@ -815,6 +819,33 @@ class CourseTool(ToolText):
     def draw_workspace(self, surface: pygame.Surface, task: Task) -> None:
         task = self.board_task or task
         if task.kind == "entry":
+            if task.ruler:
+                unit, a, b = task.ruler
+                self.label(surface, f"Ruler ({unit}): both strips start at zero.", (90, 370, 1050, 40), 26)
+                for tick in range(13):
+                    x = 160 + tick * 80
+                    pygame.draw.line(surface, (205, 211, 226), (x, 420), (x, 555), 1)
+                for name, length, y, color in (("A", a, 432, BLUE), ("B", b, 482, GOLD)):
+                    self.label(surface, name, (90, y - 15, 50, 40), 28)
+                    pygame.draw.rect(surface, color, (160, y, length * 80, 20))
+                    pygame.draw.rect(surface, INK, (160, y, length * 80, 20), 2)
+                pygame.draw.line(surface, INK, (160, 555), (1120, 555), 3)
+                for tick in range(13):
+                    x = 160 + tick * 80
+                    pygame.draw.line(surface, INK, (x, 547), (x, 563), 2)
+                    self.text(surface, str(tick), pygame.Rect(x - 25, 566, 50, 35), 24, center=True)
+            if task.clock:
+                center, radius = (380, 625), 205
+                pygame.draw.circle(surface, WHITE, center, radius)
+                pygame.draw.circle(surface, INK, center, radius, 4)
+                for number in range(1, 13):
+                    x, y = clock_point(number, radius * .78, center)
+                    self.text(surface, str(number), pygame.Rect(round(x) - 25, round(y) - 22, 50, 44), 30, center=True)
+                short, long = clock_hands(task.clock[0], task.clock[1], radius, center)
+                pygame.draw.line(surface, BLUE, center, long, 6)
+                pygame.draw.line(surface, INK, center, short, 10)
+                pygame.draw.circle(surface, INK, center, 8)
+                self.label(surface, "Short dark hand: hour. Long blue hand: minutes.", (105, 375, 1000, 40), 24)
             if task.collection:
                 self.label(surface, "Each dot is one object.", (90, 375, 1050, 50), 28)
                 columns, rows = len(task.collection[0]), len(task.collection)
@@ -827,7 +858,9 @@ class CourseTool(ToolText):
                             pygame.draw.circle(surface, INK, center, 24, 2)
             for index, label in enumerate(task.labels):
                 rect = self.entry_rect(index)
-                self.label(surface, label, (rect.x, rect.y - 62, rect.w, 55), 28)
+                if task.one_to_one:
+                    pygame.draw.circle(surface, BLUE, (rect.x + 14, rect.y - 35), 12)
+                self.label(surface, label, (rect.x + (40 if task.one_to_one else 0), rect.y - 62, rect.w - (40 if task.one_to_one else 0), 55), 28)
                 pygame.draw.rect(surface, (237, 244, 255), rect, border_radius=15)
                 pygame.draw.rect(surface, BLUE if self.field == index else (176, 184, 210), rect, 4, border_radius=15)
                 self.text(surface, self.response.entries[index] or "...", rect.inflate(-20, -12), 35)
@@ -904,6 +937,7 @@ class CourseTool(ToolText):
             pygame.draw.circle(surface, INK, cursor, 14, 2)
         elif task.kind in ("number_line", "box_plot", "dot_plot"):
             area = self.work_area()
+            axis_labels = set(number_axis_labels(task.minimum, task.maximum))
             axis_y = area.bottom - 70 if task.kind == "box_plot" else area.centery
             y = axis_y - 140 if task.kind == "box_plot" else axis_y
             pygame.draw.line(surface, INK, (self.line_x(task, Fraction(task.minimum)), axis_y),
@@ -912,7 +946,7 @@ class CourseTool(ToolText):
                 value = Fraction(task.minimum) + Fraction(tick, task.denominator)
                 x = self.line_x(task, value)
                 pygame.draw.line(surface, INK, (x, axis_y - 9), (x, axis_y + 9), 2)
-                if value.denominator == 1:
+                if value.denominator == 1 and value in axis_labels:
                     self.label(surface, str(value), (x - 20, axis_y + 20, 55, 35), 23)
             for index, value in enumerate(self.response.positions):
                 x = self.line_x(task, value)
@@ -972,6 +1006,10 @@ class CourseTool(ToolText):
             "box_plot": "Choose Min, Q1, Median, Q3, or Max below; click or drag on the line. Up/Down selects a marker; Left/Right moves it.",
             "dot_plot": "Click the axis to add an observation, even at a repeated value. Drag dots to move them. Arrows move; Enter adds; Backspace removes.",
         }
+        if task.kind == "entry" and "dollars" in task.answer_formats:
+            instructions["entry"] = "Type dollars with two digits after the decimal, like 1.05. Tab selects the next box."
+        elif task.kind == "entry" and "numeral" in task.answer_formats:
+            instructions["entry"] = "Use whole-number digits for numeral fields. Tab selects the next box."
         self.label(surface, instructions[task.kind], (1350, 380, 485, 130), 25)
         feedback_rect = (1350, 515, 485, 335 if self.solved else 115)
         self.label(surface, self.message or "Build your response, then Check. Hints are recorded as assistance.",

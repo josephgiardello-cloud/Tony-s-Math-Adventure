@@ -35,7 +35,10 @@ def main():
         thread=threading.Thread(target=server.serve_forever,daemon=True)
         thread.start()
         print(json.dumps({"base":f"http://127.0.0.1:{server.server_port}",
-                          "key":server.session_key,"cases":list(cases.values())}),flush=True)
+                          "key":server.session_key,"cases":list(cases.values()),
+                          "clock_url":lesson_url("1.MD.B.3","independent",True,context=game.profile_context),
+                          "money_url":lesson_url("2.MD.C.8","independent",True,context=game.profile_context),
+                          "ruler_url":lesson_url("2.MD.A.4","independent",True,context=game.profile_context)}),flush=True)
         try:
             sys.stdin.readline()
         finally:

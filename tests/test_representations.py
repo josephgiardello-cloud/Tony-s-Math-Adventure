@@ -17,10 +17,24 @@ from representations import (
     GridTransform,
     NumberAxis,
     PixelRect,
+    clock_hands,
+    number_axis_labels,
 )
 
 
 class ExactAxisTests(unittest.TestCase):
+    def test_clock_hands_move_between_hours_and_wrap_at_twelve(self):
+        short, long = clock_hands(3, 0, 100, (0, 0))
+        self.assertAlmostEqual(short[0], 48)
+        self.assertAlmostEqual(short[1], 0)
+        self.assertAlmostEqual(long[0], 0)
+        self.assertAlmostEqual(long[1], -78)
+        short, long = clock_hands(12, 30, 100, (0, 0))
+        self.assertGreater(short[0], 0)
+        self.assertLess(short[1], 0)
+        self.assertAlmostEqual(long[0], 0)
+        self.assertAlmostEqual(long[1], 78)
+
     def test_axis_mapping_round_trips_rational_values_and_supports_reversed_pixels(self):
         axis = AxisTransform.from_values(0, 1, 120, 720)
         self.assertEqual(axis.to_pixel(Fraction(1, 3)), 320)
@@ -39,6 +53,16 @@ class ExactAxisTests(unittest.TestCase):
         self.assertEqual(axis.pixel_at(Fraction(3, 4)), 75)
         with self.assertRaises(ValueError):
             NumberAxis.horizontal(0, 1, Fraction(2, 3), 0, 100)
+
+    def test_long_number_line_uses_readable_labels_without_changing_tick_positions(self):
+        self.assertEqual(number_axis_labels(0, 100), tuple(range(0, 101, 10)))
+        self.assertEqual(number_axis_labels(0, 12), tuple(range(13)))
+        labels = number_axis_labels(-11, 100)
+        self.assertEqual((labels[0], labels[-1]), (-11, 100))
+        self.assertNotIn(-10, labels)
+        axis = NumberAxis.horizontal(0, 100, 1, 0, 1100)
+        for value in (0, 72, 80, 84, 90, 100):
+            self.assertEqual(axis.value_at(axis.pixel_at(value)), value)
 
 
 class GraphAndGridTests(unittest.TestCase):

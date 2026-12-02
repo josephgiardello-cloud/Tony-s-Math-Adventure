@@ -16,6 +16,7 @@ from expeditions import LOCATIONS
 from learner_intelligence import LearnerIntelligence
 from learning import CATALOG, LearnerProfile
 import math_adventure as ma
+from representations import clock_hands, clock_point, number_axis_labels
 from storage import SaveError
 
 if TYPE_CHECKING:
@@ -230,6 +231,40 @@ def response_controls(ws: CourseWorkspace) -> str:
     t,r = ws.task,ws.response
     output = '<fieldset><legend>Your mathematical response</legend>'
     if t.kind == "entry":
+        if t.ruler:
+            unit, a, b = t.ruler
+            description = (f"Ruler marked 0 through 12 {unit}. Strip A starts at 0 and ends at {a}. "
+                           f"Strip B starts at 0 and ends at {b}.")
+            output += ('<p>The ruler can be scrolled sideways if it does not fit on screen.</p>'
+                       '<div class="spatial" role="region" aria-label="Scrollable ruler" tabindex="0">'
+                       f'<svg role="img" aria-label="{e(description,quote=True)}" viewBox="0 0 720 180" '
+                       'width="720" height="180" class="ruler">')
+            for tick in range(13):
+                x = 60 + tick * 50
+                output += f'<path d="M {x} 18 V 112" stroke="#cdd3e2" stroke-width="1"/>'
+            for name, length, y, color in (("A", a, 25, "#1767bd"), ("B", b, 65, "#f5c542")):
+                output += (f'<text class="strip-label" x="12" y="{y+16}">{name}</text>'
+                           f'<rect x="60" y="{y}" width="{length*50}" height="20" fill="{color}" stroke="#2e2458" stroke-width="2"/>')
+            output += '<path d="M 60 112 H 660" stroke="#2e2458" stroke-width="2"/>'
+            for tick in range(13):
+                x = 60 + tick * 50
+                output += (f'<path d="M {x} 105 V 119" stroke="#2e2458" stroke-width="2"/>'
+                           f'<text x="{x}" y="155" text-anchor="middle">{tick}</text>')
+            output += f'</svg></div><p>Ruler unit: {e(unit)}. Both strips start at zero.</p>'
+        if t.clock:
+            center, radius = (120, 120), 108
+            short, long = clock_hands(t.clock[0], t.clock[1], radius, center)
+            description = describe_visual(("clock", *t.clock))
+            output += (f'<svg role="img" aria-label="{e(description,quote=True)}" viewBox="0 0 240 240" '
+                       'width="240" height="240" style="max-width:100%;height:auto">'
+                       '<circle cx="120" cy="120" r="108" fill="white" stroke="#2e2458" stroke-width="3"/>')
+            for number in range(1, 13):
+                x, y = clock_point(number, radius * .78, center)
+                output += f'<text x="{x:.2f}" y="{y:.2f}" text-anchor="middle" dominant-baseline="central" font-size="16" fill="#2e2458">{number}</text>'
+            output += (f'<line x1="120" y1="120" x2="{long[0]:.2f}" y2="{long[1]:.2f}" stroke="#1767bd" stroke-width="4" stroke-linecap="round"/>'
+                       f'<line x1="120" y1="120" x2="{short[0]:.2f}" y2="{short[1]:.2f}" stroke="#2e2458" stroke-width="7" stroke-linecap="round"/>'
+                       '<circle cx="120" cy="120" r="5" fill="#2e2458"/></svg>'
+                       '<p>Short dark hand: hour. Long blue hand: minutes.</p>')
         if t.collection:
             output += '<table class="collection"><caption>Each dot is one object. Blank cells are empty.</caption><tbody>'
             for row in t.collection:
@@ -240,10 +275,18 @@ def response_controls(ws: CourseWorkspace) -> str:
                 output += '</tr>'
             output += '</tbody></table>'
         for i,label in enumerate(t.labels):
+            if t.one_to_one:
+                output += '<span aria-hidden="true">&#9679;</span>'
             output += input_field(f"entry{i}",label,r.entries[i],"text",'maxlength="120" autocomplete="off" spellcheck="false"')
         output += '<p>Equivalent forms are accepted unless a question requires a particular notation.</p>'
         if "numeral" in t.answer_formats:
             output += '<p>For a numeral, enter whole-number digits, such as 0 or 5.</p>'
+        if "dollars" in t.answer_formats:
+            output += '<p>For dollars, write two digits after the decimal point, such as 1.05. The dollar sign is optional.</p>'
+        if t.decomposition_total is not None:
+            output += '<p>Each pair must make the whole. For this challenge, switching the order of the same two parts does not make a different pair.</p>'
+        if t.one_to_one:
+            output += '<p>Each dot represents the object named by the following field. Enter each count once; you may count the objects in any order.</p>'
     elif t.kind in ("order","select"):
         output += '<p>Choose all that apply.</p>' if t.kind=="select" else '<p>Enter an order position for each card: 1 first, 2 second, and so on. Use 0 for an unused card.</p>'
         for i,card in enumerate(t.cards):
@@ -386,7 +429,9 @@ def line_preview(ws: CourseWorkspace) -> str:
     for n in range(t.minimum*r.denominator,t.maximum*r.denominator+1):
         pos=n/r.denominator
         out+=f'<path class="gridline" d="M {x(pos)} 78 V 92"/>'
-    out+=f'<text x="20" y="115">{t.minimum}</text><text x="580" y="115" text-anchor="end">{t.maximum}</text>'
+    for label in number_axis_labels(t.minimum,t.maximum):
+        anchor = "start" if label == t.minimum else "end" if label == t.maximum else "middle"
+        out+=f'<text x="{x(label)}" y="115" text-anchor="{anchor}">{label}</text>'
     if t.kind=="box_plot" and len(r.positions)==5 and r.positions==sorted(r.positions):
         lo,q1,median,q3,hi=(x(p) for p in r.positions)
         out+=f'<path class="math-line" d="M {lo} 45 V 75 M {lo} 60 H {q1} M {q3} 60 H {hi} M {hi} 45 V 75 M {median} 45 V 75"/>'

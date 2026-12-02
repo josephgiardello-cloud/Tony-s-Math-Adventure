@@ -82,11 +82,56 @@ async function main() {
     assert.equal(await page.locator("html").evaluate(el => getComputedStyle(el).fontSize), "32px");
     await audit("preferences at 200 percent high contrast");
     await page.setViewportSize({ width: 320, height: 900 });
-    const noOverflow = async label => assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `horizontal page overflow: ${label}`);
+    const noOverflow = async label => {
+      const overflow = await page.evaluate(() => ({
+        width: document.documentElement.scrollWidth,
+        viewport: innerWidth,
+        elements: [...document.querySelectorAll("*")].filter(el => el.getBoundingClientRect().right > innerWidth + 1)
+          .slice(0, 8).map(el => `${el.tagName}.${el.className.baseVal ?? el.className}`),
+      }));
+      assert(overflow.width <= overflow.viewport + 1, `horizontal page overflow: ${label} ${JSON.stringify(overflow)}`);
+    };
     for (const route of ["/", "/academy", "/expeditions", "/parent", "/settings", "/help"]) {
       await page.goto(config.base + route);
       await noOverflow(route);
     }
+    const clockUrl = new URL(config.clock_url, config.base);
+    clockUrl.searchParams.set("profile_context", activeContext);
+    await page.goto(clockUrl.href);
+    await audit("clock at 200 percent high contrast");
+    await noOverflow("clock");
+    assert.equal(await page.getByRole("img", { name: /short hand points halfway between 8 and 9; long hand points to 6/ }).count(), 1);
+    await page.locator("#entry0").fill("8");
+    await page.locator("#entry1").fill("30");
+    await activate(page.getByRole("button", { name: "Check my response", exact: true }));
+    assert.match(await page.locator("#feedback").textContent(), /Correct\./);
+    const rulerUrl = new URL(config.ruler_url, config.base);
+    rulerUrl.searchParams.set("profile_context", activeContext);
+    await page.goto(rulerUrl.href);
+    await audit("ruler at 200 percent high contrast");
+    await noOverflow("ruler");
+    assert.equal(await page.getByRole("img", { name: /Strip A starts at 0 and ends at 7.*Strip B starts at 0 and ends at 4/ }).count(), 1);
+    const rulerRegion = page.getByRole("region", { name: "Scrollable ruler" });
+    assert(await rulerRegion.evaluate(el => el.scrollWidth > el.clientWidth));
+    assert.equal(await rulerRegion.locator("svg text").first().evaluate(el => getComputedStyle(el).fontSize), "32px");
+    await rulerRegion.focus();
+    await page.keyboard.press("ArrowRight");
+    await page.waitForFunction(() => document.querySelector('[aria-label="Scrollable ruler"]').scrollLeft > 0);
+    await page.locator("#entry0").fill("7");
+    await page.locator("#entry1").fill("4");
+    await page.locator("#entry2").fill("3");
+    await activate(page.getByRole("button", { name: "Check my response", exact: true }));
+    assert.match(await page.locator("#feedback").textContent(), /Correct\./);
+    const moneyUrl = new URL(config.money_url, config.base);
+    moneyUrl.searchParams.set("profile_context", activeContext);
+    await page.goto(moneyUrl.href);
+    await audit("money at 200 percent high contrast");
+    await noOverflow("money");
+    assert.match(await page.locator("body").textContent(), /two digits after the decimal point/);
+    await page.locator("#entry0").fill("0.50");
+    await page.locator("#entry1").fill("1.50");
+    await activate(page.getByRole("button", { name: "Check my response", exact: true }));
+    assert.match(await page.locator("#feedback").textContent(), /Correct\./);
     // A fake remote-only speech voice must never be selected, even after an explicit read request.
     await page.addInitScript(() => {
       window.__speechCalls = 0;

@@ -69,6 +69,22 @@ def rational(value: str) -> Fraction:
         raise ValueError(f"Invalid rational value: {value!r}") from error
 
 
+def _decomposition_pairs(entries: tuple[str, ...] | list[str], total: int) -> bool:
+    if len(entries) != 4 or any(len(value) > 120 or re.fullmatch(r"\s*\d+\s*", value) is None
+                                for value in entries):
+        return False
+    a, b, c, d = (int(value) for value in entries)
+    return (a + b == total and c + d == total
+            and sorted((a, b)) != sorted((c, d)))
+
+
+def _one_to_one_counts(entries: tuple[str, ...] | list[str], count: int) -> bool:
+    if len(entries) != count or any(len(value) > 120 or re.fullmatch(r"\s*\d+\s*", value) is None
+                                    for value in entries):
+        return False
+    return {int(value) for value in entries} == set(range(1, count + 1))
+
+
 def _expression_form(value: str) -> str | None:
     if len(value) > 120:
         return None
@@ -209,7 +225,11 @@ class Task:
     answer_denominators: tuple[int, ...] = field(default=(), repr=False)
     answer_formats: tuple[str, ...] = field(default=(), repr=False)
     answer_multiples: tuple[int, ...] = field(default=(), repr=False)
+    decomposition_total: int | None = field(default=None, repr=False)
+    one_to_one: bool = field(default=False, repr=False)
     collection: tuple[str, ...] = field(default=(), repr=False)
+    clock: tuple[int, ...] = field(default=(), repr=False)
+    ruler: tuple[str, int, int] | None = field(default=None, repr=False)
     cards: tuple[str, ...] = ()
     answer: tuple[int, ...] = ()
     order_dependencies: tuple[tuple[int, int], ...] = field(default=(), repr=False)
@@ -258,7 +278,8 @@ class Task:
             "bars": {"labels", "values", "maximum"},
             "sequence": {"start", "stop", "step"},
         }
-        optional: set[str] = ({"answer_denominators", "answer_formats", "answer_multiples", "collection"} if kind == "entry"
+        optional: set[str] = ({"answer_denominators", "answer_formats", "answer_multiples", "collection", "clock", "ruler",
+                               "decomposition_total", "one_to_one"} if kind == "entry"
                               else {"order_dependencies"} if kind == "order"
                               else {"row_counts", "column_counts", "dynamic_grid", "layout", "vertical_split", "blue_tens_rows"} if kind == "tiles"
                               else {"constraints", "curve"} if kind == "plot"
@@ -276,16 +297,52 @@ class Task:
             formats = strings(data["answer_formats"], maximum=6) if "answer_formats" in data else ()
             multiples = (integers(data["answer_multiples"], 0, 10000, len(answers))
                          if "answer_multiples" in data else ())
+            decomposition_total = (integer(data["decomposition_total"], 2, 10)
+                                   if "decomposition_total" in data else None)
+            one_to_one = data.get("one_to_one", False)
+            if type(one_to_one) is not bool:
+                raise ValueError("one_to_one must be a boolean")
             collection = strings(data["collection"], maximum=5) if "collection" in data else ()
+            clock: tuple[int, ...] = ()
+            if "clock" in data:
+                clock_data = data["clock"]
+                if not _list(clock_data) or len(clock_data) != 2:
+                    raise ValueError("A clock needs an hour and minute")
+                hour, minute = integer(clock_data[0], 1, 12), integer(clock_data[1], 0, 30)
+                if minute not in (0, 30):
+                    raise ValueError("This clock supports whole hours and half hours")
+                clock = (hour, minute)
+            ruler: tuple[str, int, int] | None = None
+            if "ruler" in data:
+                model = data["ruler"]
+                if not _dict(model) or set(model) != {"unit", "lengths"} or model["unit"] not in ("cm", "inches"):
+                    raise ValueError("A ruler needs a supported unit and two lengths")
+                lengths = integers(model["lengths"], 1, 12, 2)
+                ruler = (text(model["unit"]), lengths[0], lengths[1])
             if collection and (len(answers) != 1 or len(collection[0]) > 8
                                or any(len(row) != len(collection[0]) or not re.fullmatch(r"[x.]+", row)
                                       for row in collection)
                                or not 1 <= sum(row.count("x") for row in collection) <= 20):
                 raise ValueError("A collection needs one response and a rectangular grid of 1 through 20 objects")
             if formats and (len(formats) != len(answers) or any(
-                item not in ("any", "fraction", "decimal", "expression", "numeral") for item in formats
+                item not in ("any", "fraction", "decimal", "expression", "numeral", "dollars") for item in formats
             )):
                 raise ValueError("Answer formats must match the fields and use supported notation")
+            if decomposition_total is not None and (
+                len(answers) != 4 or formats != ("numeral",) * 4 or denominators or multiples or collection or one_to_one
+                or not _decomposition_pairs(answers, decomposition_total)
+            ):
+                raise ValueError("Two different decompositions need four numeral fields and valid exemplar pairs")
+            if one_to_one and (not 2 <= len(answers) <= 4 or len(set(labels)) != len(labels)
+                               or formats != ("numeral",) * len(answers) or denominators or multiples or collection
+                               or decomposition_total is not None or not _one_to_one_counts(answers, len(answers))):
+                raise ValueError("One-to-one counting needs distinct objects and each numeral from one to the object count")
+            if clock and (len(answers) != 2 or formats != ("numeral", "numeral") or denominators or multiples
+                          or collection or one_to_one or decomposition_total is not None or ruler):
+                raise ValueError("A clock needs hour and minute numeral fields without other models")
+            if ruler and (len(answers) != 3 or formats != ("numeral",) * 3 or denominators or multiples
+                          or collection or one_to_one or decomposition_total is not None or clock):
+                raise ValueError("A ruler needs three numeral fields without other models")
             for index, answer_format in enumerate(formats):
                 if answer_format == "expression" and (
                     (denominators and denominators[index]) or (multiples and multiples[index])
@@ -296,8 +353,14 @@ class Task:
                     (denominators and denominators[index]) or re.fullmatch(r"\d+", answers[index]) is None
                 ):
                     raise ValueError("Numeral answers require nonnegative whole-number digits without a denominator constraint")
+                if answer_format == "dollars" and (
+                    (denominators and denominators[index]) or (multiples and multiples[index])
+                    or re.fullmatch(r"\$?\d+\.\d{2}", answers[index]) is None
+                ):
+                    raise ValueError("Dollar answers require two decimal places without numeric constraints")
             return cls(*base, labels=labels, answers=answers, answer_denominators=denominators,
-                       answer_formats=formats, answer_multiples=multiples, collection=collection)
+                       answer_formats=formats, answer_multiples=multiples, collection=collection,
+                       decomposition_total=decomposition_total, one_to_one=one_to_one, clock=clock, ruler=ruler)
         if kind in ("select", "order"):
             cards = strings(data["cards"])
             answer = integers(data["answer"], 0, len(cards) - 1)
@@ -450,6 +513,10 @@ def check(task: Task, response: Response) -> bool:
     if task.kind == "entry":
         if len(response.entries) != len(task.answers):
             return False
+        if task.one_to_one:
+            return _one_to_one_counts(response.entries, len(task.answers))
+        if task.decomposition_total is not None:
+            return _decomposition_pairs(response.entries, task.decomposition_total)
         denominators = task.answer_denominators or (0,) * len(task.answers)
         formats = task.answer_formats or ("any",) * len(task.answers)
         multiples = task.answer_multiples or (0,) * len(task.answers)
@@ -475,6 +542,9 @@ def check(task: Task, response: Response) -> bool:
                     return False
             elif answer_format == "numeral":
                 if re.fullmatch(r"\s*\d+\s*", actual) is None:
+                    return False
+            elif answer_format == "dollars":
+                if re.fullmatch(r"\s*\$?\d+\.\d{2}\s*", actual) is None:
                     return False
             elif answer_format == "expression":
                 actual_form = _expression_form(actual)
@@ -563,7 +633,24 @@ def check(task: Task, response: Response) -> bool:
 def incorrect_feedback(task: Task, response: Response) -> str:
     """Identify incorrect entry fields without inferring the learner's reasoning."""
     focus = ""
-    if task.kind == "entry" and len(response.entries) == len(task.answers):
+    if task.kind == "entry" and task.one_to_one:
+        focus = f" Give each object one different counting numeral from 1 to {len(task.answers)}; do not skip or reuse a numeral."
+    elif task.kind == "entry" and task.decomposition_total is not None:
+        entries = response.entries
+        if len(entries) != 4 or any(len(value) > 120 or re.fullmatch(r"\s*\d+\s*", value) is None
+                                    for value in entries):
+            focus = " Enter a whole-number numeral in each box."
+        else:
+            a, b, c, d = (int(value) for value in entries)
+            wrong_pairs = [name for name, pair_sum in (("First", a + b), ("Second", c + d))
+                           if pair_sum != task.decomposition_total]
+            if len(wrong_pairs) == 2:
+                focus = f" Each pair must add to {task.decomposition_total}."
+            elif wrong_pairs:
+                focus = f" The {wrong_pairs[0].lower()} pair must add to {task.decomposition_total}."
+            else:
+                focus = " Both pairs have the same counts; reversing them does not make a different pair for this challenge."
+    elif task.kind == "entry" and len(response.entries) == len(task.answers):
         wrong = []
         for i, (actual, expected) in enumerate(zip(response.entries, task.answers)):
             single = replace(

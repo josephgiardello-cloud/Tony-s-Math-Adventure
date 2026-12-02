@@ -190,73 +190,57 @@
       "K.CC.B.4a"
     ],
     "title": "Pair every object with one count",
-    "discover": "At the count-path stop, a puzzle asks you to pair every object with one count. Explore a small case first, then look for the rule that makes the next case work.",
+    "discover": "Help Tony count the supplies by matching one count to each object.",
     "teaching": [
-      "Match one count word to one previously uncounted object.",
-      "Continue until every object has one match and no object or count is repeated.",
-      "For a small set, review the pairings to catch a skipped or double-counted item."
+      "Start with one object and say or write one as you point to it.",
+      "Move to an object you have not counted and use the next count.",
+      "Give each object one count. Do not skip an object or count the same object twice.",
+      "For three objects, the counts are one, two, three, with a different count on each object.",
+      "You can start with a different object, but each object still gets exactly one count.",
+      "The last count tells how many objects are in the whole set."
     ],
-    "worked": "Touch five different buttons while counting 1, 2, 3, 4, 5; every object gets one count and no count is reused.",
+    "worked": "Count button A as 1, button B as 2, and button C as 3. Each button has one different count, so there are three buttons.",
     "guided": {
-      "kind": "tiles",
-      "prompt": "Build eleven objects with blue squares. Use BLUE for color 1.",
-      "hint": "Each tile is one object.",
-      "explanation": "There are eleven objects.",
-      "columns": 6,
-      "rows": 2,
-      "counts": [
-        11
-      ]
+      "kind": "entry",
+      "prompt": "Match each of the 3 lanterns to a different count from 1 to 3. Enter one count for each lantern.",
+      "hint": "Start with any lantern. Give it 1, then give 2 and 3 to the other lanterns.",
+      "explanation": "Each lantern gets one count; the last count is three.",
+      "labels": ["lantern A", "lantern B", "lantern C"],
+      "answers": ["1", "2", "3"],
+      "answer_formats": ["numeral", "numeral", "numeral"],
+      "one_to_one": true
     },
     "independent": {
       "kind": "entry",
-      "prompt": "Record each collection size.",
-      "hint": "Arrangement does not change set size.",
-      "explanation": "The counts are eleven and eight.",
-      "labels": [
-        "10 objects with 1 more",
-        "8 objects after rearranging"
-      ],
-      "answers": [
-        "11",
-        "8"
-      ]
+      "prompt": "Match each of the 4 shells to a different count from 1 to 4. Enter one count for each shell.",
+      "hint": "Start with one shell, then use the next count on an uncounted shell.",
+      "explanation": "The four shells each have a different count from one through four.",
+      "labels": ["shell A", "shell B", "shell C", "shell D"],
+      "answers": ["1", "2", "3", "4"],
+      "answer_formats": ["numeral", "numeral", "numeral", "numeral"],
+      "one_to_one": true
     },
     "application": {
-      "kind": "select",
-      "prompt": "Select accurate counting statements.",
-      "hint": "Check matching and cardinality.",
-      "explanation": "The first, second, and fourth statements are valid.",
-      "cards": [
-        "One count word for each object",
-        "The final count names the total",
-        "Rearranging changes the total",
-        "One extra gives the next count"
-      ],
-      "answer": [
-        0,
-        1,
-        3
-      ]
+      "kind": "entry",
+      "prompt": "At the bird rescue, match each of the 4 eggs to a different count from 1 to 4. Enter one count for each egg.",
+      "hint": "Count each egg once, using a new count for each one.",
+      "explanation": "Each egg has its own count, and four is the last count.",
+      "labels": ["egg A", "egg B", "egg C", "egg D"],
+      "answers": ["1", "2", "3", "4"],
+      "answer_formats": ["numeral", "numeral", "numeral", "numeral"],
+      "one_to_one": true
     },
     "retention": {
-      "kind": "order",
-      "prompt": "Order the steps for counting an object and moving it aside.",
-      "hint": "Match one new object to one count.",
-      "explanation": "Point, count, then avoid revisiting it.",
-      "cards": [
-        "Say the next count while pointing to it",
-        "Point to one new object",
-        "Move it aside after saying the count"
-      ],
-      "answer": [
-        1,
-        0,
-        2
-      ]
+      "kind": "entry",
+      "prompt": "There are 5 shells. A child wrote 1, 2, 4, 5 while counting and skipped one numeral. Which numeral is missing?",
+      "hint": "Say the counting numerals in order and notice which one was skipped.",
+      "explanation": "Three is between two and four; one count is needed for each shell.",
+      "labels": ["missing numeral"],
+      "answers": ["3"],
+      "answer_formats": ["numeral"]
     },
     "misconception": "Counting a group twice, skipping an object, or restarting at one can change the recorded result; keep one-to-one count and use the final count.",
-    "support_note": "Tiles cannot require one physical point per spoken count word."
+    "support_note": "Learners assign different numerals to labeled on-screen objects in any order. The game checks the finished assignments, not spoken number words, physical pointing, or the order in which the learner entered them."
   },
   {
     "id": "K.CC.B.4b",
@@ -386,7 +370,9 @@
     "teaching": [
       "For rows, arrays, or circles, move through objects in a fixed order and count each once.",
       "For a scattered set, mentally mark each object as you count so you do not count it twice.",
-      "When asked to build an amount, stop after the requested number of objects, up to twenty."
+      "When asked to build an amount, stop after the requested number of objects, up to twenty.",
+      "Sometimes a small group is familiar at a glance, like four corners and a middle dot on a die.",
+      "If you are not sure how many you see, count each dot once to check; take the time you need."
     ],
     "worked": "In two rows of three objects, count the first row 1, 2, 3 and the second 4, 5, 6. The last count tells us there are six.",
     "guided": {
@@ -413,25 +399,25 @@
     "application": {
       "kind": "entry",
       "prompt": "Each dot is a firefly in the clearing. Count them and write the number as a numeral.",
-      "hint": "Choose an order and remember each firefly you have counted.",
-      "explanation": "The clearing has eight fireflies.",
+      "hint": "Look for a familiar pattern, or count each firefly once.",
+      "explanation": "Four corner dots and one middle dot make five fireflies.",
       "labels": ["fireflies"],
-      "answers": ["8"],
+      "answers": ["5"],
       "answer_formats": ["numeral"],
-      "collection": ["x..x..", "...x.x", ".x....", "x..x.x"]
+      "collection": ["x.x", ".x.", "x.x"]
     },
     "retention": {
       "kind": "entry",
       "prompt": "Count this different collection of dots. Write the number as a numeral.",
-      "hint": "Count each dot once and use the last count.",
-      "explanation": "There are eleven dots.",
+      "hint": "Choose a path through the scattered dots and count each one once.",
+      "explanation": "There are nine dots.",
       "labels": ["objects"],
-      "answers": ["11"],
+      "answers": ["9"],
       "answer_formats": ["numeral"],
-      "collection": ["xxxx", "xxxx", "xxx."]
+      "collection": ["x..x..", "...x.x", ".x....", "x..x.x", "..x..."]
     },
     "misconception": "Counting a group twice, skipping an object, or restarting at one can change the recorded result; keep one-to-one count and use the final count.",
-    "support_note": "Dots represent organized and scattered collections, but the game does not observe oral counting or one-to-one pointing. Circles of objects and physical objects are not assessed."
+    "support_note": "Dots include a familiar five pattern and a scattered set. A correct answer does not show whether a learner recognized it immediately or counted. The game does not observe oral counting or pointing; circles and physical objects are not assessed."
   },
   {
     "id": "K.CC.C.6",
@@ -735,11 +721,14 @@
       "K.OA.A.3"
     ],
     "title": "Split a whole into different pairs",
-    "discover": "At the adventure supply station, a puzzle asks you to split a whole into different pairs. Explore a small case first, then look for the rule that makes the next case work.",
+    "discover": "Help pack a group of adventure counters into two baskets in different ways.",
     "teaching": [
-      "Represent the story with two visible parts before finding a total or what remains.",
-      "For a missing part, hold the whole fixed and find what joins or separates the known amount.",
-      "Check the result by reversing the action or rebuilding the whole from its parts."
+      "The whole is the total number of objects. A split puts all the objects into two parts.",
+      "Count each part and add the two counts to check that they make the whole.",
+      "Picture eight counters in two baskets: five in one and three in the other make 5 + 3 = 8.",
+      "Move one counter from the second basket to the first: six and two still make eight, but the parts changed.",
+      "A part can be zero: eight in one basket and none in the other is 8 + 0 = 8.",
+      "Switching the baskets changes where the counters are, but 5 and 3 are still the same pair of counts."
     ],
     "worked": "Eight counters split as 5+3 or 6+2; both pairs make eight, so the whole stays fixed.",
     "guided": {
@@ -761,48 +750,62 @@
     },
     "independent": {
       "kind": "entry",
-      "prompt": "Find each missing part.",
-      "hint": "Subtract the known part.",
-      "explanation": "Each missing part is five.",
+      "prompt": "Split 6 counters into two parts in two different ways. Use two pairs of counts that are not just reversed.",
+      "hint": "Each pair must add to six. Move one counter from one part to the other to make a different pair.",
+      "explanation": "Both pairs make six, and the two pairs use different parts.",
       "labels": [
-        "6 = 1 + __",
-        "9 = 4 + __"
+        "first way: part 1",
+        "first way: part 2",
+        "second way: part 1",
+        "second way: part 2"
       ],
+      "answer_formats": ["numeral", "numeral", "numeral", "numeral"],
+      "decomposition_total": 6,
       "answers": [
+        "1",
         "5",
-        "5"
+        "2",
+        "4"
       ]
     },
     "application": {
-      "kind": "tiles",
-      "prompt": "Show seven as three blue and four gold. Use BLUE for color 1, GOLD for color 2.",
-      "hint": "The two colors fill seven cells.",
-      "explanation": "Three and four make seven.",
-      "columns": 7,
-      "rows": 1,
-      "counts": [
-        3,
-        4
+      "kind": "entry",
+      "prompt": "A nest has 7 eggs. Split the eggs into two baskets in two different ways. Use two pairs of counts that are not just reversed.",
+      "hint": "Each pair of basket counts must make seven. Change both counts to make another pair.",
+      "explanation": "Both pairs use all seven eggs, and the two pairs have different basket counts.",
+      "labels": [
+        "first way: part 1",
+        "first way: part 2",
+        "second way: part 1",
+        "second way: part 2"
+      ],
+      "answer_formats": ["numeral", "numeral", "numeral", "numeral"],
+      "decomposition_total": 7,
+      "answers": [
+        "2",
+        "5",
+        "3",
+        "4"
       ]
     },
     "retention": {
-      "kind": "order",
-      "prompt": "Order splits by increasing first part.",
-      "hint": "Compare first addends.",
-      "explanation": "First parts increase from one to four.",
-      "cards": [
-        "4 + 2",
-        "1 + 5",
-        "3 + 3"
+      "kind": "entry",
+      "prompt": "Find each missing part.",
+      "hint": "Each pair of parts must make the whole nine.",
+      "explanation": "One and eight, four and five, and nine and zero each make nine.",
+      "labels": [
+        "9 = 1 + __",
+        "9 = 4 + __",
+        "9 = 9 + __"
       ],
-      "answer": [
-        1,
-        2,
-        0
+      "answers": [
+        "8",
+        "5",
+        "0"
       ]
     },
-    "misconception": "A missing part may occur before, inside, or after an operation; identify which amount is unknown instead of assuming it is always the total.",
-    "support_note": "Tile and equation fields record decompositions; freehand drawings are not supported, and the task samples only selected wholes and pairs."
+    "misconception": "Changing one part without changing the other changes the whole. Move an object between parts to keep the total fixed.",
+    "support_note": "Learners enter different pairs for selected wholes, including pairs with zero. The game does not assess physical objects, child-drawn pictures, or spoken explanations."
   },
   {
     "id": "K.OA.A.4",
@@ -948,36 +951,33 @@
     "title": "Compose teen numbers from ten",
     "discover": "At the number-bundling station, a puzzle asks you to compose teen numbers from ten. Explore a small case first, then look for the rule that makes the next case work.",
     "teaching": [
-      "Group ten ones together first, then count the loose ones separately.",
-      "Record a teen total as 10 plus the extra ones; for example, 16=10+6.",
-      "Check that the ten-group and extra ones recombine to the original teen number."
+      "A teen number from eleven to nineteen is made from ten ones and some more ones.",
+      "A full row of ten blue counters is one group of ten. Each counter still counts as one.",
+      "Place the extra ones in gold. Do not count the ten-group as only one counter.",
+      "For fifteen, a full ten and five extra ones make 15: 15 = 10 + 5.",
+      "The extra ones tell what is left after taking ten from the total.",
+      "Check a decomposition by putting the ten and extras back together."
     ],
     "worked": "Fifteen is one ten and five ones: 15=10+5.",
     "guided": {
       "kind": "tiles",
-      "prompt": "Show ten blue counters and six gold extra ones. Use BLUE for color 1, GOLD for color 2.",
-      "hint": "Keep the ten together and count extras.",
+      "prompt": "Build 16 counters. Paint one full BLUE row for ten and the extra ones GOLD.",
+      "hint": "A full row has ten counters; count on to sixteen for the extras.",
       "explanation": "Sixteen is ten and six.",
       "columns": 10,
       "rows": 2,
-      "counts": [
-        10,
-        6
-      ]
+      "counts": [10, 6],
+      "blue_tens_rows": true
     },
     "independent": {
-      "kind": "entry",
-      "prompt": "Write a place-value total.",
-      "hint": "Keep the named unit fixed.",
-      "explanation": "The answers show extra ones and total value.",
-      "labels": [
-        "14 = 10 + __",
-        "10 ones and 8 extra ones"
-      ],
-      "answers": [
-        "4",
-        "18"
-      ]
+      "kind": "tiles",
+      "prompt": "Build 14 counters. Paint one full BLUE row for ten and the extra ones GOLD.",
+      "hint": "Make a full row of ten, then count how many more reach fourteen.",
+      "explanation": "Fourteen is one ten and four extra ones.",
+      "columns": 10,
+      "rows": 2,
+      "counts": [10, 4],
+      "blue_tens_rows": true
     },
     "application": {
       "kind": "select",
@@ -985,10 +985,10 @@
       "hint": "Check groups of ten.",
       "explanation": "The first, third, and fourth statements are true.",
       "cards": [
-        "11 is 10 and 1 more",
-        "12 is 10 and 3 more",
-        "17 is 10 and 7 more",
-        "19 is 10 and 9 more"
+        "14 is 10 and 4 more",
+        "15 is 10 and 6 more",
+        "16 is 10 and 6 more",
+        "18 is 10 and 8 more"
       ],
       "answer": [
         0,
@@ -997,19 +997,16 @@
       ]
     },
     "retention": {
-      "kind": "tiles",
-      "prompt": "Build nineteen: paint ten blue counters and nine gold extra ones.",
-      "hint": "Make one ten, then count the extra ones.",
-      "explanation": "Nineteen is ten ones and nine more ones.",
-      "columns": 10,
-      "rows": 2,
-      "counts": [
-        10,
-        9
-      ]
+      "kind": "entry",
+      "prompt": "Write a place-value total.",
+      "hint": "What is left after taking ten from eighteen?",
+      "explanation": "Eighteen is ten and eight more: 18 = 10 + 8.",
+      "labels": ["18 = 10 + __"],
+      "answers": ["8"],
+      "answer_formats": ["numeral"]
     },
     "misconception": "A teen number includes ten ones together and some extra ones; do not count only the extras.",
-    "support_note": "Tiles and entry fields model ten ones plus extra ones; freehand drawings are unavailable and only selected teen totals are exercised."
+    "support_note": "The tile activity checks a full row of ten and extra ones; the entry records a missing addend. Freehand drawings, physical bundling and learner explanations are not assessed. The fixed and fresh tasks sample teen totals rather than guaranteeing all are practiced."
   },
   {
     "id": "K.MD.A.1",
@@ -1177,13 +1174,16 @@
       "K.MD.B.3"
     ],
     "title": "Sort, count, and rank groups",
-    "discover": "At the measuring station, a puzzle asks you to sort, count, and rank groups. Explore a small case first, then look for the rule that makes the next case work.",
+    "discover": "Help organize the adventure supplies by sorting and counting them.",
     "teaching": [
-      "Choose one attribute, such as color, and put objects with the same attribute in the same group.",
+      "Choose one attribute, such as color, and put objects with the same color in one group.",
+      "Look through the whole mixed collection so no object is left out or counted in two groups.",
       "Count each group once, saying one number for each object.",
-      "Compare or order the groups by their counts, not by the size of the objects."
+      "Picture red, blue, red: the red group has two objects and the blue group has one.",
+      "Line up the groups by count: one blue comes before two red when ordering from fewest to most.",
+      "A larger-looking object does not mean a group has more objects; compare the counts."
     ],
-    "worked": "Sort five blue tiles and one gold tile: blue has the larger count and there are six in all.",
+    "worked": "Sort blue, gold, blue, green, blue, gold: green has 1, gold has 2, and blue has 3. From fewest to most the groups are green, gold, blue.",
     "guided": {
       "kind": "bars",
       "prompt": "Build a bar graph from these counts: blue=2, gold=4, green=3.",
@@ -1203,54 +1203,48 @@
     },
     "independent": {
       "kind": "entry",
-      "prompt": "Category counts are 2, 4, 3. Find the total and the category difference.",
-      "hint": "Add for a total; subtract to compare.",
-      "explanation": "The counts total 13, and the difference between 5 and 1 is 4.",
+      "prompt": "Sort these tokens by color: red, blue, green, red, blue, red, green. Write the number of tokens in each color group.",
+      "hint": "Find all the tokens of one color, count them once, then do the next color.",
+      "explanation": "There are three red, two blue, and two green tokens.",
       "labels": [
-        "sum of category counts",
-        "largest minus smallest count"
+        "red tokens",
+        "blue tokens",
+        "green tokens"
       ],
       "answers": [
-        "9",
+        "3",
+        "2",
         "2"
-      ]
+      ],
+      "answer_formats": ["numeral", "numeral", "numeral"]
     },
     "application": {
-      "kind": "select",
-      "prompt": "Category counts are 4, 2, 6, 3. Select true statements about category counts.",
-      "hint": "Compare counts and check claimed totals.",
-      "explanation": "The total is 15, six is largest, and four exceeds two by two.",
+      "kind": "order",
+      "prompt": "The shelter has animals in this order: dog, cat, rabbit, dog, cat, dog, dog. Order the animal groups from fewest to most animals.",
+      "hint": "Count each kind first. Put the group with one animal first.",
+      "explanation": "There is one rabbit, two cats, and four dogs, so the order is rabbit, cat, dog.",
       "cards": [
-        "The total is 15",
-        "The largest category has 6",
-        "4 is two more than 2",
-        "3 is greater than 6"
+        "dog",
+        "cat",
+        "rabbit"
       ],
       "answer": [
-        0,
+        2,
         1,
-        2
+        0
       ]
     },
     "retention": {
-      "kind": "bars",
-      "prompt": "Build a bar graph from these counts: cats=2, dogs=4, birds=3.",
-      "hint": "Keep one unit per item.",
-      "explanation": "Bars encode 2, 4, and 3.",
-      "labels": [
-        "cats",
-        "dogs",
-        "birds"
-      ],
-      "values": [
-        2,
-        4,
-        3
-      ],
-      "maximum": 4
+      "kind": "entry",
+      "prompt": "Trail tokens: gold, blue, gold, gold, gold. Which color group has the most tokens, and how many?",
+      "hint": "Count each color before comparing the groups.",
+      "explanation": "Gold has four tokens and blue has one, so gold has the most with four.",
+      "labels": ["color with the most", "number of tokens in that group"],
+      "answers": ["gold", "4"],
+      "answer_formats": ["any", "numeral"]
     },
     "misconception": "Sort by one attribute at a time and count objects, not groups or object sizes.",
-    "support_note": "This lesson assesses selected in-game examples only; finite exact-response interactions do not establish mastery of every context or subclause in the full grade-level expectation."
+    "support_note": "Learners count and order categories from mixed written item lists; the game does not observe physical sorting or manipulation. These fixed examples sample only a few categories and counts."
   },
   {
     "id": "K.G.A.1",
@@ -1792,71 +1786,50 @@
       "1.OA.A.1"
     ],
     "title": "Solve stories with unknowns in any place",
-    "discover": "At the adventure supply station, a puzzle asks you to solve stories with unknowns in any place. Explore a small case first, then look for the rule that makes the next case work.",
+    "discover": "Help the adventure friends solve stories when a starting amount, change, or comparison is missing.",
     "teaching": [
-      "Represent the story or equation with quantities, leaving a visible blank for the unknown when needed.",
-      "Choose count-on, make-ten, grouping, or an inverse fact to find the unknown or total.",
-      "Check both sides of any equation as values; the equal sign says the amounts balance."
+      "In a joining or separating story, identify the starting amount, the change, and the amount at the end.",
+      "Draw or imagine counters for the known amounts, and leave a space for the amount you need to find.",
+      "If a group grows from 6 to 10, count on from 6 or use 10 - 6 to find the missing change.",
+      "If some birds leave and 7 remain, add the birds that left back to 7 to find how many were there at first.",
+      "In a comparison, find the difference between two groups. Neither group has to gain or lose anything.",
+      "The words 'more' or 'left' alone do not tell you which operation to use. Check your answer against the whole story."
     ],
-    "worked": "A jar starts with 9 beads, 4 are added, and 13 are present: 9+4=13. The missing-start form __+4=13 also gives 9.",
+    "worked": "Tony has 8 flags and gets some more. Now he has 11. Imagine 8 counters and count on 9, 10, 11: he got 3 flags. Check: 8 + 3 = 11.",
     "guided": {
       "kind": "entry",
-      "prompt": "Find the missing start or result.",
-      "hint": "Use the relationship between start, change, and result.",
-      "explanation": "The missing values are seven and fourteen.",
-      "labels": [
-        "__ + 5 = 12",
-        "8 + 6 = __"
-      ],
-      "answers": [
-        "7",
-        "14"
-      ]
+      "prompt": "Maya had 8 stickers. She got some more and now has 13. How many stickers did she get?",
+      "hint": "Start at 8 and count on to 13, or find 13 - 8.",
+      "explanation": "Maya got 5 stickers: 8 + 5 = 13.",
+      "labels": ["stickers she got"],
+      "answers": ["5"]
     },
     "independent": {
       "kind": "entry",
-      "prompt": "Find the unknown in a take-away story.",
-      "hint": "Use the inverse operation.",
-      "explanation": "Six is removed; the start is fourteen.",
-      "labels": [
-        "15 - __ = 9",
-        "__ - 4 = 10"
-      ],
-      "answers": [
-        "6",
-        "14"
-      ]
+      "prompt": "Some birds were on a wire. 5 flew away and 7 remained. How many birds were there at first?",
+      "hint": "Imagine putting the birds that flew away back with the birds that remained.",
+      "explanation": "There were 12 birds at first: 12 - 5 = 7, or 7 + 5 = 12.",
+      "labels": ["birds at first"],
+      "answers": ["12"]
     },
     "application": {
       "kind": "entry",
-      "prompt": "Solve comparison and joining stories.",
-      "hint": "Represent the compared or joined amounts.",
-      "explanation": "The unknown is nine; the joined total is fifteen.",
-      "labels": [
-        "12 is 3 more than __",
-        "7 join 8 more"
-      ],
-      "answers": [
-        "9",
-        "15"
-      ]
+      "prompt": "Leo has 9 apples. Sam has 4 apples. How many more apples does Leo have than Sam?",
+      "hint": "Match each of Sam's apples with one of Leo's. How many of Leo's are unmatched?",
+      "explanation": "Leo has 5 more apples: 9 - 4 = 5.",
+      "labels": ["more apples"],
+      "answers": ["5"]
     },
     "retention": {
       "kind": "entry",
-      "prompt": "Find the missing part or total.",
-      "hint": "Check by reversing the action.",
-      "explanation": "The results are seven and nine.",
-      "labels": [
-        "6 + __ = 13",
-        "17 - 8"
-      ],
-      "answers": [
-        "7",
-        "9"
-      ]
+      "prompt": "There were 14 lanterns. Some were packed away, leaving 8. How many lanterns were packed away?",
+      "hint": "Compare the starting number with the number left.",
+      "explanation": "Six lanterns were packed away: 14 - 6 = 8.",
+      "labels": ["lanterns packed away"],
+      "answers": ["6"]
     },
     "misconception": "A missing part may occur before, inside, or after an operation; identify which amount is unknown instead of assuming it is always the total.",
-    "support_note": "In-game exact entries model join/separate/compare stories and unknown positions; freehand drawings, physical objects, acting, and spoken explanations are unavailable."
+    "support_note": "Fixed examples ask about an unknown change, an unknown start, and a comparison difference. Learners enter answers but do not construct drawings or equations or explain their strategies; these examples do not cover every story structure."
   },
   {
     "id": "1.OA.A.2",
@@ -3098,9 +3071,12 @@
     "title": "Read hours and half-hours",
     "discover": "At the measuring station, a puzzle asks you to read hours and half-hours. Explore a small case first, then look for the rule that makes the next case work.",
     "teaching": [
-      "Use one shared length unit or clock reference so the comparison is meaningful.",
-      "For repeated units, place equal units end-to-end with neither gaps nor overlaps; for time, align the minute hand with the stated interval.",
-      "Check the result against the unit size or the clock position rather than guessing from appearance."
+      "The short hand shows the hour; the long hand shows the minutes.",
+      "When the long hand points to 12, it is the start of an hour, written with 00 minutes.",
+      "When the long hand points to 6, thirty minutes have passed: that is half past the hour.",
+      "At half past, the short hand is halfway to the next number. Use the hour it has just passed, not the next one.",
+      "After 12, the next hour on the clock is 1.",
+      "Write the hour and minutes together as a digital time, like 4:30."
     ],
     "worked": "When the long hand points to 6 and the short hand is between 4 and 5, the time is 4:30.",
     "guided": {
@@ -3118,52 +3094,35 @@
       "explanation": "The minute values are 00 and 30."
     },
     "independent": {
-      "kind": "select",
-      "prompt": "Select the clock statements that match.",
-      "cards": [
-        "At 4:00 the minute hand points to 12",
-        "At 6:30 the minute hand points to 6",
-        "At 9:00 the minute hand points to 6"
-      ],
-      "answer": [
-        0,
-        1
-      ],
-      "hint": "Check the minute hand position.",
-      "explanation": "The first two statements are true."
+      "kind": "entry",
+      "prompt": "Read the clock. Enter the hour and the minutes in the two boxes.",
+      "labels": ["hour", "minutes"],
+      "answers": ["8", "30"],
+      "answer_formats": ["numeral", "numeral"],
+      "clock": [8, 30],
+      "hint": "The short hand has passed the hour; the long hand at 6 means thirty minutes.",
+      "explanation": "The short hand is between 8 and 9 and the long hand points to 6, so the time is 8:30."
     },
     "application": {
       "kind": "entry",
+      "prompt": "The garden opens when this clock shows its opening time. Enter the hour and the minutes in the two boxes.",
+      "labels": ["hour", "minutes"],
+      "answers": ["11", "0"],
+      "answer_formats": ["numeral", "numeral"],
+      "clock": [11, 0],
+      "hint": "Read the short hand for the hour. The long hand at 12 means zero minutes.",
+      "explanation": "The short hand points to 11 and the long hand points to 12, so the time is 11:00."
+    },
+    "retention": {
+      "kind": "entry",
       "prompt": "Write the half-hour times.",
-      "labels": [
-        "half past 2",
-        "half past 10"
-      ],
-      "answers": [
-        "2:30",
-        "10:30"
-      ],
+      "labels": ["half past 2", "half past 10"],
+      "answers": ["2:30", "10:30"],
       "hint": "Half an hour is thirty minutes.",
       "explanation": "Both digital minute values are 30."
     },
-    "retention": {
-      "kind": "order",
-      "prompt": "Order these morning times.",
-      "cards": [
-        "8:30",
-        "7:00",
-        "7:30"
-      ],
-      "answer": [
-        1,
-        2,
-        0
-      ],
-      "hint": "Compare hours and half-hours.",
-      "explanation": "7:00, 7:30, 8:30."
-    },
-    "misconception": "Mixing units or comparing different measurable attributes can make a correct-looking number answer the wrong question.",
-    "support_note": "There is no draggable analog clock-hand interaction."
+    "misconception": "At half past, the short hand is between two hours. The time uses the hour already passed, not the hour the hand is approaching.",
+    "support_note": "The clock face is displayed with a text description of its hand positions; learners enter hours and minutes separately. Setting hands, physical clocks, and an independent explanation are not assessed."
   },
   {
     "id": "1.MD.C.4",
@@ -3526,7 +3485,10 @@
     "teaching": [
       "Identify the starting amount, each change, and the unknown in the story.",
       "For two changes, find the amount after the first change before using the second change.",
-      "Choose addition or subtraction for each change and check that all amounts remain sensible."
+      "An arrival increases the amount; a departure decreases it. Two changes can have the same or different operations.",
+      "Keep the changes in the order they happen and write or remember the amount after the first change.",
+      "If the starting amount is unknown, undo the last change first, then undo the first change.",
+      "Check that every amount is between zero and one hundred and makes sense in the story."
     ],
     "worked": "A team has 38 players, 16 arrive, then 9 leave: 38+16-9=45. The two changes follow the story order.",
     "guided": {
@@ -3559,17 +3521,12 @@
     },
     "application": {
       "kind": "entry",
-      "prompt": "Solve a two-step situation.",
-      "labels": [
-        "42 tickets, 18 sold, then 9 added",
-        "36 shells, 12 found, then 8 used"
-      ],
-      "answers": [
-        "33",
-        "40"
-      ],
-      "hint": "Follow each change in order.",
-      "explanation": "42-18+9=33; 36+12-8=40."
+      "prompt": "There are 28 children on a bus. 9 get off, then 6 get on. How many children are on the bus now?",
+      "labels": ["children"],
+      "answers": ["25"],
+      "answer_formats": ["numeral"],
+      "hint": "First find how many remain after 9 get off; then add the 6 who get on.",
+      "explanation": "28 - 9 = 19, then 19 + 6 = 25 children."
     },
     "retention": {
       "kind": "entry",
@@ -3586,7 +3543,7 @@
       "explanation": "The missing values are 38 and 37."
     },
     "misconception": "A missing part may occur before, inside, or after an operation; identify which amount is unknown instead of assuming it is always the total.",
-    "support_note": "This lesson assesses selected in-game examples only; finite exact-response interactions do not establish mastery of every context or subclause in the full grade-level expectation."
+    "support_note": "The fixed tasks sample two-step changes and a one-step comparison. Fresh tasks sample two changes and selected unknown starts, but do not assess learner-created equations or explanations or cover every story structure."
   },
   {
     "id": "2.OA.B.2",
@@ -3888,9 +3845,11 @@
     "title": "Read hundreds with empty smaller places",
     "discover": "At the number-bundling station, a puzzle asks you to read hundreds with empty smaller places. Explore a small case first, then look for the rule that makes the next case work.",
     "teaching": [
-      "Read the hundreds, tens, and ones as counts of units.",
-      "Trade ten tens for one hundred when bundling, or use zeros to show empty smaller places.",
-      "Check by expanding the numeral back into its place-value parts."
+      "A hundred is one group of ten tens, or 100 ones.",
+      "In 600, the 6 counts six hundreds; each hundred has 100 ones.",
+      "The two zeros in 600 mean there are no extra tens and no extra ones.",
+      "Six hundreds and sixty tens both name 600 ones; the unit being counted matters.",
+      "Read or write the hundreds count and check that the tens and ones places are zero."
     ],
     "worked": "The numeral 600 means six hundreds, zero tens, and zero ones; no smaller-place units are hidden.",
     "guided": {
@@ -3908,15 +3867,13 @@
       "explanation": "The digits name six and nine hundreds."
     },
     "independent": {
-      "kind": "tiles",
-      "prompt": "Show one hundred as ten rows of ten. Use BLUE for color 1.",
-      "columns": 10,
-      "rows": 10,
-      "counts": [
-        100
-      ],
-      "hint": "Each blue row contains ten.",
-      "explanation": "Ten tens make one hundred."
+      "kind": "entry",
+      "prompt": "Find the number of hundreds.",
+      "labels": ["400 has __ hundreds", "700 has __ hundreds"],
+      "answers": ["4", "7"],
+      "answer_formats": ["numeral", "numeral"],
+      "hint": "Each hundred is one group of 100; the zeros show no extra tens or ones.",
+      "explanation": "400 is four hundreds and 700 is seven hundreds."
     },
     "application": {
       "kind": "entry",
@@ -3949,7 +3906,7 @@
       "explanation": "Five hundred and two hundred have empty smaller places."
     },
     "misconception": "A digit's value depends on its place; do not treat a tens or hundreds digit as a count of single ones.",
-    "support_note": "This lesson assesses selected in-game examples only; finite exact-response interactions do not establish mastery of every context or subclause in the full grade-level expectation."
+    "support_note": "Tasks sample whole hundreds as counts and numerals; they do not assess independent physical bundling, explanations, or every hundred from 100 to 900."
   },
   {
     "id": "2.NBT.A.2",
@@ -4022,6 +3979,9 @@
     "teaching": [
       "Read the hundreds, tens, and ones digits in order to say the number name.",
       "Expand each digit by its place value; keep a zero place when recording the numeral.",
+      "For 407, the zero in the tens place means there are no tens, not that the seven ones disappear.",
+      "Four hundreds, zero tens, and seven ones make 400 + 0 + 7 = 407.",
+      "Ten hundreds make one thousand, written 1,000.",
       "Recompose the expanded parts to confirm they return to the original number."
     ],
     "worked": "The numeral 407 is 'four hundred seven' and expands to 400+0+7.",
@@ -4057,34 +4017,28 @@
       "kind": "entry",
       "prompt": "Write expanded-form totals.",
       "hint": "Keep each digit in its place.",
-      "explanation": "The numerals are 629 and 905.",
+      "explanation": "The numerals are 345 and 307; zero keeps the tens place empty in 307.",
       "labels": [
-        "6 hundreds + 2 tens + 9 ones",
-        "9 hundreds + 0 tens + 5 ones"
+        "3 hundreds + 4 tens + 5 ones",
+        "3 hundreds + 0 tens + 7 ones"
       ],
       "answers": [
-        "629",
-        "905"
-      ]
+        "345",
+        "307"
+      ],
+      "answer_formats": ["numeral", "numeral"]
     },
     "retention": {
-      "kind": "order",
-      "prompt": "Order numerals least to greatest.",
-      "hint": "Compare hundreds then tens.",
-      "explanation": "270, 702, 720.",
-      "cards": [
-        "702",
-        "270",
-        "720"
-      ],
-      "answer": [
-        1,
-        0,
-        2
-      ]
+      "kind": "entry",
+      "prompt": "Write “one thousand” in numerals.",
+      "hint": "One thousand is ten hundreds, with no extra hundreds, tens, or ones.",
+      "explanation": "One thousand is written 1000.",
+      "labels": ["numeral"],
+      "answers": ["1000"],
+      "answer_formats": ["numeral"]
     },
     "misconception": "A digit's value depends on its place; do not treat a tens or hundreds digit as a count of single ones.",
-    "support_note": "This lesson assesses selected in-game examples only; finite exact-response interactions do not establish mastery of every context or subclause in the full grade-level expectation."
+    "support_note": "Tasks sample number names, expanded parts, zero places and 1000. Learners do not independently write number names or expanded sums; physical place-value models and unrestricted explanations are not assessed."
   },
   {
     "id": "2.NBT.A.4",
@@ -4787,11 +4741,14 @@
       "2.MD.A.4"
     ],
     "title": "Find a length difference",
-    "discover": "At the measuring station, a puzzle asks you to find a length difference. Explore a small case first, then look for the rule that makes the next case work.",
+    "discover": "Tony is choosing strips for a trail marker. Measure and compare them to find the extra length.",
     "teaching": [
-      "Measure both objects using the same length unit, such as centimeters or inches.",
-      "To find how much longer one object is, subtract the shorter measurement from the longer measurement.",
-      "The difference uses the same unit as the two measurements. Check by adding it to the shorter length."
+      "A ruler has equal spaces between its numbered marks. Each space is one unit, such as a centimeter or an inch.",
+      "Line up one end of an object with zero. Read the mark at its other end to find its length.",
+      "Use the same unit for both objects before comparing their measurements.",
+      "Picture the objects starting together at zero: the difference is the extra part past the shorter object's end.",
+      "Subtract the shorter measurement from the longer one. Write the same unit for the difference.",
+      "Check the difference by adding it to the shorter measurement; the result should be the longer measurement."
     ],
     "worked": "A 17 cm stick is 5 cm longer than a 12 cm stick because 17-12=5.",
     "guided": {
@@ -4804,11 +4761,13 @@
     },
     "independent": {
       "kind": "entry",
-      "prompt": "A stick is 24 cm long. A straw is 16 cm long. How many cm longer is the stick?",
-      "hint": "Compare the lengths in centimeters by subtracting.",
-      "explanation": "24 - 16 = 8, so the stick is 8 cm longer.",
-      "labels": ["cm"],
-      "answers": ["8"]
+      "prompt": "Measure strips A and B on the ruler. Enter both lengths and the difference between them.",
+      "hint": "Start at zero, read each end mark, then subtract the shorter length from the longer.",
+      "explanation": "A is 7 cm and B is 4 cm. The difference is 7 - 4 = 3 cm.",
+      "labels": ["A (cm)", "B (cm)", "difference (cm)"],
+      "answers": ["7", "4", "3"],
+      "answer_formats": ["numeral", "numeral", "numeral"],
+      "ruler": {"unit": "cm", "lengths": [7, 4]}
     },
     "application": {
       "kind": "entry",
@@ -4826,8 +4785,8 @@
       "labels": ["feet"],
       "answers": ["7"]
     },
-    "misconception": "The difference is not the longer length itself: it is the extra length left after comparing the shorter length.",
-    "support_note": "Learners compare supplied measurements; the game does not assess physically measuring the objects or an unrestricted explanation."
+    "misconception": "Do not count the zero mark as a unit: count the spaces between marks. The difference is the extra length, not the longer length itself.",
+    "support_note": "A fixed on-screen ruler assesses reading aligned whole-unit endpoints and comparing lengths. It does not assess choosing or positioning a physical tool, measuring unaligned objects, or an unrestricted explanation."
   },
   {
     "id": "2.MD.B.5",
@@ -4902,12 +4861,15 @@
     "standards": [
       "2.MD.B.6"
     ],
-    "title": "Show distances on a number line",
-    "discover": "At the measuring station, a puzzle asks you to show distances on a number line. Explore a small case first, then look for the rule that makes the next case work.",
+    "title": "Add and subtract on a number line",
+    "discover": "Use a number line to track a robot moving along a trail of equally spaced markers.",
     "teaching": [
-      "Choose a unit and tool whose scale matches the object or question.",
-      "Keep units consistent when combining or comparing lengths; represent distances from zero when using a number line.",
-      "For data or money, preserve each observation or coin value and check totals against the context."
+      "On this number line, zero is the starting mark and whole numbers increase to the right. Equal spaces represent equal distances.",
+      "Picture a line labeled 0, 10, and 20: each small tick between them is one unit, and ten equal steps connect neighboring tens.",
+      "To add, start at the first number and move right by the number of units being added.",
+      "To subtract, start at the first number and move left by the number of units being taken away.",
+      "The landing point is the answer; the distance between the start and landing point is the number of units moved.",
+      "Check the direction and the scale. A larger tick label does not mean the spaces between ticks get larger."
     ],
     "worked": "Start at 31 and move twelve equal steps right to 43; the displacement is 12.",
     "guided": {
@@ -4925,31 +4887,26 @@
       ]
     },
     "independent": {
-      "kind": "entry",
-      "prompt": "Find each landing point or distance.",
-      "hint": "Count equal steps from the start.",
-      "explanation": "Addition and subtraction reverse each other.",
-      "labels": [
-        "18 + 7 units",
-        "25 - 7 units"
-      ],
-      "answers": [
-        "25",
-        "18"
-      ]
+      "kind": "number_line",
+      "prompt": "Start at 72 and move 8 units right. Mark the start and landing point.",
+      "hint": "Find 72, then count eight equal steps to the right.",
+      "explanation": "Starting at 72 and moving 8 right lands at 80.",
+      "minimum": 0,
+      "maximum": 100,
+      "denominator": 1,
+      "values": ["72", "80"]
     },
     "application": {
       "kind": "number_line",
-      "prompt": "Mark 2, 6, and 10 on an equally spaced line.",
-      "hint": "Use the same interval for each whole number.",
-      "explanation": "The marks represent integer distances.",
+      "prompt": "A robot starts at 90 and moves 6 units left. Mark the start and landing point.",
+      "hint": "Find 90, then count six equal steps to the left.",
+      "explanation": "Starting at 90 and moving 6 left lands at 84.",
       "minimum": 0,
-      "maximum": 12,
+      "maximum": 100,
       "denominator": 1,
       "values": [
-        "2",
-        "6",
-        "10"
+        "90",
+        "84"
       ]
     },
     "retention": {
@@ -4966,8 +4923,8 @@
         "7"
       ]
     },
-    "misconception": "Mixing units or comparing different measurable attributes can make a correct-looking number answer the wrong question.",
-    "support_note": "The number-line widget is bounded to -12..12, not the full within-100 range."
+    "misconception": "Do not move right when subtracting or change the size of the steps: use equal units and move left.",
+    "support_note": "The number line supports locations from zero through 100. These tasks check starting and landing points, not individually drawn jumps or a learner's explanation."
   },
   {
     "id": "2.MD.C.7",
@@ -5054,13 +5011,16 @@
       "2.MD.C.8"
     ],
     "title": "Combine bills and coins",
-    "discover": "At the measuring station, a puzzle asks you to combine bills and coins. Explore a small case first, then look for the rule that makes the next case work.",
+    "discover": "At the market, Tony needs to count money and decide how much remains after a purchase.",
     "teaching": [
-      "Choose a unit and tool whose scale matches the object or question.",
-      "Keep units consistent when combining or comparing lengths; represent distances from zero when using a number line.",
-      "For data or money, preserve each observation or coin value and check totals against the context."
+      "A penny is 1 cent, a nickel is 5 cents, a dime is 10 cents, and a quarter is 25 cents.",
+      "One dollar is 100 cents. Count coins by value, not just by how many coins there are.",
+      "Picture three dimes as three groups of 10 cents: 10 + 10 + 10 = 30 cents. Add pennies one at a time.",
+      "Four quarters make 100 cents, or one dollar. A quarter is worth more than a dime even though both are one coin.",
+      "In dollar notation, the two digits after the decimal point show cents: 105 cents is $1.05, not $1.50.",
+      "To find change, express the payment and price in the same unit, then subtract the price from the payment."
     ],
-    "worked": "Three dimes and two pennies total 32 cents, written 32?.",
+    "worked": "Three dimes and two pennies total 10 + 10 + 10 + 1 + 1 = 32 cents.",
     "guided": {
       "kind": "entry",
       "prompt": "Find each total in cents.",
@@ -5073,21 +5033,23 @@
       "answers": [
         "23",
         "35"
-      ]
+      ],
+      "answer_formats": ["numeral", "numeral"]
     },
     "independent": {
       "kind": "entry",
       "prompt": "Write dollar amounts.",
       "hint": "One dollar is 100 cents.",
-      "explanation": "The amounts are $1.50 and $2.30.",
+      "explanation": "25 + 10 + 10 + 5 = 50 cents, or $0.50. One dollar and two quarters make $1.50.",
       "labels": [
-        "1 dollar and 2 quarters",
-        "2 dollars and 3 dimes"
+        "1 quarter and 2 dimes and 1 nickel",
+        "1 dollar and 2 quarters"
       ],
       "answers": [
-        "1.5",
-        "2.3"
-      ]
+        "0.50",
+        "1.50"
+      ],
+      "answer_formats": ["dollars", "dollars"]
     },
     "application": {
       "kind": "select",
@@ -5116,10 +5078,11 @@
       "answers": [
         "35",
         "75"
-      ]
+      ],
+      "answer_formats": ["numeral", "numeral"]
     },
-    "misconception": "Mixing units or comparing different measurable attributes can make a correct-looking number answer the wrong question.",
-    "support_note": "This lesson assesses selected in-game examples only; finite exact-response interactions do not establish mastery of every context or subclause in the full grade-level expectation."
+    "misconception": "A coin's value is not its count: two pennies are worth less than one dime. In dollars, $1.05 means one dollar and five cents, not fifty cents.",
+    "support_note": "These examples assess selected coin totals, dollar notation and change. They do not establish mastery of all coin and bill combinations, making change with coins, or every monetary situation."
   },
   {
     "id": "2.MD.D.9",

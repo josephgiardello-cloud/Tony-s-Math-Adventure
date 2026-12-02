@@ -2372,6 +2372,16 @@ def _validate_make_ten_story(task: Task) -> Check | None:
 
 
 def _validate_two_step_scaffold(task: Task) -> Check | None:
+    bus = re.fullmatch(
+        r"There are (\d+) children on a bus\. (\d+) get off, then (\d+) get on\. How many children are on the bus now\?",
+        task.prompt)
+    if bus:
+        start, leaving, joining = map(int, bus.groups())
+        if not 0 <= leaving <= start <= 100 or start - leaving + joining > 100:
+            return None
+        if task.labels != ("children",) or task.answer_formats != ("numeral",):
+            return Check("two_step_bus", False, "The field must request the number of children as a numeral.")
+        return _numeric_answers(task, (Fraction(start - leaving + joining),), "two_step_bus")
     match = re.fullmatch(
         r"A museum has (\d+) shells, finds (\d+) more, then lends (\d+)\. Find the count after each change\.",
         task.prompt)
@@ -2455,6 +2465,15 @@ def _validate_place_value_trades(task: Task) -> Check | None:
 
 
 def _validate_length_difference_story(task: Task) -> Check | None:
+    if task.prompt == "Measure strips A and B on the ruler. Enter both lengths and the difference between them.":
+        if not task.ruler:
+            return Check("ruler_lengths", False, "The ruler model is required.")
+        unit, a, b = task.ruler
+        if (unit not in ("cm", "inches") or not 1 <= a <= 12 or not 1 <= b <= 12
+                or task.labels != (f"A ({unit})", f"B ({unit})", f"difference ({unit})")
+                or task.answer_formats != ("numeral",) * 3):
+            return Check("ruler_lengths", False, "The ruler and response fields must use matching whole units.")
+        return _numeric_answers(task, (Fraction(a), Fraction(b), Fraction(abs(a-b))), "ruler_lengths")
     match = re.fullmatch(
         r"A ([a-z ]+) is (\d+) (cm|inches|feet|meters) long\. "
         r"A ([a-z ]+) is (\d+) (cm|inches|feet|meters) long\. "
@@ -3694,6 +3713,21 @@ def _validate_partial_order_argument(task: Task) -> Check | None:
     return Check("argument_order", valid, "Accepted orders must follow the independently derived argument prerequisites.")
 
 
+def _validate_clock_face(task: Task) -> Check | None:
+    prompts = {
+        "Read the clock. Enter the hour and the minutes in the two boxes.",
+        "The garden opens when this clock shows its opening time. Enter the hour and the minutes in the two boxes.",
+    }
+    if task.prompt not in prompts:
+        return None
+    if (len(task.clock) != 2 or not 1 <= task.clock[0] <= 12 or task.clock[1] not in (0, 30)
+            or task.labels != ("hour", "minutes") or task.answer_formats != ("numeral", "numeral")
+            or task.collection or task.one_to_one or task.decomposition_total is not None
+            or task.answer_denominators or task.answer_multiples):
+        return Check("clock_face", False, "The clock needs valid hand positions and separate numeral fields.")
+    return _numeric_answers(task, tuple(map(Fraction, task.clock)), "clock_face")
+
+
 def _validate_clock_labels(task: Task) -> Check | None:
     prompt = task.prompt
     written = prompt in ("Write each whole-hour or half-hour time.", "Write the half-hour times.",
@@ -3766,6 +3800,7 @@ def _validate_early_entries(task: Task) -> Check | None:
     places = {
         "Read the number of tens.": ("tens", 10),
         "Name the hundreds in each numeral.": ("hundreds", 100),
+        "Find the number of hundreds.": ("hundreds", 100),
         "Write the multiple of ten.": ("tens", 10),
         "Write the numeral for the stated hundreds.": ("hundreds", 100),
     }
@@ -3776,7 +3811,8 @@ def _validate_early_entries(task: Task) -> Check | None:
             count = re.fullmatch(rf"(\d+) has __ {unit}", label)
             tens = re.fullmatch(rf"(\d+) {unit}", label)
             hundreds = re.fullmatch(r"(\d+) hundreds and no tens or ones", label)
-            if count and prompt in ("Read the number of tens.", "Name the hundreds in each numeral."):
+            if count and prompt in ("Read the number of tens.", "Name the hundreds in each numeral.",
+                                    "Find the number of hundreds."):
                 value = int(count[1])
                 if value % multiplier:
                     return None
@@ -3841,6 +3877,31 @@ def _validate_early_entries(task: Task) -> Check | None:
 
 def _validate_elementary_stories(task: Task) -> Check | None:
     prompt = task.prompt
+    change = re.fullmatch(r"Maya had (\d+) stickers\. She got some more and now has (\d+)\. "
+                          r"How many stickers did she get\?", prompt)
+    start = re.fullmatch(r"Some birds were on a wire\. (\d+) flew away and (\d+) remained\. "
+                         r"How many birds were there at first\?", prompt)
+    compare = re.fullmatch(r"Leo has (\d+) apples\. Sam has (\d+) apples\. "
+                           r"How many more apples does Leo have than Sam\?", prompt)
+    removed = re.fullmatch(r"There were (\d+) lanterns\. Some were packed away, leaving (\d+)\. "
+                           r"How many lanterns were packed away\?", prompt)
+    story = change or start or compare or removed
+    if story:
+        first, second = map(int, story.groups())
+        if not (0 <= first <= 20 and 0 <= second <= 20):
+            return None
+        if start:
+            result, label = first + second, "birds at first"
+        else:
+            result = second - first if change else first - second
+            label = "stickers she got" if change else "more apples" if compare else "lanterns packed away"
+        if not 0 <= result <= 20:
+            return None
+        if (task.labels != (label,) or task.answer_denominators or task.answer_formats
+                or task.answer_multiples or task.collection or task.decomposition_total is not None
+                or task.one_to_one):
+            return Check("grade_one_word_problem", False, "The answer must represent the requested story quantity.")
+        return _numeric_answers(task, (Fraction(result),), "grade_one_word_problem")
     if prompt == "Add three club supplies.":
         results = []
         for label in task.labels:
@@ -4097,6 +4158,15 @@ def _validate_vertical_split(task: Task) -> Check | None:
 def _validate_blue_tens_rows(task: Task) -> Check | None:
     addition = re.fullmatch(r"Show (\d+) plus (\d+) as tens and ones\. Paint each ten as a full BLUE row and each extra one GOLD\.", task.prompt)
     subtraction = re.fullmatch(r"Show (\d+) minus (\d+) as full tens\. Paint each ten as a full BLUE row\.", task.prompt)
+    teen = re.fullmatch(r"Build (\d+) counters\. Paint one full BLUE row for ten and the extra ones GOLD\.", task.prompt)
+    if teen:
+        value = int(teen[1])
+        if not 11 <= value <= 19:
+            return None
+        valid = (task.layout == "rectangle" and not task.dynamic_grid and not task.vertical_split
+                 and task.blue_tens_rows and task.columns == 10 and task.rows == 2
+                 and task.counts == (10, value - 10) and not task.row_counts and not task.column_counts)
+        return Check("blue_tens_rows", valid, f"{value} requires one full ten and {value - 10} extra ones.")
     match = addition or subtraction
     if not match:
         return None
@@ -5980,13 +6050,184 @@ def _validate_power_estimate(task: Task) -> Check | None:
     return _numeric_answers(task, (Fraction(digit),), "power_estimate")
 
 
+def _validate_one_to_one_counting(task: Task) -> Check | None:
+    prompt = re.fullmatch(r"(?:At the bird rescue, match|Match) each of the ([2-4]) (lanterns|shells|eggs) "
+                          r"to a different count from 1 to ([2-4])\. "
+                          r"Enter one count for each (lantern|shell|egg)\.", task.prompt)
+    if not prompt or prompt[1] != prompt[3] or prompt[2] != prompt[4] + "s":
+        return None
+    size = int(prompt[1])
+    labels = tuple(f"{prompt[4]} {chr(65 + index)}" for index in range(size))
+    valid = (task.kind == "entry" and task.one_to_one and task.labels == labels
+             and task.answer_formats == ("numeral",) * size and not task.answer_denominators
+             and not task.answer_multiples and not task.collection and task.decomposition_total is None
+             and len(task.answers) == size
+             and all(re.fullmatch(r"\d{1,2}", answer) is not None for answer in task.answers))
+    if valid:
+        valid = {int(answer) for answer in task.answers} == set(range(1, size + 1))
+    return Check("one_to_one_counting", valid, "Each displayed object needs a different consecutive count.")
+
+
+def _validate_skipped_count(task: Task) -> Check | None:
+    prompt = re.fullmatch(r"There are (\d+) shells\. A child wrote ([\d, ]+) while counting and skipped one numeral\. "
+                          r"Which numeral is missing\?", task.prompt)
+    if not prompt:
+        return None
+    size = int(prompt[1])
+    pieces = prompt[2].split(", ")
+    if not 2 <= size <= 10 or len(pieces) != size - 1 or any(not re.fullmatch(r"\d+", item) for item in pieces):
+        return None
+    values = tuple(map(int, pieces))
+    missing = set(range(1, size + 1)) - set(values)
+    if len(missing) != 1 or tuple(sorted(set(values))) != values or not set(values) <= set(range(1, size + 1)):
+        return None
+    if (task.kind != "entry" or task.labels != ("missing numeral",) or task.answer_formats != ("numeral",)
+            or task.one_to_one or task.decomposition_total is not None or task.collection
+            or task.answer_denominators or task.answer_multiples):
+        return Check("skipped_count", False, "Enter the one missing counting numeral.")
+    return _numeric_answers(task, (Fraction(missing.pop()),), "skipped_count")
+
+
+def _validate_kindergarten_sorting(task: Task) -> Check | None:
+    count = re.fullmatch(r"Sort these tokens by color: ([a-z, ]+)\. "
+                         r"Write the number of tokens in each color group\.", task.prompt)
+    order = re.fullmatch(r"The shelter has animals in this order: ([a-z, ]+)\. "
+                         r"Order the animal groups from fewest to most animals\.", task.prompt)
+    largest = re.fullmatch(r"Trail tokens: ([a-z, ]+)\. "
+                           r"Which color group has the most tokens, and how many\?", task.prompt)
+    match = count or order or largest
+    if not match:
+        return None
+    items = match[1].split(", ")
+    allowed = {"dog", "cat", "rabbit"} if order else {"red", "blue", "green", "gold"}
+    if not 2 <= len(items) <= 30 or any(item not in allowed for item in items):
+        return None
+    counts = {item: items.count(item) for item in set(items)}
+    if len(counts) < 2 or any(value > 10 for value in counts.values()):
+        return None
+    if count:
+        if task.kind != "entry" or len(task.labels) != len(counts):
+            return Check("sorting_counts", False, "Each color needs its own count field.")
+        colors = tuple(label.removesuffix(" tokens") for label in task.labels)
+        if (set(colors) != set(counts) or len(set(colors)) != len(colors)
+                or any(label != f"{color} tokens" for label, color in zip(task.labels, colors))
+                or task.answer_formats != ("numeral",) * len(colors)
+                or task.answer_denominators or task.answer_multiples or task.collection
+                or task.decomposition_total is not None):
+            return Check("sorting_counts", False, "Fields must count each displayed color using numerals.")
+        return _numeric_answers(task, tuple(Fraction(counts[color]) for color in colors), "sorting_counts")
+    if len(set(counts.values())) != len(counts):
+        return None
+    if order:
+        expected = tuple(sorted(range(len(task.cards)), key=lambda index: counts.get(task.cards[index], -1)))
+        valid = (task.kind == "order" and len(task.cards) == len(counts)
+                 and set(task.cards) == set(counts) and not task.order_dependencies and task.answer == expected)
+        return Check("sorting_order", valid, "Order the displayed categories by their independently counted sizes.")
+    if (task.kind != "entry" or task.labels != ("color with the most", "number of tokens in that group")
+            or task.answer_formats != ("any", "numeral") or len(task.answers) != 2
+            or task.answer_denominators or task.answer_multiples or task.collection
+            or task.decomposition_total is not None):
+        return Check("sorting_largest", False, "Identify the largest color and its numeral count.")
+    color = max(counts, key=lambda item: counts[item])
+    valid = (task.answers[0].strip().lower() == color
+             and re.fullmatch(r"\d+", task.answers[1]) is not None
+             and int(task.answers[1]) == counts[color])
+    return Check("sorting_largest", valid, f"The largest group is {color}, with {counts[color]} tokens.")
+
+
+def _validate_two_decompositions(task: Task) -> Check | None:
+    prompt = (re.fullmatch(r"Split (\d+) counters into two parts in two different ways\. "
+                           r"Use two pairs of counts that are not just reversed\.", task.prompt)
+              or re.fullmatch(r"A nest has (\d+) eggs\. Split the eggs into two baskets in two different ways\. "
+                              r"Use two pairs of counts that are not just reversed\.", task.prompt))
+    if not prompt:
+        return None
+    total = int(prompt[1])
+    if not 2 <= total <= 10:
+        return None
+    labels = ("first way: part 1", "first way: part 2", "second way: part 1", "second way: part 2")
+    valid = (task.decomposition_total == total and task.labels == labels
+             and task.answer_formats == ("numeral",) * 4
+             and not task.answer_denominators and not task.answer_multiples and not task.collection
+             and len(task.answers) == 4
+             and all(len(value) <= 120 and re.fullmatch(r"\d+", value) for value in task.answers))
+    if valid:
+        a, b, c, d = (int(value) for value in task.answers)
+        valid = a + b == total and c + d == total and {a, b} != {c, d}
+    return Check("two_decompositions", valid,
+                 f"Both pairs must make {total} and use different unordered parts.")
+
+
+def _validate_fractional_square_tiling(task: Task) -> Check | None:
+    prompt = task.prompt
+    tiled_rectangle = re.fullmatch(
+        rf"A rectangle is ({_NUMBER}) unit by ({_NUMBER}) unit\. "
+        r"It is tiled with squares of side 1/(\d{1,3}) unit\. "
+        r"How many squares cover it, and what is its area in square units\?", prompt)
+    tiled_garden = re.fullmatch(
+        rf"A rectangular garden is ({_NUMBER}) meter by ({_NUMBER}) meter\. "
+        r"It is tiled with squares of side 1/(\d{1,3}) meter\. "
+        r"How many squares cover it, and what is its area in square meters\?", prompt)
+    tiled_rows = re.fullmatch(
+        r"A rectangle is covered by (\d{1,3}) rows of (\d{1,3}) squares, each with side 1/(\d{1,3}) unit\. "
+        r"How many squares cover it, and what is its area in square units\?", prompt)
+    if not (tiled_rectangle or tiled_garden or tiled_rows):
+        return None
+    expected_labels = ("squares", "square meters" if tiled_garden else "square units")
+    if task.labels != expected_labels:
+        return None
+    match = tiled_rectangle or tiled_garden
+    try:
+        if match:
+            width, height = _fraction(match[1]), _fraction(match[2])
+            tile_denominator = int(match[3])
+            if tile_denominator == 0 or width <= 0 or height <= 0:
+                return None
+            columns, rows = width * tile_denominator, height * tile_denominator
+            if columns.denominator != 1 or rows.denominator != 1:
+                return None
+            count = columns * rows
+        else:
+            assert tiled_rows is not None
+            rows, columns, tile_denominator = map(int, tiled_rows.groups())
+            if not rows or not columns or not tile_denominator:
+                return None
+            count = Fraction(rows * columns)
+        return _numeric_answers(task, (count, count / tile_denominator**2), "fractional_square_tiling")
+    except (ValueError, ZeroDivisionError):
+        return None
+
+
 def validate_authored(task: Task) -> Check | None:
     """Return a check for supported complete tasks, otherwise None (unverified)."""
     prompt = task.prompt
     if len(prompt) > 1000:
         return None
+    clock_face = _validate_clock_face(task)
+    if clock_face is not None:
+        return clock_face
+    if task.clock:
+        return None
+    one_to_one = _validate_one_to_one_counting(task)
+    if one_to_one is not None:
+        return one_to_one
+    if task.one_to_one:
+        return None
+    skipped_count = _validate_skipped_count(task)
+    if skipped_count is not None:
+        return skipped_count
+    sorting = _validate_kindergarten_sorting(task)
+    if sorting is not None:
+        return sorting
     if task.kind == "entry" and len(task.answers) == len(task.labels) and task.labels:
-        for validator in (_validate_final_count, _validate_counting_collections, _validate_shape_parts, _validate_shape_dimensions, _validate_make_ten_story, _validate_two_step_scaffold, _validate_subtraction_as_addition, _validate_place_value_trades, _validate_length_difference_story, _validate_collection_numerals, _validate_simple_unit_models, _validate_measurement_precision, _validate_power_estimate, _validate_measurement_lists,
+        movement_distance = re.fullmatch(
+            r"A robot moved from marker (\d+) to marker (\d+)\. How many units did it move\?", prompt)
+        if movement_distance:
+            start, end = map(int, movement_distance.groups())
+            if task.labels != ("units",) or not (0 <= start <= 100 and 0 <= end <= 100) or start == end:
+                return None
+            return _numeric_answers(task, (Fraction(abs(end - start)),), "number_line_distance")
+        for validator in (_validate_two_decompositions, _validate_fractional_square_tiling, _validate_final_count, _validate_counting_collections, _validate_shape_parts, _validate_shape_dimensions, _validate_make_ten_story, _validate_two_step_scaffold, _validate_subtraction_as_addition, _validate_place_value_trades, _validate_length_difference_story, _validate_collection_numerals, _validate_simple_unit_models, _validate_measurement_precision, _validate_power_estimate, _validate_measurement_lists,
                            _validate_elementary_stories, _validate_prompt_arithmetic,
                            _validate_roots_and_triangles, _validate_rate_and_division, _validate_simple_expression_structure,
                            _validate_written_expression,
@@ -6408,7 +6649,10 @@ def validate_authored(task: Task) -> Check | None:
             return _numeric_answers(task, (result,), "rational_geometry")
 
         comparison = re.fullmatch(
-            rf"(?:For the same whole, compare |Compare )({_NUMBER}) and ({_NUMBER}) using <, >, or =\.", prompt)
+            rf"(?:For the same whole, compare |Compare )({_NUMBER}) and ({_NUMBER}) using <, >, or =\.", prompt
+        ) or re.fullmatch(
+            rf"A blue ribbon is ({_NUMBER}) meter long and a red ribbon is ({_NUMBER}) meter long\. "
+            r"Compare the blue length to the red length using <, >, or =\.", prompt)
         equivalent = re.fullmatch(
             rf"Are ({_NUMBER}) and ({_NUMBER}) (?:equivalent|the same amount)\? Enter yes or no\.", prompt)
         match = comparison or equivalent
@@ -6661,6 +6905,21 @@ def validate_authored(task: Task) -> Check | None:
                              f"Prompt requires start {start}, step {step}, endpoint {stop}.")
 
     if task.kind == "number_line":
+        movement = (re.fullmatch(r"Start at (\d+) and move (\d+) units (right|left)\. "
+                                 r"Mark the start and landing point\.", prompt)
+                    or re.fullmatch(r"A robot starts at (\d+) and moves (\d+) units (right|left)\. "
+                                    r"Mark the start and landing point\.", prompt))
+        if movement:
+            start, distance = int(movement[1]), int(movement[2])
+            landing = start + distance if movement[3] == "right" else start - distance
+            if not distance or not 0 <= start <= 100 or not 0 <= landing <= 100:
+                return None
+            expected = (Fraction(start), Fraction(landing))
+            valid = (not task.partition and task.minimum == 0 and task.maximum == 100
+                     and task.denominator == 1 and len(task.values) == 2
+                     and set(task.values) == set(expected))
+            return Check("number_line_movement", valid,
+                         f"Prompt requires start {start} and landing point {landing}.")
         wholes = re.fullmatch(r"Represent (\d+) wholes in (thirds|fourths|fifths|sixths|eighths|tenths)\.", prompt)
         if wholes:
             denominator = {"thirds": 3, "fourths": 4, "fifths": 5, "sixths": 6, "eighths": 8, "tenths": 10}[wholes[2]]

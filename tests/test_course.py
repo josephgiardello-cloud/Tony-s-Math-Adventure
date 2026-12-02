@@ -1,5 +1,6 @@
 from dataclasses import replace
 from fractions import Fraction
+from itertools import product
 import json
 import os
 from pathlib import Path
@@ -10,7 +11,7 @@ from unittest.mock import patch
 
 from course_progress import CourseProgress, DAY, task_fingerprint
 from curriculum.assessments import source_fingerprint
-from curriculum.course import CourseLesson, Response, TASK_STAGES, Task, check, curve_coefficients, load_course
+from curriculum.course import CourseLesson, Response, TASK_STAGES, Task, check, curve_coefficients, incorrect_feedback, load_course
 from curriculum.quality import validate_lessons, witness
 from curriculum.extension_scope import ALGEBRA_I
 from curriculum.standards import LEAF_STANDARDS
@@ -174,6 +175,113 @@ class CourseContentTests(unittest.TestCase):
 
 
 class TaskAssessmentTests(unittest.TestCase):
+    def test_ruler_model_schema_and_fingerprints(self):
+        lesson = next(item for item in load_course() if item.id == "2.MD.A.4")
+        question = lesson.independent
+        self.assertTrue(check(question, Response(entries=["7", "4", "3"])))
+        self.assertFalse(check(question, Response(entries=["7", "4", "4"])))
+        altered = replace(question, ruler=("cm", 8, 4))
+        self.assertNotEqual(task_fingerprint(lesson, "independent"),
+                            task_fingerprint(replace(lesson, independent=altered), "independent"))
+        self.assertNotEqual(source_fingerprint(lesson), source_fingerprint(replace(lesson, independent=altered)))
+        old = replace(lesson, independent=replace(question, ruler=None))
+        progress = CourseProgress()
+        progress.record(old, "independent", True, witness(old.independent), now=1000)
+        self.assertIsNone(progress.evidence(lesson, "independent"))
+        fields = {"labels": ["A", "B", "difference"], "answers": ["7", "4", "3"],
+                  "answer_formats": ["numeral"] * 3}
+        for value in (None, {}, {"unit": "feet", "lengths": [7, 4]},
+                      {"unit": "cm", "lengths": [0, 4]}, {"unit": "cm", "lengths": [13, 4]},
+                      {"unit": "cm", "lengths": [True, 4]}, {"unit": "cm", "lengths": [7]},
+                      {"unit": "cm", "lengths": [7, 4], "extra": 1}):
+            with self.subTest(ruler=value), self.assertRaises(ValueError):
+                task(ruler=value, **fields)
+        with self.assertRaises(ValueError):
+            task(ruler={"unit": "cm", "lengths": [7, 4]}, labels=["A"], answers=["7"], answer_formats=["numeral"])
+
+    def test_clock_schema_and_fingerprints_track_hand_positions(self):
+        lesson = next(item for item in load_course() if item.id == "1.MD.B.3")
+        question = lesson.independent
+        self.assertTrue(check(question, Response(entries=["8", "30"])))
+        self.assertFalse(check(question, Response(entries=["9", "30"])))
+        self.assertFalse(check(question, Response(entries=["8", "3+27"])))
+        altered = replace(question, clock=(9, 30))
+        self.assertNotEqual(task_fingerprint(lesson, "independent"),
+                            task_fingerprint(replace(lesson, independent=altered), "independent"))
+        self.assertNotEqual(source_fingerprint(lesson), source_fingerprint(replace(lesson, independent=altered)))
+        fields = {"labels": ["hour", "minutes"], "answers": ["8", "30"],
+                  "answer_formats": ["numeral", "numeral"]}
+        for value in (None, [], [0, 30], [13, 30], [8, 15], [8, True], [8, 30, 1]):
+            with self.subTest(clock=value), self.assertRaises(ValueError):
+                task(clock=value, **fields)
+        with self.assertRaises(ValueError):
+            task(clock=[8, 30], labels=["hour"], answers=["8"], answer_formats=["numeral"])
+
+    def test_one_to_one_accepts_any_order_and_rejects_repeated_or_skipped_counts(self):
+        lesson = next(item for item in load_course() if item.id == "K.CC.B.4a")
+        for stage in ("guided", "independent", "application"):
+            question = lesson.task(stage)
+            size = len(question.answers)
+            for entries in product(range(size + 2), repeat=size):
+                expected = set(entries) == set(range(1, size + 1))
+                self.assertEqual(check(question, Response(entries=list(map(str, entries)))), expected)
+            for entries in (["-1"] * size, ["1.0"] * size, ["1+1"] * size, [""] * size):
+                self.assertFalse(check(question, Response(entries=entries)))
+            self.assertIn("do not skip or reuse", incorrect_feedback(question, Response(entries=["1"] * size)))
+
+    def test_one_to_one_schema_and_fingerprints(self):
+        lesson = next(item for item in load_course() if item.id == "K.CC.B.4a")
+        question = lesson.independent
+        unconstrained = replace(lesson, independent=replace(question, one_to_one=False))
+        self.assertNotEqual(task_fingerprint(lesson, "independent"), task_fingerprint(unconstrained, "independent"))
+        self.assertNotEqual(source_fingerprint(lesson), source_fingerprint(unconstrained))
+        fields = {"labels": ["A", "B", "C"], "answers": ["1", "2", "3"],
+                  "answer_formats": ["numeral"] * 3, "one_to_one": True}
+        self.assertTrue(check(task(**fields), Response(entries=["3", "1", "2"])))
+        for overrides in ({"one_to_one": "true"}, {"labels": ["A", "A", "C"]},
+                          {"answers": ["1", "1", "3"]}, {"answer_formats": ["any"] * 3},
+                          {"answer_multiples": [0, 0, 0]}, {"collection": ["xxx"]}):
+            with self.subTest(overrides=overrides), self.assertRaises(ValueError):
+                task(**dict(fields, **overrides))
+
+    def test_two_decompositions_accept_all_distinct_pairs_and_reject_duplicates(self):
+        question = next(item for item in load_course() if item.id == "K.OA.A.3").independent
+        for a in range(7):
+            for b in range(7):
+                for c in range(7):
+                    for d in range(7):
+                        expected = a + b == 6 and c + d == 6 and {a, b} != {c, d}
+                        self.assertEqual(check(question, Response(entries=list(map(str, (a, b, c, d))))), expected)
+        for entries in (["-1", "7", "2", "4"], ["0.0", "6", "2", "4"],
+                        ["1+1", "4", "0", "6"], ["", "6", "2", "4"]):
+            self.assertFalse(check(question, Response(entries=entries)))
+        self.assertIn("second pair", incorrect_feedback(question, Response(entries=["0", "6", "2", "3"])))
+        self.assertIn("whole-number numeral", incorrect_feedback(question, Response(entries=["0.0", "6", "2", "4"])))
+
+    def test_decomposition_schema_and_fingerprints_require_all_constraints(self):
+        current = next(item for item in load_course() if item.id == "K.OA.A.3")
+        question = current.independent
+        changed = replace(current, independent=replace(question, decomposition_total=None))
+        self.assertNotEqual(task_fingerprint(current, "independent"), task_fingerprint(changed, "independent"))
+        self.assertNotEqual(source_fingerprint(current), source_fingerprint(changed))
+        fields = {"labels": ["a", "b", "c", "d"], "answers": ["0", "6", "2", "4"],
+                  "answer_formats": ["numeral"] * 4, "decomposition_total": 6}
+        self.assertTrue(check(task(**fields), Response(entries=["6", "0", "4", "2"])))
+        for total in range(2, 11):
+            entries = ["0", str(total), "1", str(total - 1)]
+            self.assertTrue(check(task(**dict(fields, answers=entries, decomposition_total=total)),
+                                  Response(entries=entries)))
+        for invalid in (0, 1, 11, True, "6"):
+            with self.subTest(total=invalid), self.assertRaises(ValueError):
+                task(**dict(fields, decomposition_total=invalid))
+        for overrides in ({"answers": ["0", "6", "6", "0"]},
+                          {"answers": ["0", "6", "2", "3"]},
+                          {"answer_formats": ["any"] * 4},
+                          {"answer_multiples": [0, 0, 0, 0]},
+                          {"collection": ["x"]}):
+            with self.subTest(overrides=overrides), self.assertRaises(ValueError):
+                task(**dict(fields, **overrides))
+
     def test_numeric_entry_requires_every_field_and_accepts_exact_equivalents(self):
         question = task("entry", labels=["Fraction", "Integer"], answers=["3/4", "1200"])
         self.assertTrue(check(question, Response(entries=["0.75", "1,200"])))
@@ -260,6 +368,30 @@ class TaskAssessmentTests(unittest.TestCase):
             task("entry", labels=["count"], answers=["5.0"], answer_formats=["numeral"])
         with self.assertRaises(ValueError):
             task("entry", labels=["count"], answers=["5"], answer_formats=["numeral"], answer_denominators=[1])
+
+    def test_dollar_notation_requires_two_decimal_places_and_tracks_evidence(self):
+        lesson = next(item for item in load_course() if item.id == "2.MD.C.8")
+        question = lesson.independent
+        self.assertTrue(check(question, Response(entries=["0.50", "1.50"])))
+        self.assertTrue(check(question, Response(entries=["$0.50", "$1.50"])))
+        for entries in (["0.5", "1.50"], ["0.50", "1.5"], ["50", "1.50"],
+                        ["1/2", "1.50"], ["0.50", "1.05"]):
+            self.assertFalse(check(question, Response(entries=entries)))
+        for answer in ("0.00", "0.05", "1.00"):
+            field = task("entry", labels=["dollars"], answers=[answer], answer_formats=["dollars"])
+            self.assertTrue(check(field, Response(entries=[answer])))
+            self.assertFalse(check(field, Response(entries=[answer[:-1]])))
+        for answer in ("1", "1.5", "1.000", "-1.00", "1/2"):
+            with self.subTest(answer=answer), self.assertRaises(ValueError):
+                task("entry", labels=["dollars"], answers=[answer], answer_formats=["dollars"])
+        for stage in ("guided", "independent", "retention"):
+            current = lesson.task(stage)
+            previous = replace(lesson, **{stage: replace(current, answer_formats=())})
+            progress = CourseProgress()
+            progress.record(previous, stage, True, witness(previous.task(stage)), now=1000)
+            self.assertIsNone(progress.evidence(lesson, stage))
+        self.assertFalse(check(lesson.guided, Response(entries=["$23", "35"])))
+        self.assertFalse(check(lesson.retention, Response(entries=["35.0", "75"])))
 
     def test_expression_fields_preserve_grouping_and_accept_symbolic_answers(self):
         lesson = next(item for item in load_course() if item.id == "5.OA.A.2")
@@ -471,6 +603,25 @@ class TaskAssessmentTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             task("tiles", columns=10, rows=3, counts=[20, 7], blue_tens_rows="true")
 
+    def test_teen_construction_requires_a_ten_and_invalidates_old_independent_evidence(self):
+        current = next(item for item in load_course() if item.id == "K.NBT.A.1")
+        question = current.independent
+        self.assertTrue(check(question, witness(question)))
+        other_row = Response(cells={(x, 1): 1 for x in range(10)})
+        other_row.cells.update({(x, 0): 2 for x in range(4)})
+        self.assertTrue(check(question, other_row))
+        scattered = dict(other_row.cells)
+        scattered[(0, 1)], scattered[(0, 0)] = 2, 1
+        self.assertFalse(check(question, Response(cells=scattered)))
+        old = Task.from_data({
+            "kind": "entry", "prompt": "Write a place-value total.", "hint": "Keep the named unit fixed.",
+            "explanation": "The answers show extra ones and total value.",
+            "labels": ["14 = 10 + __", "10 ones and 8 extra ones"], "answers": ["4", "18"],
+        })
+        progress = CourseProgress()
+        progress.record(replace(current, independent=old), "independent", True, witness(old), now=1000)
+        self.assertIsNone(progress.evidence(current, "independent"))
+
     def test_tens_rows_invalidate_affected_fixed_evidence(self):
         cases = (
             ("1.NBT.C.4", "Show 23 plus 4 as tens and ones. Use BLUE for color 1, GOLD for color 2.",
@@ -677,11 +828,149 @@ class CourseWorkspaceTests(unittest.TestCase):
         self.tool.draw(self.surface)
         return current
 
+    def test_clock_face_draws_and_accepts_separate_time_fields(self):
+        from course_ui import BLUE, INK
+        question = next(item for item in load_course() if item.id == "1.MD.B.3").independent
+        current = self.show(question)
+        self.assertEqual(self.surface.get_at((380, 750))[:3], BLUE)
+        self.assertEqual(self.surface.get_at((295, 648))[:3], INK)
+        for index, value in enumerate(("8", "30")):
+            self.tool.pointer_down(self.tool.entry_rect(index).center)
+            self.tool.text_input(value)
+        self.tool.submit()
+        self.assertTrue(self.tool.solved)
+        self.assertTrue(self.profile.evidence(current, "independent").first_unaided)
+        self.show(replace(question, clock=(12, 0), answers=("12", "0")))
+        self.assertEqual(self.surface.get_at((380, 575))[:3], INK)
+        self.assertEqual(self.surface.get_at((380, 495))[:3], BLUE)
+
+    def test_ruler_model_draws_and_grades_all_three_lengths(self):
+        from course_ui import BLUE, GOLD, INK
+        question = next(item for item in load_course() if item.id == "2.MD.A.4").independent
+        current = self.show(question)
+        self.assertEqual(self.surface.get_at((300, 440))[:3], BLUE)
+        self.assertEqual(self.surface.get_at((300, 490))[:3], GOLD)
+        self.assertEqual(self.surface.get_at((160, 555))[:3], INK)
+        for index, value in enumerate(("7", "4", "3")):
+            self.tool.pointer_down(self.tool.entry_rect(index).center)
+            self.tool.text_input(value)
+        self.tool.submit()
+        self.assertTrue(self.tool.solved)
+        self.assertTrue(self.profile.evidence(current, "independent").first_unaided)
+
+    def test_money_fields_accept_keypad_dollar_notation(self):
+        question = next(item for item in load_course() if item.id == "2.MD.C.8").independent
+        current = self.show(question)
+        for index, value in enumerate(("0.50", "1.50")):
+            self.tool.pointer_down(self.tool.entry_rect(index).center)
+            for key in value:
+                self.tool.pointer_down(self.tool.buttons["key:" + key][0].center)
+        self.tool.submit()
+        self.assertTrue(self.tool.solved)
+        self.assertTrue(self.profile.evidence(current, "independent").first_unaided)
+
     def test_constructed_entry_and_mouse_keypad_submit_real_evidence(self):
         current = self.show(task())
         for key in ("3", "/", "4"):
             self.tool.pointer_down(self.tool.buttons["key:" + key][0].center)
         self.tool.pointer_down(self.tool.buttons["check"][0].center)
+        self.assertTrue(self.tool.solved)
+        self.assertTrue(self.profile.evidence(current, "independent").first_unaided)
+
+    def test_fractional_area_two_fields_and_assisted_retry(self):
+        question = next(item for item in load_course() if item.id == "5.NF.B.4b").independent
+        current = self.show(question)
+        self.tool.pointer_down(self.tool.entry_rect(0).center)
+        self.tool.text_input("90")
+        self.tool.pointer_down(self.tool.entry_rect(1).center)
+        self.tool.text_input("1")
+        self.tool.submit()
+        self.assertFalse(self.tool.solved)
+        self.assertIn(question.hint, self.tool.message)
+        self.assertIn("square units", self.tool.message)
+        self.tool.clear_field()
+        self.tool.text_input("2/5")
+        self.tool.submit()
+        self.assertTrue(self.tool.solved)
+        self.assertFalse(self.profile.evidence(current, "independent").first_unaided)
+
+    def test_two_decomposition_fields_and_assisted_retry(self):
+        question = next(item for item in load_course() if item.id == "K.OA.A.3").independent
+        current = self.show(question)
+        for index, value in enumerate(("0", "6", "6", "0")):
+            self.tool.pointer_down(self.tool.entry_rect(index).center)
+            self.tool.text_input(value)
+        self.tool.submit()
+        self.assertFalse(self.tool.solved)
+        self.assertIn("same counts", self.tool.message)
+        for index in (2, 3):
+            self.tool.pointer_down(self.tool.entry_rect(index).center)
+            self.tool.clear_field()
+            self.tool.text_input("3")
+        self.tool.submit()
+        self.assertTrue(self.tool.solved)
+        self.assertFalse(self.profile.evidence(current, "independent").first_unaided)
+
+    def test_kindergarten_mixed_category_counts_and_order(self):
+        lesson = next(item for item in load_course() if item.id == "K.MD.B.3")
+        current = self.show(lesson.independent)
+        for index, value in enumerate(("3", "2", "2")):
+            self.tool.pointer_down(self.tool.entry_rect(index).center)
+            self.tool.text_input(value)
+        self.tool.submit()
+        self.assertTrue(self.tool.solved)
+        self.assertTrue(self.profile.evidence(current, "independent").first_unaided)
+        current = self.show(lesson.application)
+        for index in (2, 1, 0):
+            row = self.tool.card_order.index(index)
+            self.tool.pointer_down(self.tool.card_rect(row).center)
+        self.tool.submit()
+        self.assertTrue(self.tool.solved)
+        self.assertTrue(self.profile.evidence(current, "independent").first_unaided)
+
+    def test_one_to_one_counting_in_desktop_workspace(self):
+        from course_ui import BLUE
+        question = next(item for item in load_course() if item.id == "K.CC.B.4a").independent
+        current = self.show(question)
+        for index in range(4):
+            rect = self.tool.entry_rect(index)
+            self.assertEqual(self.surface.get_at((rect.x + 14, rect.y - 35))[:3], BLUE)
+        for index, value in enumerate(("1", "2", "2", "4")):
+            self.tool.pointer_down(self.tool.entry_rect(index).center)
+            self.tool.text_input(value)
+        self.tool.submit()
+        self.assertFalse(self.tool.solved)
+        self.assertIn("do not skip or reuse", self.tool.message)
+        self.tool.pointer_down(self.tool.entry_rect(2).center)
+        self.tool.clear_field()
+        self.tool.text_input("3")
+        self.tool.submit()
+        self.assertTrue(self.tool.solved)
+        self.assertFalse(self.profile.evidence(current, "independent").first_unaided)
+
+    def test_grade_one_story_unknown_in_desktop_workspace(self):
+        question = next(item for item in load_course() if item.id == "1.OA.A.1").independent
+        current = self.show(question)
+        self.tool.text_input("2")
+        self.tool.submit()
+        self.assertFalse(self.tool.solved)
+        self.assertIn(question.hint, self.tool.message)
+        self.tool.clear_field()
+        self.tool.text_input("12")
+        self.tool.submit()
+        self.assertTrue(self.tool.solved)
+        self.assertFalse(self.profile.evidence(current, "independent").first_unaided)
+
+    def test_number_line_within_100_draws_and_accepts_markers(self):
+        question = next(item for item in load_course() if item.id == "2.MD.B.6").independent
+        current = self.show(question)
+        y = self.tool.work_area().centery
+        for value in (72, 80):
+            point = (self.tool.line_x(question, Fraction(value)), y)
+            self.tool.pointer_down(point)
+            self.tool.pointer_up(point)
+        self.assertEqual(set(self.tool.response.positions), {Fraction(72), Fraction(80)})
+        self.tool.submit()
         self.assertTrue(self.tool.solved)
         self.assertTrue(self.profile.evidence(current, "independent").first_unaided)
 
@@ -704,7 +993,7 @@ class CourseWorkspaceTests(unittest.TestCase):
                           round(430 + (y + .5) * 260 / rows))
                 self.assertEqual(self.surface.get_at(center)[:3], BLUE if cell == "x" else WHITE)
         self.tool.pointer_down(self.tool.entry_rect(0).center)
-        self.tool.text_input("8")
+        self.tool.text_input("5")
         self.tool.submit()
         self.assertTrue(self.tool.solved)
         self.assertTrue(self.profile.evidence(current, "independent").first_unaided)

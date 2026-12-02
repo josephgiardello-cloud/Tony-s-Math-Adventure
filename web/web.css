@@ -55,6 +55,9 @@ figure { margin: 1rem 0; }
 .diagram { width: 100%; max-width: 50rem; height: auto; background: white; }
 .graph, .number-line { display: block; width: 100%; max-width: 36rem; height: auto; color: var(--ink); }
 svg text { fill: currentColor; font: 12px Arial, sans-serif; }
+.ruler { display: block; }
+.ruler text { fill: var(--ink); font: 1rem Arial, sans-serif; }
+.ruler .strip-label { font-weight: bold; }
 .gridline { stroke: var(--line); stroke-width: 1; }
 .math-line { fill: none; stroke: var(--ink); stroke-width: 3; }
 .marker { fill: var(--ink); stroke: var(--paper); stroke-width: 1; }

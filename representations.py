@@ -3,13 +3,32 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from fractions import Fraction
-from math import floor
+from math import cos, floor, pi, sin
 from typing import MutableMapping
 
 from manipulatives import BaseTenBoard, FractionStrip, FractionStripBoard
 
 Coordinate = int | float | Fraction
 Cell = tuple[int, int]
+
+
+def clock_point(position: float, radius: float, center: tuple[float, float]) -> tuple[float, float]:
+    angle = position * pi / 6 - pi / 2
+    return center[0] + cos(angle) * radius, center[1] + sin(angle) * radius
+
+
+def clock_hands(hour: int, minute: int, radius: float, center: tuple[float, float]) -> tuple[tuple[float, float], tuple[float, float]]:
+    return (clock_point(hour % 12 + minute / 60, radius * .48, center),
+            clock_point(minute / 5, radius * .78, center))
+
+
+def number_axis_labels(minimum: int, maximum: int) -> tuple[int, ...]:
+    span = maximum - minimum
+    step = next(size for size in (1, 2, 5, 10, 20, 50, 100, 200) if span <= size * 12)
+    interior = (value for value in range(minimum + 1, maximum)
+                if value % step == 0 and 2 * (value - minimum) >= step
+                and 2 * (maximum - value) >= step)
+    return (minimum, *interior, maximum)
 
 
 def _new_cells() -> MutableMapping[Cell, int]:

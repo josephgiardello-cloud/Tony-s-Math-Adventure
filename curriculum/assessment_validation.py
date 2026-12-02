@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 from fractions import Fraction
+import math
+import re
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -10,12 +12,150 @@ if TYPE_CHECKING:
 
 def validate(problem: Assessment) -> None:
     task, p, family = problem.task, problem.parameters, problem.family
+    if family == "fraction_compare":
+        a, b, c, d = p
+        expected = "<" if a*d < c*b else ">" if a*d > c*b else "="
+        if task.kind != "entry" or task.answers != (expected,):
+            raise ValueError(f"Independent mathematics check failed: {problem.lesson_id}/{problem.stage}")
+        return
     answers = tuple(Fraction(value) for value in task.answers)
     valid = False
     if family == "count":
         valid = task.kind == "sequence" and task.sequence == tuple(p[0]+i for i in range(6))
+    elif family == "number_line_move":
+        start, distance, direction = p
+        end = start + distance if direction == 0 else start - distance
+        if problem.stage == "retention":
+            valid = task.kind == "entry" and answers == (Fraction(abs(end - start)),)
+        else:
+            valid = (task.kind == "number_line" and task.minimum == 0 and task.maximum == 100
+                     and task.denominator == 1 and len(task.values) == 2
+                     and set(task.values) == {Fraction(start), Fraction(end)})
     elif family == "teen":
-        valid = task.kind == "tiles" and task.columns == 10 and task.rows == 2 and task.counts == (10, p[0]-10)
+        n, = p
+        if problem.stage == "independent":
+            match = re.fullmatch(r"Build (\d+) counters\. Paint one full BLUE row for ten and the extra ones GOLD\.", task.prompt)
+            valid = (11 <= n <= 19 and match is not None and int(match[1]) == n and task.kind == "tiles"
+                     and task.columns == 10 and task.rows == 2 and task.counts == (10, n-10)
+                     and task.blue_tens_rows and task.layout == "rectangle" and not task.dynamic_grid
+                     and not task.vertical_split and not task.row_counts and not task.column_counts)
+        elif problem.stage == "application":
+            match = re.fullmatch(r"Tony has (\d+) shells\. He packs 10 in a box\. How many shells are outside the box\?", task.prompt)
+            valid = (11 <= n <= 19 and match is not None and int(match[1]) == n and task.kind == "entry"
+                     and task.labels == ("shells outside",) and answers == (Fraction(n-10),))
+        elif problem.stage == "retention":
+            match = re.fullmatch(r"Complete the teen number: (\d+) = 10 \+ __\.", task.prompt)
+            valid = (11 <= n <= 19 and match is not None and int(match[1]) == n and task.kind == "entry"
+                     and task.labels == ("extra ones",) and answers == (Fraction(n-10),))
+    elif family == "half_hour_clock":
+        hour, minute = p
+        if problem.stage == "retention":
+            match = re.fullmatch(r"Write (?:(\d+) o'clock|half past (\d+)) as an hour and minutes in the two boxes\.", task.prompt)
+            valid = (match is not None and
+                     ((int(match[1]), 0) if match[1] else (int(match[2]), 30)) == (hour, minute)
+                     and not task.clock)
+        else:
+            prompt = ("The garden opens when this clock shows its opening time. Enter the hour and the minutes in the two boxes."
+                      if problem.stage == "application" else "Read the clock. Enter the hour and the minutes in the two boxes.")
+            valid = task.prompt == prompt and task.clock == (hour, minute)
+        valid = (valid and task.kind == "entry" and 1 <= hour <= 12 and minute in (0, 30)
+                 and task.labels == ("hour", "minutes") and task.answer_formats == ("numeral", "numeral")
+                 and answers == (Fraction(hour), Fraction(minute)))
+    elif family == "ruler_difference":
+        unit_code, a, b = p
+        unit = ("cm", "inches")[unit_code] if unit_code in (0, 1) else ""
+        longer, shorter = max(a, b), min(a, b)
+        if problem.stage == "retention":
+            match = re.fullmatch(r"A rope is (\d+) (cm|inches) long and is (\d+) (cm|inches) longer than a cord\. How long is the cord\?", task.prompt)
+            valid = (match is not None and (int(match[1]), match[2], int(match[3]), match[4])
+                     == (longer, unit, longer-shorter, unit) and task.ruler is None
+                     and task.labels == (unit,) and answers == (Fraction(shorter),))
+        else:
+            prompt = ("Tony needs to compare two strips for a trail marker. Measure A and B on the ruler and enter both lengths and their difference."
+                      if problem.stage == "application" else
+                      "Measure strips A and B on the ruler. Enter both lengths and the difference between them.")
+            valid = (task.prompt == prompt and task.ruler == (unit, a, b)
+                     and task.labels == (f"A ({unit})", f"B ({unit})", f"difference ({unit})")
+                     and task.answer_formats == ("numeral",) * 3
+                     and answers == (Fraction(a), Fraction(b), Fraction(longer-shorter)))
+        valid = valid and task.kind == "entry" and unit_code in (0, 1) and 1 <= shorter < longer <= 12
+    elif family == "coin_money":
+        patterns = {
+            "independent": r"Count (.+)\. How many cents is that\?",
+            "application": r"Tony has (.+)\. He spends (\d+) cents at the market\. How many cents remain\?",
+            "retention": r"Write the value of (.+) in dollars\.",
+        }
+        pattern = patterns.get(problem.stage)
+        match = re.fullmatch(pattern, task.prompt) if pattern else None
+        counts = {"quarter": 0, "dime": 0, "nickel": 0, "penny": 0}
+        names = {"quarter": "quarter", "quarters": "quarter", "dime": "dime", "dimes": "dime",
+                 "nickel": "nickel", "nickels": "nickel", "penny": "penny", "pennies": "penny"}
+        parsed = match is not None
+        if match:
+            for item in match[1].split(", "):
+                coin = re.fullmatch(r"(\d+) (quarter|quarters|dime|dimes|nickel|nickels|penny|pennies)", item)
+                if not coin:
+                    parsed = False
+                    break
+                amount, name = int(coin[1]), names[coin[2]]
+                if not amount or counts[name] or (amount == 1) != (coin[2] == name):
+                    parsed = False
+                    break
+                counts[name] = amount
+        total = 25*counts["quarter"] + 10*counts["dime"] + 5*counts["nickel"] + counts["penny"]
+        valid = (parsed and tuple(counts.values()) == p and task.kind == "entry"
+                 and 10 <= total <= 119 and sum(count > 0 for count in p) >= 2)
+        if problem.stage == "application" and match:
+            price = int(match[2])
+            valid = (valid and price == (total if sum(p) % 4 == 0 else total // 2)
+                     and task.labels == ("cents remaining",) and task.answer_formats == ("numeral",)
+                     and answers == (Fraction(total-price),))
+        elif problem.stage == "independent":
+            valid = valid and task.labels == ("cents",) and task.answer_formats == ("numeral",) and answers == (Fraction(total),)
+        elif problem.stage == "retention":
+            valid = (valid and task.labels == ("dollars ($)",) and task.answer_formats == ("dollars",)
+                     and answers == (Fraction(total, 100),))
+    elif family == "two_step_story":
+        start, first, second = p
+        noun = {"independent": "stickers", "application": "seeds", "retention": "buttons"}.get(problem.stage)
+        action1 = "added" if first > 0 else "taken away"
+        action2 = "added" if second > 0 else "taken away"
+        changes = rf"(\d+) are {action1}, then (\d+) are {action2}\."
+        if noun and problem.stage == "retention":
+            pattern = (rf"Tony starts with some {noun}\. {changes} At the end there are (\d+) {noun}\. "
+                       rf"How many {noun} did Tony start with\?")
+            match = re.fullmatch(pattern, task.prompt)
+            valid = (match is not None and tuple(map(int, match.groups())) == (abs(first), abs(second), start+first+second)
+                     and task.labels == ("at first",) and answers == (Fraction(start),))
+        elif noun:
+            opening = r"At the garden there are (\d+) seeds\." if problem.stage == "application" else r"Tony starts with (\d+) stickers\."
+            match = re.fullmatch(rf"{opening} {changes} How many {noun} are there now\?", task.prompt)
+            valid = (match is not None and tuple(map(int, match.groups())) == (start, abs(first), abs(second))
+                     and task.labels == ("at the end",) and answers == (Fraction(start+first+second),))
+        valid = (valid and task.kind == "entry" and first != 0 and second != 0
+                 and 0 <= start <= 100 and 0 <= start+first <= 100 and 0 <= start+first+second <= 100)
+    elif family == "word_problem":
+        kind, a, b = p
+        noun = {"independent": "sticker", "application": "shell", "retention": "button"}.get(problem.stage)
+        plural = noun + "s" if noun is not None else ""
+        item = noun if a == 1 else plural
+        verb = "was" if a == 1 else "were"
+        patterns = (
+            (rf"There {verb} (\d+) {item}\. Some more were added, making (\d+)\. How many were added\?",
+             (a, a+b), "added"),
+            (rf"Some {plural} were on a table\. (\d+) {verb} taken away and (\d+) remained\. How many were there at first\?",
+             (a, b), "at first"),
+            (rf"One box has (\d+) {plural}\. Another has (\d+)\. How many more are in the first box\?",
+             (a+b, a), "more"),
+            (rf"There were (\d+) {plural}\. Some were taken away, leaving (\d+)\. How many were taken away\?",
+             (a+b, a), "taken away"),
+        )
+        if noun is not None and 0 <= kind < len(patterns):
+            pattern, expected_givens, label = patterns[kind]
+            match = re.fullmatch(pattern, task.prompt)
+            valid = (task.kind == "entry" and task.labels == (label,) and match is not None
+                     and tuple(map(int, match.groups())) == expected_givens and len(answers) == 1
+                     and (answers[0] - a == b if kind == 1 else answers[0] + a == a + b))
     elif family in ("binary", "decimal"):
         op, a, b = p
         if task.kind == "tiles":
@@ -33,6 +173,13 @@ def validate(problem: Assessment) -> None:
     elif family == "fraction_model":
         n, d = p
         valid = task.kind == "tiles" and task.columns == d and task.rows == 1 and task.counts == (n,)
+    elif family == "fraction_area":
+        a, b, c, d = p
+        side_product = Fraction(a, b) * Fraction(c, d)
+        tile_denominator = math.lcm(b, d)
+        valid = (task.kind == "entry" and len(answers) == 2
+                 and answers[0] == side_product * tile_denominator**2
+                 and answers[1] == side_product)
     elif family == "equivalent":
         n, d, target = p
         valid = len(answers) == 1 and answers[0]*d == n*target

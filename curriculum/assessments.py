@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from fractions import Fraction
 from functools import lru_cache
 import hashlib
+import math
 import random
 
 from .course import CourseLesson, TASK_STAGES, Task
@@ -26,26 +27,38 @@ class Binding:
 BINDINGS = {
     "K.CC.A.2": Binding("count", "54e3f813f52d52bd790b75ea3b8f07de6952b9d8a95379df57913f68addbd2c8", ((43,), (37,), (91,), (48,), (79,), (67,))),
     "K.OA.A.5": Binding("binary", "4eb98d8d0b78cf8e9510444374f18f584664830c8f4de008f425c16a99757e9c", ((0,4,1),(1,5,2),(0,2,1),(1,4,2),(0,3,2),(0,1,3),(1,5,1),(0,2,2))),
-    "K.NBT.A.1": Binding("teen", "6dee3d3c7d499bc52dcc59a2af8c9b585290f757ac0030ab651102b539cbfc1a", ((15,),(16,),(14,),(18,),(19,),(17,))),
+    "K.NBT.A.1": Binding("teen", "745179126e7a29d2575f69adb39ac36d470425e4780b5e7595ac7869aa61ac73", ((14,),(15,),(16,),(18,))),
+    "1.OA.A.1": Binding("word_problem", "fd4a5da9d80163354dd0bc958ea1ffd10f45fa3e9725f5908762570ac7c5b31a",
+                        ((0,8,3),(0,8,5),(1,5,7),(2,4,5),(3,8,6),(0,6,4))),
+    "1.MD.B.3": Binding("half_hour_clock", "b5295268103f6dfebc4747324958c3fb74e4bec1cf977786bad82bab63c6dbb9",
+                        ((4,30),(3,0),(7,30),(8,30),(11,0),(2,30),(10,30))),
     "1.OA.C.6": Binding("binary", "b7ce09a3cb563e85693c2a4f1f3ebe213765ccfd72df9533ed3b7291304ea298", ((1,13,5),(1,18,6),(1,19,3),(0,13,4),(1,19,5),(0,12,6),(0,16,3),(0,9,8),(1,16,7))),
     "1.NBT.C.4": Binding("binary", "991d19bb693923c637149f03c4a4c832c377a8264d16afddc91d83193ce41290", ((0,59,6),(0,28,5),(0,46,7),(0,34,20),(0,61,30),(0,23,4),(0,37,8),(0,58,6))),
     "1.NBT.C.5": Binding("binary", "2a403661961189bfe2fe1ab97f7f98a48f843d5304d942d28bf9cbbe0846ed0b", ((0,36,10),(1,36,10),(0,47,10),(1,62,10),(0,35,10),(1,89,10),(0,48,10),(0,58,10),(1,58,10),(1,68,10),(0,62,10),(1,64,10))),
     "1.NBT.C.6": Binding("binary", "e3e4dbc57a66abc877b88a36f92bd78739b4d0edec24779c823cb026230a0912", ((1,90,60),(1,70,30),(1,80,50),(1,90,20),(1,60,60),(1,50,20),(1,40,10),(1,80,70))),
+    "2.OA.A.1": Binding("two_step_story", "48f4552eb1d9640ebd50757f3f1a3dfa059e8939e87a7bb8e392e8a3b6cf69fb",
+                        ((38,16,-9),(26,12,-9),(28,-9,15),(26,18,-7),(28,-9,6))),
     "2.OA.B.2": Binding("binary", "7ab4abadc136fd74dc2f823c297c33c8f952fef9beaeb516e6e14ee9c2fed354", ((0,9,8),(0,8,7),(0,6,9),(0,7,6),(0,9,7),(0,5,8),(0,4,9),(0,6,6))),
     "2.NBT.B.5": Binding("binary", "05e3919b989be665afff2f73a868589581bd9d82862a417bc26c1a9e3bdc5145", ((1,63,28),(1,63,23),(1,86,22),(0,12,4),(1,18,5),(0,40,23),(0,64,22),(1,76,38),(0,47,26),(0,52,29),(1,61,27),(0,38,45),(1,72,36),(0,48,27),(1,63,26))),
     "2.NBT.B.7": Binding("binary", "654970393c4cabc8630b9867c4bbf68c57cb4cec86a5efa2522ffaa9cc87529c", ((0,326,158),(0,368,457),(0,584,239),(1,603,275),(1,742,368),(0,475,268),(0,519,386),(1,900,456),(1,731,285))),
+    "2.MD.A.4": Binding("ruler_difference", "0422540f0b4770788177ccac8718decdf31805641e27194651fe704a378c1123", ((0,7,4),(1,12,5))),
+    "2.MD.B.6": Binding("number_line_move", "b5ecbc50028894332b632b650ea9589b04d130d68f628c82be83afd310f17265", ((31,12,0),(72,8,0),(90,6,1),(9,5,1),(12,7,1),(3,4,0),(7,4,0),(3,8,0),(0,10,0),(10,10,0))),
+    "2.MD.C.8": Binding("coin_money", "9c7faf49a34d4a58f00777d2e1ac1c11288607d69f64523c5c81d911620d0671", ((0,3,0,2),(0,2,0,3),(1,0,2,0),(1,2,1,0),(1,0,1,0))),
     "3.OA.A.1": Binding("multiply", "6e347530a99dd22e36f315663737787aa02b1a08a74cc2de4982300344061e27", ((4,6),(3,4),(5,5),(7,2))),
     "3.OA.A.2": Binding("divide", "a277b0e8a5485e5a734cd3aa3dd8b2a2332aef46e7b7b425f3256ae564b6d25b", ((35,5),(56,7),(77,7),(60,6),(56,8))),
     "3.NF.A.1": Binding("fraction_model", "f8351ca5550139a64a65e29ee1f803daf2e3d0a41c7a8fbdbb631abdc2840f53", ((3,8),(1,8),(3,4),(1,6),(5,8),(2,3))),
+    "3.NF.A.3d": Binding("fraction_compare", "401914a8ae3a3df1f710920b3dcb303af0130b43d381fb011b875324da6284d5", ((2,6,5,6),(1,4,1,8),(2,8,5,8),(2,3,2,8),(3,4,3,8),(3,6,4,6))),
     "3.MD.C.7b": Binding("area", "957d834c3fb0b5909124ee44edc746b2f60083a638e6be7191921ad5b648eedc", ((6,4),(3,4),(7,4),(5,3),(2,2),(6,8),(6,3),(6,5))),
     "4.NBT.B.4": Binding("binary", "b64e533ee71997d3dfb51d062a70a72788d47bcee8054201e16087be97fa2e3c", ((0,3648,2579),(0,4786,2957),(1,8003,2468))),
     "4.NBT.B.5": Binding("multiply", "a41f1b519f62362d0a0e1fead257e22c93ef92e8315515de9df2ff10e5fee31f", ((23,14),(2314,4),(3105,6),(27,34),(46,25))),
     "4.NF.A.1": Binding("equivalent", "60b7673232ec56aa97381f50ef1c9aaabe373c5d1cf22ba476f548e689c1fb01", ((3,5,10),(1,2,4),(2,3,6),(3,4,8),(4,10,100))),
+    "4.NF.A.2": Binding("fraction_compare", "3e811e1c18ea65e7a5ceb0ffab53cc267ec430d161c5949044121cc82bc98fd3", ((1,2,2,6),(2,3,5,6),(3,4,2,3),(3,5,7,10),(5,8,3,4),(5,6,3,4))),
     "4.NF.B.3a": Binding("fraction_add", "c554c02036f1f1954a362a4e7731fc44d8156295e982ae054d4f6d95193eb4aa", ((0,1,6,4,6),(0,2,8,3,8),(1,7,10,2,10),(0,4,6,1,6),(1,7,8,3,8))),
     "4.MD.A.3": Binding("rectangle", "52292553a557f2c1749121b97ad52a2ec456f44c3aca1cdf02401fe235e91de6", ((8,3),(9,4),(3,4),(5,5),(3,7))),
     "5.NBT.B.7": Binding("decimal", "e9b3dae67c5d2d150ee7ea6a373419da03abc9229f3e9f45f07f5ce56cf75002", ((0,235,140),(0,428,135),(1,800,347))),
     "5.NF.A.1": Binding("fraction_add", "0c15fc9dfc9ba0c02c423fc74d544f0bec40f2751d000d394220dc761b8a3760", ((0,2,3,3,4),(0,1,3,1,4),(1,5,6,1,4),(0,3,2,2,3),(1,9,4,5,8))),
     "5.NF.B.4a": Binding("fraction_times", "8621e01d1f2c38f976ae9d71445de84ddac507049d6542047625b32dc7cfa585", ((3,5,6),(2,3,4),(3,5,2),(1,4,6),(2,7,3))),
+    "5.NF.B.4b": Binding("fraction_area", "ce2e9aacf1b0a288c19ce7dea1b9f5600bc329841b866f51fc1223af98bc75b8", ((1,2,1,4),(1,2,2,3),(1,2,3,4),(2,3,3,5),(2,5,1,3),(4,10,5,10))),
     "5.MD.C.5b": Binding("volume", "fba8943ef4386572215a06341009244cbba1a2eeacec79f892f50e4ccc698b9b", ((4,2,3),(3,2,2),(5,3,4),(2,3,4),(1,3,4))),
     "6.RP.A.3b": Binding("rate", "69476f12500f23e23a9ff42e66f3789bb9ccb1ea1f4513f1475d750b2e1321f6", ((3,18),(4,6),(3,150),(7,14),(4,24))),
     "6.NS.A.1": Binding("fraction_divide", "bb7b2361c8be368cd706be21236faaa9b97b84dab0e1a6ffecd63c39b63b57f9", ((3,4,1,8),(3,2,1,4),(2,3,4,5),(5,6,1,3),(3,5,9,10))),
@@ -62,10 +75,18 @@ BINDINGS = {
 
 SCOPES = {
     "count": "consecutive counting within 100",
+    "number_line_move": "whole-number start and landing points and distances within 100, with steps of 1 through 12",
+    "word_problem": "joining, separating and comparing stories within 20 with selected unknown starts, changes and differences",
+    "two_step_story": "two successive additions or subtractions within 100, with unknown final or starting amounts",
+    "half_hour_clock": "reading analog clocks and converting worded whole-hour and half-hour times",
+    "coin_money": "mixed coin totals, dollar notation and spending from those totals",
+    "ruler_difference": "reading two aligned strips on a whole-unit ruler and comparing or finding a missing length",
     "binary": "addition and subtraction in the lesson's grade-level number range",
-    "teen": "constructing one ten and extra ones",
+    "teen": "constructing a full ten and extra ones, interpreting a story, and recording a missing addend",
     "multiply": "whole-number products", "divide": "whole-number equal sharing and grouping",
     "fraction_model": "constructing proper fractions with equal-part strips",
+    "fraction_compare": "proper fractions of the same whole; grade 3 uses unequal shared-numerator or shared-denominator pairs, grade 4 uses different numerators and denominators up to 12 with a supported common unit or half benchmark",
+    "fraction_area": "proper fractional rectangle sides tiled with square units, counting tiles and calculating area",
     "area": "area of a single rectangle", "rectangle": "rectangle area and perimeter",
     "equivalent": "equivalent fractions with supported denominators",
     "fraction_add": "fraction addition and nonnegative subtraction",
@@ -97,10 +118,25 @@ def source_fingerprint(lesson: CourseLesson) -> str:
                       for stage in TASK_STAGES if lesson.task(stage).answer_multiples)
     if multiples:
         signature += repr(("answer_multiples", multiples))
+    decompositions = tuple((stage, lesson.task(stage).decomposition_total)
+                           for stage in TASK_STAGES if lesson.task(stage).decomposition_total is not None)
+    if decompositions:
+        signature += repr(("decomposition_total", decompositions))
+    one_to_one = tuple(stage for stage in TASK_STAGES if lesson.task(stage).one_to_one)
+    if one_to_one:
+        signature += repr(("one_to_one", one_to_one))
     collections = tuple((stage, lesson.task(stage).collection)
                         for stage in TASK_STAGES if lesson.task(stage).collection)
     if collections:
         signature += repr(("collection", collections))
+    clocks = tuple((stage, lesson.task(stage).clock)
+                   for stage in TASK_STAGES if lesson.task(stage).clock)
+    if clocks:
+        signature += repr(("clock", clocks))
+    rulers = tuple((stage, lesson.task(stage).ruler)
+                   for stage in TASK_STAGES if lesson.task(stage).ruler)
+    if rulers:
+        signature += repr(("ruler", rulers))
     order_dependencies = tuple((stage, lesson.task(stage).order_dependencies)
                                for stage in TASK_STAGES if lesson.task(stage).order_dependencies)
     if order_dependencies:
@@ -140,6 +176,22 @@ def mathematical_key(family: str, values: Parameters) -> str:
     elif family == "fraction_divide":
         a, b, c, d = values
         canonical = (Fraction(a, b), Fraction(c, d))
+    elif family in ("fraction_compare", "fraction_area"):
+        a, b, c, d = values
+        canonical = tuple(sorted((Fraction(a, b), Fraction(c, d))))
+    elif family == "number_line_move":
+        start, distance, direction = values
+        end = start + distance if direction == 0 else start - distance
+        canonical = tuple(sorted((start, end)))
+    elif family == "ruler_difference":
+        _, a, b = values
+        canonical = tuple(sorted((a, b)))
+    elif family == "word_problem":
+        _, a, b = values
+        canonical = tuple(sorted((a, b)))
+    elif family == "two_step_story":
+        start, first, second = values
+        canonical = (start, *sorted((first, second)))
     elif family == "signed_sum":
         a, b, c, d = values
         canonical = tuple(sorted((Fraction(a, d), Fraction(b, d), Fraction(c, d))))
@@ -159,8 +211,32 @@ def _raw_parameters(key: str) -> tuple[Parameters, ...]:
     family = BINDINGS[key].family
     if family == "count":
         return tuple((start,) for start in range(2, 95))
+    if family == "number_line_move":
+        return tuple((start, distance, direction) for start in range(101)
+                     for distance in range(1, 13) for direction in (0, 1)
+                     if 0 <= (start + distance if direction == 0 else start - distance) <= 100)
     if family == "teen":
         return tuple((n,) for n in range(11, 20))
+    if family == "half_hour_clock":
+        return tuple((hour, minute) for hour in range(1, 13) for minute in (0, 30))
+    if family == "ruler_difference":
+        return tuple(((longer + shorter) % 2, longer, shorter) if longer % 2
+                     else ((longer + shorter) % 2, shorter, longer)
+                     for longer in range(2, 13) for shorter in range(1, longer))
+    if family == "coin_money":
+        return tuple((q, d, n, p) for q in range(4) for d in range(4)
+                     for n in range(3) for p in range(5)
+                     if sum(count > 0 for count in (q, d, n, p)) >= 2
+                     and 10 <= 25*q + 10*d + 5*n + p <= 119)
+    if family == "word_problem":
+        return tuple((int(hashlib.sha256(f"{a}:{b}".encode()).hexdigest()[:8], 16) % 4, a, b)
+                     for a in range(1, 11) for b in range(a, 21-a))
+    if family == "two_step_story":
+        return tuple((start, first, second)
+                     for start in range(12, 90, 7)
+                     for first in (-15, -12, -9, -6, -3, 3, 6, 9, 12, 15)
+                     for second in (-15, -12, -9, -6, -3, 3, 6, 9, 12, 15)
+                     if 0 <= start + first <= 100 and 0 <= start + first + second <= 100)
     if family in ("binary", "decimal"):
         if key == "K.OA.A.5":
             a_values, b_values, limit, operations = range(6), range(6), 5, (0, 1)
@@ -193,6 +269,18 @@ def _raw_parameters(key: str) -> tuple[Parameters, ...]:
     denominators = (2, 3, 4, 5, 6, 8, 10, 12)
     if family == "fraction_model":
         return tuple((n, d) for d in (2, 3, 4, 6, 8) for n in range(1, d))
+    if family == "fraction_compare":
+        choices = (2, 3, 4, 6, 8) if key == "3.NF.A.3d" else denominators
+        return tuple((a, b, c, d) for b in choices for a in range(1, b)
+                     for d in choices for c in range(1, d)
+                     if (a, b) != (c, d)
+                     and ((a == c or b == d) if key == "3.NF.A.3d" else
+                          (a != c and b != d and
+                           (any(t % b == 0 and t % d == 0 for t in denominators + (100,))
+                            or (2*a-b)*(2*c-d) <= 0))))
+    if family == "fraction_area":
+        return tuple((a, b, c, d) for b in range(2, 7) for a in range(1, b)
+                     for d in range(2, 7) for c in range(1, d) if math.lcm(b, d) <= 12)
     if family == "equivalent":
         return tuple((n, d, target) for d in denominators for n in range(1, d)
                      for target in denominators if target > d and target % d == 0)
@@ -250,6 +338,19 @@ def parameter_pool(key: str) -> tuple[Parameters, ...]:
     binding = BINDINGS[key]
     blocked = {mathematical_key(binding.family, p) for p in binding.excluded}
     unique = {mathematical_key(binding.family, p): p for p in _raw_parameters(key)}
+    if binding.family == "fraction_compare":
+        for signature, p in unique.items():
+            a, b, c, d = p
+            want_less = int(signature[-1], 16) % 2 == 0
+            if (a*d < c*b and not want_less) or (a*d > c*b and want_less):
+                unique[signature] = (c, d, a, b)
+    if binding.family == "number_line_move":
+        for signature, p in unique.items():
+            start, distance, direction = p
+            want_right = int(signature[-1], 16) % 2 == 0
+            if (direction == 0) != want_right:
+                end = start + distance if direction == 0 else start - distance
+                unique[signature] = (end, distance, 1 - direction)
     return tuple(p for signature, p in unique.items() if signature not in blocked)
 
 
@@ -274,11 +375,117 @@ def _render(family: str, p: Parameters, stage: str, grade: int) -> Task:
                               "hint": "Keep the starting number, then add one each time.",
                               "explanation": f"The sequence starts at {start} and ends at {start+5}.",
                               "start": start, "stop": start+5, "step": 1})
+    if family == "number_line_move":
+        start, distance, direction = p
+        end = start + distance if direction == 0 else start - distance
+        if stage == "retention":
+            return _entry(f"A robot moved from marker {start} to marker {end}. How many units did it move?",
+                          "Find the difference between the two marker numbers.", ("units",), (distance,))
+        motion = "right" if direction == 0 else "left"
+        prompt = (f"A robot starts at {start} and moves {distance} units {motion}. Mark the start and landing point."
+                  if app else f"Start at {start} and move {distance} units {motion}. Mark the start and landing point.")
+        return Task.from_data({"kind": "number_line", "prompt": prompt,
+                               "hint": f"Find the starting point, then count equal steps to the {motion}.",
+                               "explanation": f"Moving {distance} units {motion} from {start} lands at {end}.",
+                               "minimum": 0, "maximum": 100, "denominator": 1,
+                               "values": [str(start), str(end)]})
     if family == "teen":
         n, = p
-        return Task.from_data({"kind": "tiles", "prompt": f"Pack {n} counters: ten BLUE counters and the extra ones in GOLD.",
-                              "hint": "Make one full ten, then count the extra ones.",
-                              "explanation": f"{n} is 10 and {n-10}.", "columns": 10, "rows": 2, "counts": [10, n-10]})
+        if stage == "independent":
+            return Task.from_data({"kind": "tiles",
+                                   "prompt": f"Build {n} counters. Paint one full BLUE row for ten and the extra ones GOLD.",
+                                   "hint": "Make a full row of ten, then count on to the total.",
+                                   "explanation": f"{n} is 10 and {n-10}.", "columns": 10, "rows": 2,
+                                   "counts": [10, n-10], "blue_tens_rows": True})
+        if app:
+            return _entry(f"Tony has {n} shells. He packs 10 in a box. How many shells are outside the box?",
+                          "Take the ten in the box away from the total.", ("shells outside",), (n-10,))
+        return _entry(f"Complete the teen number: {n} = 10 + __.",
+                      "Think of the extra ones after one group of ten.", ("extra ones",), (n-10,))
+    if family == "half_hour_clock":
+        hour, minute = p
+        hint = "Use the hour already passed by the short hand; 12 on the long hand means 00 and 6 means 30."
+        if stage == "retention":
+            wording = f"half past {hour}" if minute else f"{hour} o'clock"
+            prompt = f"Write {wording} as an hour and minutes in the two boxes."
+        else:
+            prompt = ("The garden opens when this clock shows its opening time. Enter the hour and the minutes in the two boxes."
+                      if app else "Read the clock. Enter the hour and the minutes in the two boxes.")
+        data = {"kind": "entry", "prompt": prompt, "hint": hint,
+                "explanation": f"The time is {hour}:{minute:02d}.", "labels": ["hour", "minutes"],
+                "answers": [str(hour), str(minute)], "answer_formats": ["numeral", "numeral"]}
+        if stage != "retention":
+            data["clock"] = [hour, minute]
+        return Task.from_data(data)
+    if family == "ruler_difference":
+        unit_code, a, b = p
+        unit = ("cm", "inches")[unit_code]
+        longer, shorter = max(a, b), min(a, b)
+        if stage == "retention":
+            return _entry(f"A rope is {longer} {unit} long and is {longer-shorter} {unit} longer than a cord. How long is the cord?",
+                          "The cord plus the difference equals the rope's length.", (unit,), (shorter,))
+        prompt = ("Tony needs to compare two strips for a trail marker. Measure A and B on the ruler and enter both lengths and their difference."
+                  if app else "Measure strips A and B on the ruler. Enter both lengths and the difference between them.")
+        return Task.from_data({"kind": "entry", "prompt": prompt,
+                               "hint": "Start at zero, read each end mark, then subtract the shorter length from the longer.",
+                               "explanation": f"A is {a} {unit} and B is {b} {unit}. Their difference is {longer-shorter} {unit}.",
+                               "labels": [f"A ({unit})", f"B ({unit})", f"difference ({unit})"],
+                               "answers": [str(a), str(b), str(longer-shorter)],
+                               "answer_formats": ["numeral"] * 3, "ruler": {"unit": unit, "lengths": [a, b]}})
+    if family == "coin_money":
+        q, d, n, pennies = p
+        coins = ", ".join(f"{count} {name if count == 1 else plural}"
+                          for count, name, plural in ((q, "quarter", "quarters"), (d, "dime", "dimes"),
+                                                      (n, "nickel", "nickels"), (pennies, "penny", "pennies"))
+                          if count)
+        total = 25*q + 10*d + 5*n + pennies
+        if app:
+            price = total if (q + d + n + pennies) % 4 == 0 else total // 2
+            prompt = f"Tony has {coins}. He spends {price} cents at the market. How many cents remain?"
+            hint, label, answer = "Count the coin values in cents, then subtract the price.", "cents remaining", total - price
+        elif stage == "independent":
+            prompt = f"Count {coins}. How many cents is that?"
+            hint, label, answer = "Count each coin by its value in cents.", "cents", total
+        else:
+            return Task.from_data({"kind": "entry",
+                                   "prompt": f"Write the value of {coins} in dollars.",
+                                   "hint": "100 cents makes one dollar. Write two digits after the decimal point.",
+                                   "explanation": f"The coins total {total} cents, or ${_decimal(total)}.",
+                                   "labels": ["dollars ($)"], "answers": [_decimal(total)],
+                                   "answer_formats": ["dollars"]})
+        return Task.from_data({"kind": "entry",
+                               "prompt": prompt, "hint": hint, "explanation": f"{label}: {answer} cents.",
+                               "labels": [label], "answers": [str(answer)], "answer_formats": ["numeral"]})
+    if family == "two_step_story":
+        start, first, second = p
+        noun = {"independent": "stickers", "application": "seeds", "retention": "buttons"}[stage]
+        action1 = "added" if first > 0 else "taken away"
+        action2 = "added" if second > 0 else "taken away"
+        changes = f"{abs(first)} are {action1}, then {abs(second)} are {action2}."
+        if stage == "retention":
+            return _entry(f"Tony starts with some {noun}. {changes} At the end there are {start+first+second} {noun}. How many {noun} did Tony start with?",
+                          "Undo the last change first, then undo the first change.", ("at first",), (start,))
+        opening = f"At the garden there are {start} {noun}." if app else f"Tony starts with {start} {noun}."
+        return _entry(f"{opening} {changes} How many {noun} are there now?",
+                      "Find the amount after the first change, then use the second change.", ("at the end",),
+                      (start+first+second,))
+    if family == "word_problem":
+        kind, a, b = p
+        noun = {"independent": "sticker", "application": "shell", "retention": "button"}[stage]
+        plural = noun + "s"
+        item = noun if a == 1 else plural
+        verb = "was" if a == 1 else "were"
+        if kind == 0:
+            return _entry(f"There {verb} {a} {item}. Some more were added, making {a+b}. How many were added?",
+                          "Compare the amount at the start with the amount at the end.", ("added",), (b,))
+        if kind == 1:
+            return _entry(f"Some {plural} were on a table. {a} {verb} taken away and {b} remained. How many were there at first?",
+                          "Imagine putting the removed items back with the ones that remain.", ("at first",), (a+b,))
+        if kind == 2:
+            return _entry(f"One box has {a+b} {plural}. Another has {a}. How many more are in the first box?",
+                          "Match the smaller group to the larger group and count what is unmatched.", ("more",), (b,))
+        return _entry(f"There were {a+b} {plural}. Some were taken away, leaving {a}. How many were taken away?",
+                      "Compare the amount at the start with the amount left.", ("taken away",), (b,))
     if family in ("binary", "decimal"):
         op, a, b = p
         answer = a+b if op == 0 else a-b
@@ -316,6 +523,59 @@ def _render(family: str, p: Parameters, stage: str, grade: int) -> Task:
                               "hint": "Every cell is one equal part of the same whole.",
                               "explanation": f"{n} out of {d} equal parts represent {n}/{d}.",
                               "columns": d, "rows": 1, "counts": [n]})
+    if family == "fraction_compare":
+        a, b, c, d = p
+        left, right = Fraction(a, b), Fraction(c, d)
+        symbol = "<" if left < right else ">" if left > right else "="
+        prompt = (f"A blue ribbon is {a}/{b} meter long and a red ribbon is {c}/{d} meter long. "
+                  "Compare the blue length to the red length using <, >, or =.") if app else (
+                  f"For the same whole, compare {a}/{b} and {c}/{d} using <, >, or =.")
+        if grade == 3 and b == d:
+            hint = "The pieces are the same size; compare how many pieces are taken."
+            explanation = f"Each piece is 1/{b} of a whole; compare {a} pieces with {c} pieces."
+        elif grade == 3:
+            hint = "There are the same number of pieces; a larger denominator means smaller pieces."
+            unit_symbol = "<" if b > d else ">"
+            explanation = f"Each fraction has {a} pieces, and 1/{b} {unit_symbol} 1/{d}."
+        else:
+            common = next((t for t in (2, 3, 4, 5, 6, 8, 10, 12, 100)
+                           if t % b == 0 and t % d == 0), None)
+            if common is not None:
+                hint = "Rename both fractions using equal-sized parts, then compare their counts."
+                explanation = (f"Using parts of size 1/{common}, {a}/{b} = {a*(common//b)}/{common} "
+                               f"and {c}/{d} = {c*(common//d)}/{common}.")
+            else:
+                hint = "Compare each fraction to one half of the same whole."
+                left_half = "<" if 2*a < b else ">" if 2*a > b else "="
+                right_half = "<" if 2*c < d else ">" if 2*c > d else "="
+                explanation = f"{a}/{b} {left_half} 1/2 and {c}/{d} {right_half} 1/2."
+        return Task.from_data({"kind": "entry", "prompt": prompt, "hint": hint,
+                               "explanation": f"{explanation} Therefore {a}/{b} {symbol} {c}/{d}.",
+                               "labels": ["Comparison"], "answers": [symbol]})
+    if family == "fraction_area":
+        a, b, c, d = p
+        denominator = math.lcm(b, d)
+        columns, rows = a * (denominator // b), c * (denominator // d)
+        count = columns * rows
+        tile_area = denominator * denominator
+        if stage == "retention":
+            prompt = (f"A rectangle is covered by {rows} rows of {columns} squares, each with side "
+                      f"1/{denominator} unit. How many squares cover it, and what is its area in square units?")
+        elif app:
+            prompt = (f"A rectangular garden is {a}/{b} meter by {c}/{d} meter. "
+                      f"It is tiled with squares of side 1/{denominator} meter. "
+                      "How many squares cover it, and what is its area in square meters?")
+        else:
+            prompt = (f"A rectangle is {a}/{b} unit by {c}/{d} unit. "
+                      f"It is tiled with squares of side 1/{denominator} unit. "
+                      "How many squares cover it, and what is its area in square units?")
+        return Task.from_data({"kind": "entry", "prompt": prompt,
+                               "hint": "Count the rows and columns; the area of one square is its side times its side.",
+                               "explanation": f"{columns} columns and {rows} rows make {count} squares. "
+                                              f"Each has area 1/{tile_area}, so the area is {count}/{tile_area} "
+                                              f"{'square meters' if app else 'square units'}.",
+                               "labels": ["squares", "square meters" if app else "square units"],
+                               "answers": [str(count), str(Fraction(count, tile_area))]})
     if family == "equivalent":
         n, d, target = p
         return _entry(f"A {n}/{d}-meter ribbon is measured in {target}ths of a meter. How many of those parts?"

@@ -46,7 +46,7 @@
     "expectation": "Count sets up to twenty in organized layouts and up to ten scattered objects, and construct a requested set of one to twenty.",
     "practice_skills": ["0:Count Objects", "0:Count Out Objects"],
     "evidence": ["curriculum\\grade_k.py:_count_objects", "curriculum\\grade_k.py:_count_out"],
-    "gap": "Despite its name, Count Out Objects asks for an existing set's size rather than constructing a requested set; circular and scattered arrangements are not explicitly authored."
+    "gap": "The Academy samples a constructed set, organized dots and one scattered set. Circular arrangements, physical objects and observed oral counting are not assessed; the story skill Count Out Objects asks for an existing set's size rather than constructing one."
   },
   {
     "id": "K.CC.C.6",
@@ -102,7 +102,7 @@
     "expectation": "Compose and decompose eleven through nineteen as ten ones and additional ones, recording the relationship.",
     "practice_skills": ["0:Tens and Ones"],
     "evidence": ["curriculum\\place_value.py:question", "lessons.py:place_value_lesson"],
-    "gap": "A worked and guided bundling lesson exists, but the independent check is numeral recognition; independent construction, recording decompositions, and transfer beyond the fixed examples are not assessed."
+    "gap": "A full ten and extras can be constructed and a missing addend recorded, with bounded fresh teen totals; coverage is sampled rather than guaranteed for every number from 11 through 19. Physical bundling, freehand drawings and explanations are not assessed."
   },
   {
     "id": "K.MD.A.1",
@@ -298,7 +298,7 @@
     "expectation": "Read and write whole-hour and half-hour times in analog and digital forms.",
     "practice_skills": ["1:Time to Half Hour"],
     "evidence": ["curriculum\\grade_1.py:_clock"],
-    "gap": "The task reads analog into a digital choice only; independently writing time, setting hands, and interpreting digital-to-analog are absent."
+    "gap": "The story task reads an analog clock into a digital choice. Academy practice reads a displayed clock into hour and minute fields, but does not assess setting hands or interpreting digital-to-analog independently."
   },
   {
     "id": "1.MD.C.4",
@@ -333,7 +333,7 @@
     "expectation": "Solve one- and two-step addition and subtraction situations within one hundred across structures and unknown positions.",
     "practice_skills": ["2:One-Step Word Problems", "2:Two-Step Word Problems"],
     "evidence": ["curriculum\\grade_2.py:_one_step_word", "curriculum\\grade_2.py:_two_step_word"],
-    "gap": "The two-step template is always add then subtract with the final quantity unknown; compare, start-unknown, change-unknown, and other operation orders are not authored."
+    "gap": "The legacy two-step template always adds then subtracts with the final quantity unknown. Academy tasks sample all four operation orders and unknown starts or final amounts, but do not cover every comparison or unknown-change structure or require learner-created equations."
   },
   {
     "id": "2.OA.B.2",
@@ -452,7 +452,7 @@
     "expectation": "Measure and express the difference between two lengths in a shared standard unit.",
     "practice_skills": ["2:Compare Lengths"],
     "evidence": ["curriculum\\grade_2.py:_compare_lengths"],
-    "gap": "The lengths in centimeters are provided, so only subtraction is assessed; independently measuring the objects and using other standard units are absent."
+    "gap": "Legacy practice supplies centimeter lengths. Academy adds whole-unit ruler readings in centimeters and inches, but does not assess choosing or positioning a real tool, unaligned endpoints, or every standard-unit context."
   },
   {
     "id": "2.MD.B.5",
@@ -480,7 +480,7 @@
     "expectation": "Solve monetary situations with dollar bills and common U.S. coins using dollar and cent notation.",
     "practice_skills": ["2:Money Word Problems", "2:Count Coins"],
     "evidence": ["curriculum\\grade_2.py:_money_word", "curriculum\\grade_2.py:_money"],
-    "gap": "Coin counting and adding two cent amounts are present, but dollar bills, unknown-cost or change situations, and independently recording notation are not assessed."
+    "gap": "Legacy practice counts coins and adds cent amounts. Academy adds selected coin totals, dollar notation and spending/change, but does not assess making change with coins, unknown costs, all bill and coin combinations, or the full range of monetary situations."
   },
   {
     "id": "2.MD.D.9",

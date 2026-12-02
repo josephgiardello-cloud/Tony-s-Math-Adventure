@@ -1191,18 +1191,22 @@
     "standards": [
       "3.NF.A.3d"
     ],
-    "title": "Compare fractions with a shared numerator or denominator using same-si",
-    "discover": "Compare fractions with a shared numerator or denominator using same-si. Begin with a concrete case, name the quantities and their relationship, then connect that reasoning to a second representation.",
+    "title": "Compare fractions of the same-sized whole",
+    "discover": "Compare portions of equal-sized strips to see how the number and size of parts affect the amount.",
     "teaching": [
-      "First confirm both fractions refer to the same-sized whole.",
-      "With equal denominators, compare counts; with equal numerators, the larger denominator makes smaller pieces. Grade 3 denominators are 2, 3, 4, 6, or 8."
+      "First check that the fractions refer to same-sized wholes; otherwise the fractions alone cannot tell which amount is larger.",
+      "The denominator names how many equal parts make one whole. The numerator counts the parts taken.",
+      "With equal denominators, the parts are the same size, so compare how many parts are taken.",
+      "For example, picture two equal strips split into sixths: two shaded sixths cover less than five shaded sixths, so 2/6 < 5/6.",
+      "With equal numerators, compare the sizes of the pieces: more equal parts in a whole means each part is smaller.",
+      "Use < for less than, > for greater than, and = for equal amounts; the open side of the inequality faces the greater amount."
     ],
-    "worked": "For the same whole, compare 2/8 and 6/8. Each part is one eighth, so the fraction with six parts is larger.",
+    "worked": "Picture two same-sized strips. Divide one into four equal parts and the other into eight. One eighth is smaller than one fourth, so 1/4 > 1/8.",
     "guided": {
       "kind": "entry",
-      "prompt": "For the same whole, compare 3/8 and 5/8 using <, >, or =.",
+      "prompt": "For the same whole, compare 2/8 and 5/8 using <, >, or =.",
       "hint": "With equal-sized eighths, compare the counts.",
-      "explanation": "Three eighths is less than five eighths.",
+      "explanation": "Two eighths is less than five eighths.",
       "labels": [
         "symbol"
       ],
@@ -1212,9 +1216,9 @@
     },
     "independent": {
       "kind": "entry",
-      "prompt": "For the same whole, compare 3/4 and 2/4 using <, >, or =.",
-      "hint": "The parts have the same size, so compare how many.",
-      "explanation": "Three fourths is greater.",
+      "prompt": "For the same whole, compare 2/3 and 2/8 using <, >, or =.",
+      "hint": "Both have two pieces; which whole was divided into larger pieces?",
+      "explanation": "A third is larger than an eighth, so two thirds is greater than two eighths.",
       "labels": [
         "symbol"
       ],
@@ -1224,9 +1228,9 @@
     },
     "application": {
       "kind": "entry",
-      "prompt": "For the same whole, compare 3/6 and 2/6 using <, >, or =.",
-      "hint": "Count same-sized sixths.",
-      "explanation": "Three sixths is greater than two sixths.",
+      "prompt": "A blue ribbon is 3/4 meter long and a red ribbon is 3/8 meter long. Compare the blue length to the red length using <, >, or =.",
+      "hint": "The whole is one meter in both cases. Compare three fourths with three eighths.",
+      "explanation": "Three fourths of a meter is longer than three eighths of a meter.",
       "labels": [
         "symbol"
       ],
@@ -1236,18 +1240,18 @@
     },
     "retention": {
       "kind": "entry",
-      "prompt": "For the same whole, compare 5/8 and 4/8 using <, >, or =.",
-      "hint": "Compare the number of eighths.",
-      "explanation": "Five eighths is greater.",
+      "prompt": "For the same whole, compare 3/6 and 4/6 using <, >, or =.",
+      "hint": "Compare the number of equal-sized pieces.",
+      "explanation": "Three sixths is less than four sixths.",
       "labels": [
         "symbol"
       ],
       "answers": [
-        ">"
+        "<"
       ]
     },
-    "misconception": "Do not change the whole or compare denominator size alone; equal partitions must represent equal-sized pieces.",
-    "support_note": "The game assesses finite in-game responses; it cannot fully assess unrestricted written explanations, learner-generated models, or open-ended proof."
+    "misconception": "A larger denominator does not always mean a larger fraction: with the same numerator and whole, it means more, smaller pieces.",
+    "support_note": "The fixed and fresh tasks compare fractions of the same-sized whole. The game checks comparison symbols, not an independently drawn model or unrestricted explanation."
   },
   {
     "id": "3.MD.A.1",
@@ -3090,14 +3094,17 @@
     "standards": [
       "4.NF.A.2"
     ],
-    "title": "Compare fractions with different numerators and denominators using com",
-    "discover": "Compare fractions with different numerators and denominators using com. Begin with a concrete case, name the quantities and their relationship, then connect that reasoning to a second representation.",
+    "title": "Compare fractions using common units or benchmarks",
+    "discover": "Compare portions of equal-sized ribbons by finding a common unit or a familiar benchmark.",
     "teaching": [
-      "Name the whole and partition it into equal parts; a numerator counts parts of size one denominator-unit.",
-      "Use a visual strip or number line to check size. Grade 3 denominators: 2, 3, 4, 6, 8; Grade 4: 2, 3, 4, 5, 6, 8, 10, 12, 100. Compare only fractions of the same whole. Grade 5 division here is unit fraction ÷ nonzero whole or whole ÷ unit fraction, not fraction ÷ fraction.",
-      "Grade 4 denominator scope: 2, 3, 4, 5, 6, 8, 10, 12, and 100."
+      "Make sure the fractions refer to the same-sized whole before comparing them.",
+      "When pieces have different sizes, rename both amounts using the same-sized fractional unit.",
+      "For example, picture equal strips: 1/2 covers the same length as 3/6, while 2/6 covers less; therefore 1/2 > 2/6.",
+      "To rename a fraction, split every original part into the same number of equal pieces; the amount stays the same.",
+      "A benchmark such as 1/2 can also help: an amount below half is less than an amount above half of the same whole.",
+      "After comparing the amounts, record the relationship with <, >, or = and check that the symbol points toward the smaller amount."
     ],
-    "worked": "For the same whole, write 5/8=15/24 and 2/3=16/24. Since 16/24 is greater, 2/3>5/8.",
+    "worked": "Compare 2/3 and 5/6 of the same whole. Split each third in two: 2/3 = 4/6. Since 4/6 < 5/6, 2/3 < 5/6.",
     "guided": {
       "kind": "entry",
       "prompt": "For the same whole, compare 3/4 and 2/3 using <, >, or =.",
@@ -3112,9 +3119,9 @@
     },
     "independent": {
       "kind": "entry",
-      "prompt": "For the same whole, compare 3/5 and 2/3 using <, >, or =.",
-      "hint": "Use a benchmark or fifteenths.",
-      "explanation": "3/5=9/15 and 2/3=10/15.",
+      "prompt": "For the same whole, compare 3/5 and 7/10 using <, >, or =.",
+      "hint": "Rename fifths as tenths.",
+      "explanation": "3/5=6/10, and 6/10 is less than 7/10.",
       "labels": [
         "symbol"
       ],
@@ -3124,21 +3131,21 @@
     },
     "application": {
       "kind": "entry",
-      "prompt": "For the same whole, compare 5/6 and 3/4 using <, >, or =.",
-      "hint": "Rename both in twelfths.",
-      "explanation": "10/12 is greater than 9/12.",
+      "prompt": "A blue ribbon is 5/8 meter long and a red ribbon is 3/4 meter long. Compare the blue length to the red length using <, >, or =.",
+      "hint": "One meter is the whole for both ribbons; rename the fourths as eighths.",
+      "explanation": "3/4 meter is 6/8 meter, so the blue ribbon is shorter.",
       "labels": [
         "symbol"
       ],
       "answers": [
-        ">"
+        "<"
       ]
     },
     "retention": {
       "kind": "entry",
-      "prompt": "For the same whole, compare 2/5 and 3/8 using <, >, or =.",
-      "hint": "Use fortieths as a common unit.",
-      "explanation": "16/40 is greater than 15/40.",
+      "prompt": "For the same whole, compare 5/6 and 3/4 using <, >, or =.",
+      "hint": "Rename both in twelfths.",
+      "explanation": "5/6=10/12 and 3/4=9/12, so 5/6 is greater.",
       "labels": [
         "symbol"
       ],
@@ -3146,8 +3153,8 @@
         ">"
       ]
     },
-    "misconception": "Do not change the whole or compare denominator size alone; equal partitions must represent equal-sized pieces.",
-    "support_note": "The game assesses finite in-game responses; it cannot fully assess unrestricted written explanations, learner-generated models, or open-ended proof."
+    "misconception": "A larger denominator does not by itself mean a larger fraction; compare amounts using the same whole and same-sized units.",
+    "support_note": "The fixed and fresh tasks compare supplied fractions of the same whole. The game checks comparison symbols, not an independently drawn model or unrestricted explanation."
   },
   {
     "id": "4.NF.B.3a",
@@ -5635,18 +5642,22 @@
     "standards": [
       "5.NF.B.4b"
     ],
-    "title": "Find rectangular areas with fractional side lengths by tiling with sui",
-    "discover": "Find rectangular areas with fractional side lengths by tiling with sui. Begin with a concrete case, name the quantities and their relationship, then connect that reasoning to a second representation.",
+    "title": "Find fractional rectangle areas with square tiles",
+    "discover": "Picture a small rectangular garden inside a one-meter square. How could equal square tiles reveal its area?",
     "teaching": [
-      "Name the whole and partition it into equal parts; a numerator counts parts of size one denominator-unit.",
-      "Use a visual strip or number line to check size. Grade 3 denominators: 2, 3, 4, 6, 8; Grade 4: 2, 3, 4, 5, 6, 8, 10, 12, 100. Compare only fractions of the same whole. Grade 5 division here is unit fraction ÷ nonzero whole or whole ÷ unit fraction, not fraction ÷ fraction."
+      "Area measures the number of square units covering a rectangle without gaps or overlaps.",
+      "Choose a fractional side length for square tiles that fits a whole number of times along each side of the rectangle.",
+      "A square with side 1/4 unit has area 1/16 square unit, not 1/4 square unit: its length and width are each 1/4.",
+      "Picture a 1/2-by-1/4 rectangle on a grid of 1/4-unit squares. It covers 2 columns and 1 row, or 2 squares; its area is 2/16 = 1/8 square unit.",
+      "Multiply the number of tile columns by the number of tile rows, then multiply that count by the area of one square tile.",
+      "Multiplying the two side lengths gives the same area. Write the answer in square units, not units of length."
     ],
-    "worked": "A rectangle with sides 3/4 and 2/5 has area 6/20=3/10 square units. A fractional grid counts the same area as multiplying side lengths.",
+    "worked": "For a 1/2-by-2/3 rectangle, use squares with side 1/6 unit. There are 3 columns and 4 rows, or 12 squares. Each has area 1/36 square unit, so the area is 12/36 = 1/3 square unit. Multiplying 1/2 by 2/3 also gives 1/3.",
     "guided": {
       "kind": "entry",
       "prompt": "Find the area of a rectangle with sides 1/2 and 3/4 unit.",
-      "hint": "Tile with eighth-square units or multiply the sides.",
-      "explanation": "1/2×3/4=3/8.",
+      "hint": "Use squares with side 1/4 unit. How many fit along each side?",
+      "explanation": "Two columns of three 1/4-unit squares give 6 squares, each with area 1/16 square unit. The area is 6/16 = 3/8 square unit.",
       "labels": [
         "square units"
       ],
@@ -5656,42 +5667,48 @@
     },
     "independent": {
       "kind": "entry",
-      "prompt": "Multiply 2/3 by 3/5.",
-      "hint": "Multiply numerators and denominators.",
-      "explanation": "6/15 simplifies to 2/5.",
+      "prompt": "A rectangle is 2/3 unit by 3/5 unit. It is tiled with squares of side 1/15 unit. How many squares cover it, and what is its area in square units?",
+      "hint": "Find how many 1/15-unit squares fit along each side. Each square has area 1/225 square unit.",
+      "explanation": "There are 10 columns and 9 rows: 90 squares. Their area is 90/225 = 2/5 square unit.",
       "labels": [
-        "product"
+        "squares",
+        "square units"
       ],
       "answers": [
+        "90",
         "2/5"
       ]
     },
     "application": {
       "kind": "entry",
-      "prompt": "Find area with side lengths 2/5 and 1/3.",
-      "hint": "A fractional rectangle counts fractional unit squares.",
-      "explanation": "2/5×1/3=2/15.",
+      "prompt": "A rectangular garden is 2/5 meter by 1/3 meter. It is tiled with squares of side 1/15 meter. How many squares cover it, and what is its area in square meters?",
+      "hint": "Find the tile rows and columns; one tile covers 1/225 square meter.",
+      "explanation": "There are 6 columns and 5 rows: 30 squares. Their area is 30/225 = 2/15 square meter.",
       "labels": [
-        "square units"
+        "squares",
+        "square meters"
       ],
       "answers": [
+        "30",
         "2/15"
       ]
     },
     "retention": {
       "kind": "entry",
-      "prompt": "Multiply 3/4 by 2/7.",
-      "hint": "Use a rectangular area partition or factor product.",
-      "explanation": "6/28 simplifies to 3/14.",
+      "prompt": "A rectangle is covered by 4 rows of 5 squares, each with side 1/10 unit. How many squares cover it, and what is its area in square units?",
+      "hint": "Count all rows and columns, then find the area of one square.",
+      "explanation": "There are 20 squares. Each covers 1/100 square unit, so the area is 20/100 = 1/5 square unit.",
       "labels": [
-        "product"
+        "squares",
+        "square units"
       ],
       "answers": [
-        "3/14"
+        "20",
+        "1/5"
       ]
     },
-    "misconception": "Do not change the whole or compare denominator size alone; equal partitions must represent equal-sized pieces.",
-    "support_note": "The game checks fraction products and area values, but its integer-cell tile grid cannot model fractional side-length unit squares or assess a freehand area proof."
+    "misconception": "A square tile with side 1/4 unit covers 1/16 square unit, not 1/4: both dimensions must be counted.",
+    "support_note": "The game checks tile counts and areas from described square grids, but does not let learners construct fractional tiles or explain their models freely."
   },
   {
     "id": "5.NF.B.5a",
