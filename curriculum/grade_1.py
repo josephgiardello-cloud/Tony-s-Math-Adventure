@@ -84,6 +84,49 @@ def _equal_sign(rng: random.Random) -> FixedQuestionData:
                 "Add the left side, then compare it with the right side.")
 
 
+def equal_sign_question(rng: random.Random, difficulty: int, representation: str) -> FixedQuestionData:
+    if type(difficulty) is not int or difficulty not in (1, 2, 3):
+        raise ValueError("equality difficulty must be 1-3")
+    if representation not in ("equations", "stories"):
+        raise ValueError("unsupported equality representation")
+    a, b = rng.randint(1, 8), rng.randint(1, 8)
+    total = a + b
+    if difficulty < 3:
+        c, d = total + rng.choice((-1, 0, 1)), 0
+    else:
+        c = rng.randint(1, total - 1)
+        d = total - c + rng.choice((-1, 0, 1))
+    left, right = total, c + d
+    correct = ("same value on both sides" if left == right else
+               "left side is greater" if left > right else "right side is greater")
+    choices = ("same value on both sides", "left side is greater", "right side is greater", "cannot tell")
+    if representation == "equations":
+        equation = (f"{a} + {b} = {c}" if difficulty == 1 else
+                    f"{c} = {a} + {b}" if difficulty == 2 else f"{a} + {b} = {c} + {d}")
+        if difficulty == 2:
+            left, right = right, left
+            correct = ("same value on both sides" if left == right else
+                       "left side is greater" if left > right else "right side is greater")
+        prompt = f"Check {equation}. How do the two sides compare?"
+    else:
+        if difficulty == 2:
+            left, right = right, left
+            correct = ("same value on both sides" if left == right else
+                       "left side is greater" if left > right else "right side is greater")
+            prompt = f"Left basket: {c} shells. Right basket: {a} shells and {b} shells. Compare."
+        elif difficulty == 1:
+            prompt = f"Left basket: {a} shells and {b} shells. Right basket: {c} shells. Compare."
+        else:
+            prompt = f"Left basket: {a} and {b} shells. Right basket: {c} and {d} shells. Compare."
+    data = pick(prompt, correct, [choice for choice in choices if choice != correct],
+                f"The left side is {left}; the right side is {right}. {correct.capitalize()}.",
+                "Find the value of each side. Equal means the same value.")
+    data["representation"] = representation
+    data["structure"] = ("result_right", "result_left", "two_expressions")[difficulty - 1]
+    data["balance_fact"] = (a, b, c, d)
+    return data
+
+
 def _unknown_position(rng: random.Random) -> QuestionData:
     a, b = rng.randint(3, 12), rng.randint(2, 8)
     total = a+b

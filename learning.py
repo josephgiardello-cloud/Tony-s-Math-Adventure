@@ -26,6 +26,10 @@ MISCONCEPTIONS = {
     "ignored_change": "Possible unchanged starting amount",
     "part_whole_confusion": "Possible known-part/whole confusion",
     "regrouping": "Possible regrouping difficulty",
+    "comparison_direction": "Possible comparison or counting mix-up",
+    "comparison_symbol_direction": "Possible comparison-symbol direction mix-up",
+    "division_subtraction": "Possible division or subtraction mix-up",
+    "array_add_dimensions": "Possible rows-and-columns addition mix-up",
     "unclassified": "Unclassified error (not diagnosed)",
 }
 MISCONCEPTION_HINTS = {
@@ -33,6 +37,10 @@ MISCONCEPTION_HINTS = {
     "ignored_change": "The starting amount changes. Count on or take away the second group.",
     "part_whole_confusion": "Find the missing part, not the whole or the part already named.",
     "regrouping": "Ten ones have the same value as one ten. Trade before finishing the calculation.",
+    "comparison_direction": "Count both groups again. More means the larger group; fewer means the smaller group.",
+    "comparison_symbol_direction": "Compare the places. The open side of the symbol faces the greater amount.",
+    "division_subtraction": "Division here makes equal groups; subtracting once does not make all the groups.",
+    "array_add_dimensions": "Count the apples in one row, then add that count once for each row.",
 }
 
 
@@ -63,6 +71,27 @@ def _catalog() -> dict[str, SkillSpec]:
                 levels, representations = 3, ("blocks", "words")
                 prerequisites = ((skill_key(0, "Make a Ten"),) if grade == 0 else
                                  (skill_key(grade - 1, "Tens and Ones"),))
+            elif grade == 0 and skill.name == "Compare Groups":
+                levels, representations = 3, ("pictures", "numbers")
+                prerequisites = (skill_key(0, "Count Objects"),)
+            elif grade == 0 and skill.name == "Decompose Numbers":
+                levels, representations = 3, ("pictures", "equations")
+                prerequisites = (skill_key(0, "Count Objects"),)
+            elif grade == 2 and skill.name == "Compare Three-Digit":
+                levels, representations = 3, ("numbers", "bundles")
+                prerequisites = (skill_key(2, "Place Value to 1000"), skill_key(1, "Compare Two-Digit"))
+            elif grade == 1 and skill.name == "True or False Equations":
+                levels, representations = 3, ("equations", "stories")
+                prerequisites = (skill_key(0, "Decompose Numbers"),)
+            elif grade == 2 and skill.name == "Arrays as Addition":
+                levels, representations = 3, ("arrays", "stories")
+                prerequisites = (skill_key(1, "Add and Subtract 20"),)
+            elif grade == 2 and skill.name == "One-Step Word Problems":
+                levels, representations = 3, ("stories", "equations")
+                prerequisites = (skill_key(1, "Word Problems Add"), skill_key(1, "Word Problems Subtract"))
+            elif grade == 3 and skill.name == "Divide Pearls":
+                levels, representations = 3, ("arrays", "stories")
+                prerequisites = (skill_key(2, "Arrays as Addition"),)
             elif (grade, skill.name) in PREREQUISITES:
                 levels = 3
                 representations = arithmetic_representations(grade, skill.name)
@@ -171,6 +200,29 @@ class SkillProgress:
 
     def demonstrated(self, spec: SkillSpec) -> bool:
         readiness = self.readiness
+        if spec.key == skill_key(2, "Compare Three-Digit"):
+            successes = [item for item in self.current_level_evidence if item.independent]
+            if ({item.representation for item in successes} != set(spec.representations)
+                    or not {"ones", "equal"} <= {item.structure for item in successes}):
+                return False
+        if spec.key in (skill_key(0, "Decompose Numbers"), skill_key(1, "True or False Equations"),
+                        skill_key(2, "Arrays as Addition"), skill_key(2, "One-Step Word Problems")):
+            successes = [item for item in self.current_level_evidence if item.independent]
+            if {item.representation for item in successes} != set(spec.representations):
+                return False
+            if spec.name == "Arrays as Addition" and not {"total", "missing_row_size"} <= {item.structure for item in successes}:
+                return False
+            if spec.name == "One-Step Word Problems" and not (
+                    any(item.structure in ("join_start", "take_start") for item in successes)
+                    and any(item.structure in ("join_change", "take_change") for item in successes)):
+                return False
+            if spec.grade == 0 and not {"missing_first", "missing_second"} <= {
+                    item.structure for item in successes if item.representation == "equations"}:
+                return False
+            if spec.grade == 1 and not (any(item.solution == "same value on both sides" for item in successes)
+                                        and any(item.solution in ("left side is greater", "right side is greater")
+                                                for item in successes)):
+                return False
         return (self.level == spec.max_difficulty and len(self.distinct_recent) >= 8
                 and readiness is not None and readiness >= .8 and
                 sum(e.independent for e in self.current_level_evidence) >= 4
@@ -308,8 +360,23 @@ class LearnerProfile:
             progress.review_stage = min(len(REVIEW_DAYS) - 1, progress.review_stage + 1) if evidence.independent else 0
         if finished:
             level_evidence = progress.current_level_evidence[-6:]
+            representations_ready = True
+            if key in (skill_key(2, "Compare Three-Digit"), skill_key(0, "Decompose Numbers"),
+                       skill_key(1, "True or False Equations"),
+                       skill_key(2, "Arrays as Addition"), skill_key(2, "One-Step Word Problems")):
+                structures = (("hundreds", "tens", "ones", "equal") if spec.grade == 2 and spec.name == "Compare Three-Digit"
+                              else ("result_right", "result_left", "two_expressions") if spec.grade == 1
+                              else ("missing_part", "missing_first", "missing_second") if spec.grade == 0
+                              else ("join_result", "take_result", "join_start", "join_change", "take_start", "take_change")
+                              if spec.name == "One-Step Word Problems"
+                              else ("total", "missing_row_size"))
+                level_evidence = [item for item in progress.current_level_evidence
+                                  if item.representation in spec.representations
+                                  and item.structure in structures][-6:]
+                representations_ready = ({item.representation for item in level_evidence if item.independent}
+                                         == set(spec.representations))
             next_level = progress.level
-            if (len(level_evidence) == 6 and all(e.independent for e in level_evidence[-3:])
+            if (representations_ready and len(level_evidence) == 6 and all(e.independent for e in level_evidence[-3:])
                     and all(e.independent for e in progress.recent[-3:])
                     and sum(e.independent for e in level_evidence) >= 5):
                 next_level = min(spec.max_difficulty, progress.level + 1)

@@ -23,6 +23,40 @@ def _g3_division(rng: random.Random) -> QuestionData:
              "What number times the pirate count gives the pearl count?", [answer + 1, answer - 1, answer + 2, total - groups])
 
 
+def divide_pearls_question(rng: random.Random, difficulty: int, representation: str) -> QuestionData:
+    if type(difficulty) is not int or difficulty not in (1, 2, 3):
+        raise ValueError("division difficulty must be 1-3")
+    if representation not in ("arrays", "stories"):
+        raise ValueError("unsupported division representation")
+    groups = rng.randint(2, 6)
+    each = rng.randint(2, 5) if difficulty == 1 else rng.randint(6, 10) if difficulty == 2 else rng.randint(2, 10)
+    total = groups * each
+    if difficulty == 3:
+        answer = groups
+        prompt = f"Polly packs {total} shells with {each} in each chest. How many chests?"
+        hint = "Count equal groups of that size, or find the missing factor."
+        structure = "grouping"
+    else:
+        answer = each
+        prompt = f"Polly shares {total} shells equally among {groups} pirates. How many shells does each get?"
+        hint = "Find the number in each equal group, or use the related multiplication fact."
+        structure = "sharing"
+    visual = ("array", groups, each, "shell") if representation == "arrays" else ()
+    if visual:
+        prompt += " The array shows the equal groups."
+    difference = total - (each if difficulty == 3 else groups)
+    distractors = [difference, answer + 1, answer - 1, answer + 2]
+    data = q(prompt, answer,
+             f"{groups} groups of {each} make {total}. The answer is {answer}.",
+             hint, distractors, visual)
+    data["representation"] = representation
+    data["structure"] = structure
+    data["multiplicative_fact"] = (groups, each)
+    if difference != answer and difference not in (answer + 1, answer - 1, answer + 2):
+        data["misconceptions"] = {str(difference): "division_subtraction"}
+    return data
+
+
 def _g3_unknown_factor(rng: random.Random) -> QuestionData:
     factor, product = rng.randint(2, 9), rng.randint(2, 10)
     return q(f"{factor} × ? = {factor * product}. What is the missing factor?", product,

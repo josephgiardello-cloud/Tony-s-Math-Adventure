@@ -852,10 +852,15 @@ class CourseTool(ToolText):
             if task.collection:
                 self.label(surface, "Each dot is one object.", (90, 375, 1050, 50), 28)
                 columns, rows = len(task.collection[0]), len(task.collection)
+                if task.collection_groups:
+                    self.label(surface, "Group A", (90, 430, 130, 40), 24)
+                    self.label(surface, "Group B", (90, 560, 130, 40), 24)
+                    pygame.draw.line(surface, (160, 165, 190), (90, 560), (1100, 560), 2)
                 for y, row in enumerate(task.collection):
                     for x, cell in enumerate(row):
                         if cell == "x":
-                            center = (round(140 + (x + .5) * 950 / columns),
+                            left, width = (230, 850) if task.collection_groups else (140, 950)
+                            center = (round(left + (x + .5) * width / columns),
                                       round(430 + (y + .5) * 260 / rows))
                             pygame.draw.circle(surface, BLUE, center, 24)
                             pygame.draw.circle(surface, INK, center, 24, 2)

@@ -15,13 +15,13 @@ GENERIC = skill_key(3, "Multiply in Groups")
 PLACE = skill_key(1, "Tens and Ones")
 
 
-def observe(profile, key=GENERIC, *, correct=True, assisted=False, now=1000, retention=False,
-            difficulty=None, seconds=4):
+def observe(profile, key=GENERIC, *, correct=True, assisted=False, now: float = 1000, retention=False,
+            difficulty=None, seconds=4, representation=None):
     progress = profile.progress(key)
     spec = CATALOG[key]
     for attempt in range(128):
         question = ma.generate_question(spec.grade, random.Random(progress.questions * 128 + attempt), spec.name,
-                                       difficulty=difficulty or progress.level)
+                                       difficulty=difficulty or progress.level, representation=representation)
         if not progress.has_seen(question.fingerprint, question.mathematical_key):
             break
     answer = question.answer if correct else next(
@@ -37,6 +37,126 @@ def observe(profile, key=GENERIC, *, correct=True, assisted=False, now=1000, ret
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_new_k2_adaptive_questions_match_their_models_and_share_identities(self):
+        examples = ((0, "Decompose Numbers"), (1, "True or False Equations"), (2, "Arrays as Addition"))
+        for grade, name in examples:
+            spec = CATALOG[skill_key(grade, name)]
+            self.assertEqual(spec.max_difficulty, 3)
+            for level in (1, 2, 3):
+                structures = set()
+                for seed in range(120):
+                    first, second = (ma.generate_question(grade, random.Random(seed), name, difficulty=level,
+                                                         representation=representation)
+                                     for representation in spec.representations)
+                    self.assertEqual(first.mathematical_key, second.mathematical_key)
+                    self.assertEqual(first.answer, second.answer)
+                    self.assertEqual(len(set(first.choices)), 4)
+                    self.assertEqual(sum(ma.answers_match(choice, first.answer) for choice in first.choices), 1)
+                    self.assertLessEqual(len(first.prompt), 150)
+                    structures.add(second.structure if grade == 0 else first.structure)
+                    if grade == 0:
+                        assert first.part_whole is not None
+                        known, missing = first.part_whole
+                        self.assertEqual(int(first.answer), missing)
+                        self.assertEqual(first.visual, ("count", "egg", known + missing))
+                        self.assertEqual(first.mathematical_key,
+                                         replace(first, part_whole=(missing, known)).mathematical_key)
+                        self.assertTrue(all(tag == "part_whole_confusion" and choice in first.choices
+                                            for choice, tag in first.misconceptions))
+                    elif grade == 1:
+                        assert first.balance_fact is not None
+                        a, b, c, d = first.balance_fact
+                        left, right = (c + d, a + b) if level == 2 else (a + b, c + d)
+                        expected = ("same value on both sides" if left == right else
+                                    "left side is greater" if left > right else "right side is greater")
+                        self.assertEqual(first.answer, expected)
+                        self.assertEqual(first.mathematical_key,
+                                         replace(first, balance_fact=(d, c, b, a)).mathematical_key)
+                    else:
+                        assert first.multiplicative_fact is not None
+                        rows, columns = first.multiplicative_fact
+                        self.assertEqual(first.visual, ("array", rows, columns, "apple"))
+                        self.assertEqual(int(first.answer), columns if first.structure == "missing_row_size"
+                                         else rows * columns)
+                        self.assertEqual(first.mathematical_key,
+                                         replace(first, multiplicative_fact=(columns, rows)).mathematical_key)
+                        if first.misconceptions:
+                            self.assertEqual(first.misconceptions, ((str(rows + columns), "array_add_dimensions"),))
+                            self.assertIn(str(rows + columns), first.choices)
+                if level == 3 and grade in (0, 2):
+                    self.assertEqual(len(structures), 2)
+
+    def test_new_k2_skills_require_independent_evidence_and_route_to_foundations(self):
+        for grade, name in ((0, "Decompose Numbers"), (1, "True or False Equations"),
+                            (2, "Arrays as Addition"), (2, "One-Step Word Problems")):
+            key = skill_key(grade, name)
+            spec = CATALOG[key]
+            learner = LearnerProfile()
+            for i in range(6):
+                observe(learner, key, now=1000 + i, representation=spec.representations[0])
+            self.assertEqual(learner.progress(key).level, 1)
+            observe(learner, key, now=1006, representation=spec.representations[1])
+            self.assertEqual(learner.progress(key).level, 2)
+            observe(learner, key, now=1007, correct=False)
+            observe(learner, key, now=1008, correct=False)
+            self.assertEqual(learner.progress(key).level, 1)
+            self.assertEqual(learner.prerequisite_for(spec).key, spec.prerequisites[0])
+
+    def test_grade_two_word_problems_cover_unknowns_without_reusing_related_facts(self):
+        skill = "One-Step Word Problems"
+        structures = set()
+        for level in (1, 2, 3):
+            for seed in range(150):
+                story = ma.generate_question(2, random.Random(seed), skill, difficulty=level, representation="stories")
+                equation = ma.generate_question(2, random.Random(seed), skill, difficulty=level, representation="equations")
+                self.assertEqual(story.mathematical_key, equation.mathematical_key)
+                self.assertEqual(story.answer, equation.answer)
+                self.assertEqual(story.part_whole, equation.part_whole)
+                self.assertLessEqual(len(story.prompt), 150)
+                self.assertTrue(all(0 <= int(choice) <= 100 for choice in story.choices))
+                expression = equation.prompt.split(": ", 1)[1]
+                left, right = expression.split(" = ")
+                left = left.replace("?", equation.answer)
+                right = right.replace("?", equation.answer)
+                tokens = left.split()
+                left_value = int(tokens[0]) if len(tokens) == 1 else (
+                    int(tokens[0]) + int(tokens[2]) if tokens[1] == "+" else int(tokens[0]) - int(tokens[2]))
+                self.assertEqual(left_value, int(right))
+                structures.add(story.structure)
+                assert story.part_whole is not None
+                self.assertEqual(story.mathematical_key,
+                                 replace(story, part_whole=story.part_whole[::-1]).mathematical_key)
+        self.assertEqual(structures, {"join_result", "take_result", "join_start", "join_change",
+                                      "take_start", "take_change"})
+
+    def test_new_skills_need_final_level_evidence_for_both_concepts(self):
+        cases = (
+            (0, "Decompose Numbers", "missing_part", "missing_second", "missing_first",
+             "1", "1"),
+            (1, "True or False Equations", "two_expressions", "two_expressions", "two_expressions",
+             "same value on both sides", "left side is greater"),
+            (2, "Arrays as Addition", "total", "total", "missing_row_size", "4", "4"),
+            (2, "One-Step Word Problems", "join_start", "join_start", "take_change", "4", "4"),
+        )
+        for grade, name, first_structure, second_structure, needed_structure, initial_answer, needed_answer in cases:
+            profile = LearnerProfile()
+            spec = CATALOG[skill_key(grade, name)]
+            progress = profile.progress(spec.key)
+            progress.level = 3
+
+            def record(index, representation, structure, answer):
+                profile.record(spec.key, str(index), timestamp=1000 + index, prompt=str(index), solution=answer,
+                               explanation="Check", difficulty=3, representation=representation,
+                               structure=structure, fingerprint=str(index), assisted=False, retention=False,
+                               answer=answer, correct=True, seconds=1, finished=True)
+
+            for index in range(8):
+                record(index, spec.representations[index % 2],
+                       first_structure if index % 2 == 0 else second_structure, initial_answer)
+            self.assertFalse(progress.demonstrated(spec), name)
+            record(8, spec.representations[1], needed_structure, needed_answer)
+            self.assertTrue(progress.demonstrated(spec), name)
+
     def test_equivalent_arithmetic_facts_do_not_inflate_evidence_across_representations(self):
         key = skill_key(0, "Add Within 10")
         spec = CATALOG[key]
@@ -411,6 +531,410 @@ class SchedulingTests(unittest.TestCase):
 
 
 class AuthoredVariantsTests(unittest.TestCase):
+    def test_grade_three_division_variants_have_correct_answers_and_shared_identities(self):
+        skill = "Divide Pearls"
+        structures = set[str]()
+        for difficulty in (1, 2, 3):
+            for seed in range(250):
+                array = ma.generate_question(3, random.Random(seed), skill, difficulty=difficulty,
+                                             representation="arrays")
+                story = ma.generate_question(3, random.Random(seed), skill, difficulty=difficulty,
+                                             representation="stories")
+                assert array.multiplicative_fact is not None
+                groups, each = array.multiplicative_fact
+                self.assertEqual(story.multiplicative_fact, (groups, each))
+                self.assertEqual(array.mathematical_key, story.mathematical_key)
+                self.assertEqual(array.mathematical_key,
+                                 replace(array, multiplicative_fact=(each, groups)).mathematical_key)
+                self.assertNotEqual(array.fingerprint, story.fingerprint)
+                self.assertEqual(array.visual, ("array", groups, each, "shell"))
+                self.assertEqual(story.visual, ())
+                self.assertTrue(2 <= groups <= 6)
+                self.assertTrue(2 <= each <= 10)
+                if difficulty == 1:
+                    self.assertLessEqual(each, 5)
+                if difficulty == 2:
+                    self.assertGreaterEqual(each, 6)
+                self.assertEqual(int(array.answer), groups if difficulty == 3 else each)
+                self.assertEqual(array.answer, story.answer)
+                self.assertEqual(len(array.choices), 4)
+                self.assertEqual(len(set(array.choices)), 4)
+                structures.add(array.structure)
+        self.assertEqual(structures, {"sharing", "grouping"})
+        for difficulty in (4, True):
+            with self.assertRaises(ValueError):
+                ma.generate_question(3, random.Random(1), skill, difficulty=difficulty)
+        with self.assertRaises(ValueError):
+            ma.generate_question(3, random.Random(1), skill, representation="blocks")
+
+    def test_grade_three_division_progression_support_and_persistence(self):
+        key = skill_key(3, "Divide Pearls")
+        spec = CATALOG[key]
+        learner = LearnerProfile()
+        progress = learner.progress(key)
+        for i in range(12):
+            observe(learner, key, now=1000 + i)
+        self.assertEqual(progress.level, 3)
+        self.assertFalse(progress.demonstrated(spec))
+        for i in range(4):
+            observe(learner, key, now=1020 + i)
+        self.assertTrue(progress.demonstrated(spec))
+        due = progress.next_review
+        observe(learner, key, now=due, retention=True)
+        self.assertEqual(progress.retention_passes, 1)
+        for i in range(2):
+            observe(learner, key, assisted=True, now=due + i + 1)
+        self.assertEqual(progress.level, 2)
+        foundation = learner.prerequisite_for(spec)
+        assert foundation is not None
+        self.assertEqual(foundation.key, skill_key(2, "Arrays as Addition"))
+        self.assertEqual(learner.select(3, random.Random(1), due + 3, []).spec.key, foundation.key)
+        self.assertEqual(LearnerProfile.from_data(learner.to_data()).to_data(), learner.to_data())
+        assisted = LearnerProfile()
+        for i in range(10):
+            observe(assisted, key, assisted=True, now=1000 + i)
+        self.assertEqual(assisted.progress(key).level, 1)
+
+    def test_grade_three_division_same_fact_cannot_count_as_delayed_review(self):
+        key = skill_key(3, "Divide Pearls")
+        spec = CATALOG[key]
+        learner = LearnerProfile()
+        for i in range(16):
+            observe(learner, key, now=1000 + i)
+        progress = learner.progress(key)
+        due = progress.next_review
+        latest = progress.recent[-1]
+        repeated = next(q for seed in range(1000) if (
+            q := ma.generate_question(3, random.Random(seed), spec.name, difficulty=3,
+                                      representation="stories")).mathematical_key == latest.mathematical_key)
+        with patch.object(ma, "generate_question", return_value=repeated):
+            session = ma.MathSession(grade=3, learner=learner, wall_clock=lambda: due,
+                                     selector=lambda grade, rng, now, recent: Selection(spec, "Delayed review"))
+            self.assertFalse(session.retention_question)
+            session.submit(repeated.answer)
+        self.assertEqual(progress.retention_checks, 0)
+        self.assertEqual(progress.next_review, due + DAY)
+
+    def test_grade_three_division_error_is_a_possible_not_confirmed_misconception(self):
+        key = skill_key(3, "Divide Pearls")
+        spec = CATALOG[key]
+        question = next(q for seed in range(100) if (
+            q := ma.generate_question(3, random.Random(seed), spec.name, difficulty=1)).misconceptions)
+        wrong, tag = question.misconceptions[0]
+        self.assertIn(wrong, question.choices)
+        self.assertEqual(tag, "division_subtraction")
+        self.assertIn("equal groups", question.hint_for(wrong))
+        with patch.object(ma, "generate_question", return_value=question):
+            session = ma.MathSession(grade=3, wall_clock=lambda: 1000,
+                                     selector=lambda grade, rng, now, recent: Selection(spec, "Practice"))
+            self.assertEqual(session.submit(wrong), "retry")
+            self.assertEqual(session.submit(question.answer), "correct")
+        progress = session.learner.progress(key)
+        self.assertEqual(progress.errors[tag], 1)
+        self.assertFalse(progress.recent[-1].independent)
+
+    def test_grade_three_division_session_alternates_and_prefers_fresh_facts(self):
+        key = skill_key(3, "Divide Pearls")
+        spec = CATALOG[key]
+        learner = LearnerProfile()
+        with patch.object(LearnerProfile, "select", return_value=Selection(spec, "Practice")):
+            session = ma.MathSession(grade=3, seed=3, learner=learner)
+            for _ in range(4):
+                session.submit(session.question.answer)
+                session.next_question()
+        recent = learner.progress(key).recent
+        self.assertEqual(len({entry.mathematical_key for entry in recent}), 4)
+        self.assertEqual({entry.representation for entry in recent}, {"arrays", "stories"})
+        self.assertTrue(all(a.representation != b.representation for a, b in zip(recent, recent[1:])))
+        self.assertEqual(LearnerProfile.from_data(learner.to_data()).progress(key).recent, recent)
+
+    def test_three_digit_comparison_variants_cover_places_and_shared_identities(self):
+        key = skill_key(2, "Compare Three-Digit")
+        spec = CATALOG[key]
+        structures = set()
+        symbols = set()
+        zero_digit = False
+        for level in (1, 2, 3):
+            for seed in range(300):
+                numbers = ma.generate_question(2, random.Random(seed), spec.name, difficulty=level,
+                                               representation="numbers")
+                bundles = ma.generate_question(2, random.Random(seed), spec.name, difficulty=level,
+                                               representation="bundles")
+                assert numbers.comparison is not None
+                a, b = numbers.comparison
+                self.assertEqual(bundles.comparison, (a, b))
+                self.assertEqual(numbers.mathematical_key, bundles.mathematical_key)
+                self.assertEqual(numbers.mathematical_key, replace(numbers, comparison=(b, a)).mathematical_key)
+                self.assertNotEqual(numbers.fingerprint, bundles.fingerprint)
+                self.assertTrue(100 <= a <= 999 and 100 <= b <= 999)
+                expected_structure = ("hundreds" if a // 100 != b // 100 else
+                                      "tens" if a // 10 % 10 != b // 10 % 10 else
+                                      "ones" if a % 10 != b % 10 else "equal")
+                expected_symbol = ">" if a > b else "<" if a < b else "="
+                self.assertEqual(numbers.structure, expected_structure)
+                self.assertEqual(numbers.answer, expected_symbol)
+                self.assertEqual(bundles.answer, expected_symbol)
+                self.assertEqual(len(set(numbers.choices)), 4)
+                self.assertRegex(bundles.prompt, rf"First: {a // 100} hundreds?, {a // 10 % 10} tens?, {a % 10} ones?\.")
+                if level == 1:
+                    self.assertEqual(expected_structure, "hundreds")
+                elif level == 2:
+                    self.assertEqual(expected_structure, "tens")
+                else:
+                    self.assertIn(expected_structure, ("ones", "equal"))
+                if a != b:
+                    opposite = "<" if a > b else ">"
+                    self.assertEqual(dict(numbers.misconceptions), {opposite: "comparison_symbol_direction"})
+                    self.assertIn("open side", numbers.hint_for(opposite))
+                else:
+                    self.assertFalse(numbers.misconceptions)
+                structures.add(expected_structure)
+                symbols.add(expected_symbol)
+                zero_digit |= "0" in str(a) or "0" in str(b)
+        self.assertEqual(structures, {"hundreds", "tens", "ones", "equal"})
+        self.assertEqual(symbols, {"<", ">", "="})
+        self.assertTrue(zero_digit)
+        with self.assertRaises(ValueError):
+            ma.generate_question(2, random.Random(1), spec.name, difficulty=4)
+        with self.assertRaises(ValueError):
+            ma.generate_question(2, random.Random(1), spec.name, representation="blocks")
+
+    def test_three_digit_comparison_progresses_and_revisits_specific_foundations(self):
+        key = skill_key(2, "Compare Three-Digit")
+        spec = CATALOG[key]
+        learner = LearnerProfile()
+        for i in range(30):
+            observe(learner, key, now=1000 + i, representation=spec.representations[i % 2])
+            if learner.progress(key).demonstrated(spec):
+                break
+        progress = learner.progress(key)
+        self.assertEqual(progress.level, 3)
+        self.assertTrue(progress.demonstrated(spec))
+        due = progress.next_review
+        observe(learner, key, now=due, retention=True)
+        self.assertEqual(progress.retention_passes, 1)
+        for i in range(2):
+            observe(learner, key, assisted=True, now=due + i + 1)
+        self.assertEqual(progress.level, 2)
+        foundation = learner.prerequisite_for(spec)
+        assert foundation is not None
+        self.assertEqual(foundation.key, skill_key(2, "Place Value to 1000"))
+        for i in range(16):
+            observe(learner, foundation.key, now=due + 10 + i)
+        self.assertTrue(learner.progress(foundation.key).demonstrated(foundation))
+        foundation = learner.prerequisite_for(spec)
+        assert foundation is not None
+        self.assertEqual(foundation.key, skill_key(1, "Compare Two-Digit"))
+        self.assertEqual(LearnerProfile.from_data(learner.to_data()).to_data(), learner.to_data())
+
+    def test_three_digit_comparison_does_not_promote_using_legacy_question(self):
+        key = skill_key(2, "Compare Three-Digit")
+        learner = LearnerProfile()
+        old = ma.generate_question(2, random.Random(1), "Compare Three-Digit", difficulty=1)
+        old = replace(old, prompt="Which comparison is true for Rosie's numbers?", visual=(),
+                      representation="text", structure="legacy", comparison=None)
+        learner.record(key, "legacy", timestamp=999, prompt=old.prompt, solution=old.answer,
+                       explanation=old.explanation, difficulty=1, representation=old.representation,
+                       structure=old.structure, fingerprint=old.fingerprint, assisted=False, retention=False,
+                       answer=old.answer, correct=True, seconds=1, finished=True)
+        for i in range(5):
+            observe(learner, key, now=1000 + i, representation=("numbers", "bundles")[i % 2])
+        self.assertEqual(learner.progress(key).level, 1)
+        observe(learner, key, now=1005, representation="bundles")
+        self.assertEqual(learner.progress(key).level, 2)
+
+    def test_three_digit_comparison_repeat_cannot_pass_delayed_review(self):
+        key = skill_key(2, "Compare Three-Digit")
+        spec = CATALOG[key]
+        learner = LearnerProfile()
+        for i in range(30):
+            observe(learner, key, now=1000 + i, representation=spec.representations[i % 2])
+            if learner.progress(key).demonstrated(spec):
+                break
+        progress = learner.progress(key)
+        self.assertTrue(progress.demonstrated(spec))
+        for seed in range(1000):
+            original = ma.generate_question(2, random.Random(seed), spec.name, difficulty=3,
+                                            representation="numbers")
+            if not progress.has_seen(original.fingerprint, original.mathematical_key):
+                break
+        equivalent = ma.generate_question(2, random.Random(seed), spec.name, difficulty=3,
+                                          representation="bundles")
+        learner.record(key, "last", timestamp=1100, prompt=original.prompt, solution=original.answer,
+                       explanation=original.explanation, difficulty=3, representation=original.representation,
+                       structure=original.structure, fingerprint=original.fingerprint,
+                       mathematical_key=original.mathematical_key, assisted=False, retention=False,
+                       answer=original.answer, correct=True, seconds=1, finished=True)
+        self.assertTrue(progress.demonstrated(spec))
+        due = progress.next_review
+        with patch.object(ma, "generate_question", return_value=equivalent):
+            session = ma.MathSession(grade=2, learner=learner, wall_clock=lambda: due,
+                                     selector=lambda grade, rng, now, recent: Selection(spec, "Delayed review"))
+            self.assertFalse(session.retention_question)
+            session.submit(equivalent.answer)
+        self.assertEqual(progress.retention_checks, 0)
+        self.assertEqual(progress.next_review, due + DAY)
+
+    def test_three_digit_comparison_requires_both_representations_and_final_structures(self):
+        key = skill_key(2, "Compare Three-Digit")
+        spec = CATALOG[key]
+        learner = LearnerProfile()
+        for i in range(6):
+            observe(learner, key, now=1000 + i, representation="numbers")
+        self.assertEqual(learner.progress(key).level, 1)
+        observe(learner, key, now=1006, representation="bundles")
+        self.assertEqual(learner.progress(key).level, 2)
+        for i in range(6):
+            observe(learner, key, now=1010 + i, representation=spec.representations[i % 2])
+        progress = learner.progress(key)
+        self.assertEqual(progress.level, 3)
+
+        def record_structure(structure, representation):
+            question = next(
+                item for seed in range(1000)
+                if (item := ma.generate_question(2, random.Random(seed), spec.name, difficulty=3,
+                                                 representation=representation)).structure == structure
+                and not progress.has_seen(item.fingerprint, item.mathematical_key))
+            learner.record(key, f"structure-{progress.questions}", timestamp=1100 + progress.questions,
+                           prompt=question.prompt, solution=question.answer, explanation=question.explanation,
+                           difficulty=3, representation=question.representation, structure=question.structure,
+                           fingerprint=question.fingerprint, mathematical_key=question.mathematical_key,
+                           assisted=False, retention=False, answer=question.answer, correct=True,
+                           seconds=1, finished=True)
+
+        for i in range(4):
+            record_structure("ones", spec.representations[i % 2])
+        self.assertFalse(progress.demonstrated(spec))
+        record_structure("equal", "numbers")
+        self.assertTrue(progress.demonstrated(spec))
+
+    def test_three_digit_comparison_alternates_and_records_possible_errors(self):
+        key = skill_key(2, "Compare Three-Digit")
+        spec = CATALOG[key]
+        learner = LearnerProfile()
+        with patch.object(LearnerProfile, "select", return_value=Selection(spec, "Practice")):
+            session = ma.MathSession(grade=2, seed=3, learner=learner)
+            representations = []
+            for _ in range(2):
+                question = session.question
+                representations.append(question.representation)
+                wrong, tag = question.misconceptions[0]
+                self.assertEqual(tag, "comparison_symbol_direction")
+                self.assertEqual(session.submit(wrong), "retry")
+                self.assertEqual(session.submit(question.answer), "correct")
+                self.assertFalse(learner.progress(key).recent[-1].independent)
+                session.next_question()
+        self.assertEqual(set(representations), {"numbers", "bundles"})
+        self.assertEqual(learner.progress(key).errors["comparison_symbol_direction"], 2)
+
+    def test_kindergarten_group_comparison_variants_and_identities(self):
+        key = skill_key(0, "Compare Groups")
+        spec = CATALOG[key]
+        seen_structures: set[str] = set()
+        saw_empty = False
+        for level in (1, 2, 3):
+            for seed in range(300):
+                picture = ma.generate_question(0, random.Random(seed), spec.name, difficulty=level,
+                                               representation="pictures")
+                numbers = ma.generate_question(0, random.Random(seed), spec.name, difficulty=level,
+                                               representation="numbers")
+                assert picture.comparison is not None
+                a, b = picture.comparison
+                self.assertEqual(numbers.comparison, (a, b))
+                self.assertEqual(picture.mathematical_key, numbers.mathematical_key)
+                self.assertEqual(picture.mathematical_key, replace(picture, comparison=(b, a)).mathematical_key)
+                self.assertNotEqual(picture.fingerprint, numbers.fingerprint)
+                self.assertEqual(picture.visual, ("compare", "egg", a, b))
+                self.assertEqual(numbers.visual, ())
+                self.assertTrue(0 <= a <= (5 if level == 1 else 10))
+                self.assertTrue(0 <= b <= (5 if level == 1 else 10))
+                if level < 3:
+                    self.assertGreater(min(a, b), 0)
+                    self.assertNotEqual(a, b)
+                direction = picture.structure.split("_")[0]
+                expected = ("same number" if a == b else
+                            "left group" if (a > b) == (direction == "more") else "right group")
+                self.assertEqual(picture.answer, expected)
+                self.assertEqual(numbers.answer, expected)
+                self.assertEqual(len(set(picture.choices)), 4)
+                seen_structures.add(picture.structure)
+                saw_empty |= min(a, b) == 0
+        self.assertEqual(seen_structures, {"more_equal", "more_unequal", "fewer_equal", "fewer_unequal"})
+        self.assertTrue(saw_empty)
+        with self.assertRaises(ValueError):
+            ma.generate_question(0, random.Random(1), spec.name, difficulty=4)
+        with self.assertRaises(ValueError):
+            ma.generate_question(0, random.Random(1), spec.name, representation="blocks")
+
+    def test_group_comparison_adapts_and_routes_to_counting(self):
+        key = skill_key(0, "Compare Groups")
+        spec = CATALOG[key]
+        learner = LearnerProfile()
+        progress = learner.progress(key)
+        for i in range(12):
+            observe(learner, key, now=1000 + i)
+        self.assertEqual(progress.level, 3)
+        self.assertFalse(progress.demonstrated(spec))
+        for i in range(4):
+            observe(learner, key, now=1020 + i)
+        self.assertTrue(progress.demonstrated(spec))
+        due = progress.next_review
+        observe(learner, key, now=due, retention=True)
+        self.assertEqual(progress.retention_passes, 1)
+        for i in range(2):
+            observe(learner, key, assisted=True, now=due + i + 1)
+        self.assertEqual(progress.level, 2)
+        foundation = learner.prerequisite_for(spec)
+        assert foundation is not None
+        self.assertEqual(foundation.key, skill_key(0, "Count Objects"))
+        self.assertEqual(learner.select(0, random.Random(1), due + 3, []).spec.key, foundation.key)
+        restored = LearnerProfile.from_data(learner.to_data())
+        self.assertEqual(restored.to_data(), learner.to_data())
+        assisted = LearnerProfile()
+        for i in range(10):
+            observe(assisted, key, assisted=True, now=1000 + i)
+        self.assertEqual(assisted.progress(key).level, 1)
+
+    def test_group_comparison_repeated_fact_cannot_pass_review(self):
+        key = skill_key(0, "Compare Groups")
+        spec = CATALOG[key]
+        learner = LearnerProfile()
+        for i in range(16):
+            observe(learner, key, now=1000 + i)
+        progress = learner.progress(key)
+        due = progress.next_review
+        latest = progress.recent[-1]
+        repeated = next(q for seed in range(1000) if (
+            q := ma.generate_question(0, random.Random(seed), spec.name, difficulty=3,
+                                      representation="numbers")).mathematical_key == latest.mathematical_key)
+        with patch.object(ma, "generate_question", return_value=repeated):
+            session = ma.MathSession(grade=0, learner=learner, wall_clock=lambda: due,
+                                     selector=lambda grade, rng, now, recent: Selection(spec, "Delayed review"))
+            self.assertFalse(session.retention_question)
+            session.submit(repeated.answer)
+        self.assertEqual(progress.retention_checks, 0)
+        self.assertEqual(progress.next_review, due + DAY)
+
+    def test_group_comparison_alternates_and_records_possible_errors(self):
+        key = skill_key(0, "Compare Groups")
+        spec = CATALOG[key]
+        learner = LearnerProfile()
+        with patch.object(LearnerProfile, "select", return_value=Selection(spec, "Practice")):
+            session = ma.MathSession(grade=0, seed=3, learner=learner)
+            representations: list[str] = []
+            for _ in range(2):
+                question = session.question
+                representations.append(question.representation)
+                wrong, tag = question.misconceptions[0]
+                self.assertEqual(tag, "comparison_direction")
+                self.assertIn("Count both groups", question.hint_for(wrong))
+                self.assertEqual(session.submit(wrong), "retry")
+                self.assertEqual(session.submit(question.answer), "correct")
+                self.assertFalse(learner.progress(key).recent[-1].independent)
+                session.next_question()
+        self.assertEqual(set(representations), {"pictures", "numbers"})
+        self.assertEqual(learner.progress(key).errors["comparison_direction"], 2)
+
     def test_all_place_value_levels_have_correct_grade_appropriate_solutions(self):
         for key in (skill_key(0, "Tens and Ones"), skill_key(1, "Tens and Ones"),
                     skill_key(2, "Place Value to 1000")):

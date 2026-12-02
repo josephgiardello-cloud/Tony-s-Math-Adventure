@@ -427,13 +427,13 @@
       "K.CC.C.6"
     ],
     "title": "Compare object groups",
-    "discover": "At the count-path stop, a puzzle asks you to compare object groups. Explore a small case first, then look for the rule that makes the next case work.",
+    "discover": "Tony and a friend each collect shells. How can they tell who has more, or whether they have the same number?",
     "teaching": [
-      "Compare the two quantities by matching objects or placing numerals on a shared count path.",
-      "If one group has unmatched objects, it has more; if all match, the groups are equal.",
-      "Record greater, less, or equal only after both quantities have been compared."
+      "Match one shell from the first group with one shell from the second. Keep each shell in only one pair.",
+      "If the first group has shells left over, it has more. If the second has shells left over, the first has fewer.",
+      "If both groups pair up with nothing left over, they are equal. You can also count each group and compare the totals."
     ],
-    "worked": "Pair eight shells with five; three remain unmatched, so the first group is greater by three.",
+    "worked": "Pair eight shells with five shells. Five pairs can be made and three shells remain in the first group, so the first group has more.",
     "guided": {
       "kind": "tiles",
       "prompt": "Build object groups of four and six with blue and gold counters. Use BLUE for color 1, GOLD for color 2.",
@@ -491,7 +491,7 @@
       "explanation": "Two, six, eight."
     },
     "misconception": "Counting a group twice, skipping an object, or restarting at one can change the recorded result; keep one-to-one count and use the final count.",
-    "support_note": "This lesson assesses selected in-game examples only; finite exact-response interactions do not establish mastery of every context or subclause in the full grade-level expectation."
+    "support_note": "The fixed examples use selected group sizes. Fresh checks compare displayed dots and written stories, but do not observe physical matching or a child's explanation."
   },
   {
     "id": "K.CC.C.7",
@@ -501,13 +501,14 @@
       "K.CC.C.7"
     ],
     "title": "Compare written numerals",
-    "discover": "At the count-path stop, a puzzle asks you to compare written numerals. Explore a small case first, then look for the rule that makes the next case work.",
+    "discover": "At the count-path stop, compare two marker numbers to decide which is greater or whether they are equal.",
     "teaching": [
-      "Compare the two quantities by matching objects or placing numerals on a shared count path.",
-      "If one group has unmatched objects, it has more; if all match, the groups are equal.",
-      "Record greater, less, or equal only after both quantities have been compared."
+      "Compare the two quantities by matching objects or placing both numerals on the same count path.",
+      "The numeral farther along the path is greater; if the amounts match, they are equal.",
+      "Read 7 > 4 as seven is greater than four, and 4 < 7 as four is less than seven.",
+      "The symbol = means the amounts are equal. Compare both numerals before choosing a symbol."
     ],
-    "worked": "Compare 7 and 4: seven is farther along the number path, so 7>4.",
+    "worked": "Seven is farther along the count path than four: 7 > 4. In reverse, 4 < 7. A four and another four are equal: 4 = 4.",
     "guided": {
       "kind": "entry",
       "prompt": "Enter the comparison symbol for each numeral pair.",
@@ -566,8 +567,8 @@
       "hint": "Compare positions in the number sequence.",
       "explanation": "One is less than seven; ten is greater than eight."
     },
-    "misconception": "Counting a group twice, skipping an object, or restarting at one can change the recorded result; keep one-to-one count and use the final count.",
-    "support_note": "This lesson assesses selected in-game examples only; finite exact-response interactions do not establish mastery of every context or subclause in the full grade-level expectation."
+    "misconception": "The symbol depends on the order of the numerals: if 7 > 4, then 4 < 7. Equal amounts use =.",
+    "support_note": "The tasks compare or order written numerals. They do not observe physical matching, spoken explanations, or a child placing numerals on a count path."
   },
   {
     "id": "K.OA.A.1",
@@ -648,14 +649,15 @@
     "standards": [
       "K.OA.A.2"
     ],
-    "title": "Solve small addition stories",
-    "discover": "At the adventure supply station, a puzzle asks you to solve small addition stories. Explore a small case first, then look for the rule that makes the next case work.",
+    "title": "Solve joining and take-away stories",
+    "discover": "At the adventure supply station, decide whether a story joins groups or takes objects away.",
     "teaching": [
-      "Represent the story with two visible parts before finding a total or what remains.",
-      "For a missing part, hold the whole fixed and find what joins or separates the known amount.",
-      "Check the result by reversing the action or rebuilding the whole from its parts."
+      "For joining, show the starting group and the new group. Count both parts to find the whole.",
+      "For taking away, start with the whole and remove the given part. Count what remains.",
+      "For an unknown change, compare the start and the end. Count on or use a related subtraction fact.",
+      "Check by putting the parts back together. Adding or removing zero does not change the starting amount."
     ],
-    "worked": "Four shells plus two more gives 4+2=6, within ten.",
+    "worked": "Show four shells and two more: 4 + 2 = 6. Start with nine shells and take away four: 9 - 4 = 5. If six shells become nine, three joined: 6 + 3 = 9.",
     "guided": {
       "kind": "entry",
       "prompt": "Solve each addition or subtraction story within ten.",
@@ -711,7 +713,7 @@
       "explanation": "The combined collection has nine."
     },
     "misconception": "A missing part may occur before, inside, or after an operation; identify which amount is unknown instead of assuming it is always the total.",
-    "support_note": "Tile and entry tasks model story amounts within ten; freehand drawings, physical objects, acting, and spoken explanations are unavailable."
+    "support_note": "Authored and fresh tasks use entries, dots, and a tile example within ten. They do not assess freehand drawings, physical objects, acting, or spoken explanations."
   },
   {
     "id": "K.OA.A.3",
@@ -1915,9 +1917,11 @@
     "title": "Use regrouping and order to compute",
     "discover": "At the adventure supply station, a puzzle asks you to use regrouping and order to compute. Explore a small case first, then look for the rule that makes the next case work.",
     "teaching": [
-      "Represent the story or equation with quantities, leaving a visible blank for the unknown when needed.",
-      "Choose count-on, make-ten, grouping, or an inverse fact to find the unknown or total.",
-      "Check both sides of any equation as values; the equal sign says the amounts balance."
+      "Imagine two groups of counters. Switching the groups changes their order, but not how many counters there are altogether.",
+      "To make ten, find how many counters the first group needs to reach ten. Split the second group into that amount and the counters left over.",
+      "For 7 + 6, move 3 of the 6 counters to the 7. The groups are now 10 and 3, still 13 counters altogether.",
+      "Record the same regrouping as 7 + 6 = 7 + 3 + 3 = 10 + 3. Check that the split parts still make 6.",
+      "Related subtraction can check the total: if 7 + 6 = 13, then 13 - 7 = 6. This is a related fact, not a way to swap subtraction parts."
     ],
     "worked": "For 7+6, split 6 into 3+3: 7+3+3=10+3=13; regrouping changes the route, not the total.",
     "guided": {
@@ -1981,8 +1985,8 @@
       "hint": "Ask what addend joins the known part to the whole.",
       "explanation": "The missing addends are six and eight."
     },
-    "misconception": "A missing part may occur before, inside, or after an operation; identify which amount is unknown instead of assuming it is always the total.",
-    "support_note": "This lesson assesses selected in-game examples only; finite exact-response interactions do not establish mastery of every context or subclause in the full grade-level expectation."
+    "misconception": "Making ten must not create or remove counters. The two parts of the split must add back to the original group.",
+    "support_note": "Learners enter a selected split, choose a regrouping strategy, and order selected steps. These tasks do not observe physical counters or assess unrestricted explanations or all addition strategies."
   },
   {
     "id": "1.OA.B.4",
@@ -4029,13 +4033,14 @@
       "2.NBT.A.4"
     ],
     "title": "Compare three-digit quantities",
-    "discover": "At the number-bundling station, a puzzle asks you to compare three-digit quantities. Explore a small case first, then look for the rule that makes the next case work.",
+    "discover": "At the number-bundling station, compare two supplies to see which has more.",
     "teaching": [
-      "Compare hundreds first, then tens if the hundreds match, and ones only if needed.",
-      "Use the first place that differs to decide which number is greater.",
-      "Record the result with a comparison symbol and check the symbol direction."
+      "Compare hundreds first. If they differ, the number with more hundreds is greater, even if it has fewer tens or ones.",
+      "If hundreds match, compare tens. If those match too, compare ones.",
+      "When every place matches, the numbers are equal. Zero shows that a place has no units.",
+      "Record the result with <, >, or =. The open side of a comparison symbol faces the greater number."
     ],
-    "worked": "For 582 and 528, hundreds tie; 8 tens is greater than 2 tens, so 582>528.",
+    "worked": "For 582 and 528, hundreds tie and 8 tens is more than 2 tens, so 582 > 528. For 504 and 499, 5 hundreds is more than 4 hundreds, so 504 > 499.",
     "guided": {
       "kind": "entry",
       "prompt": "Enter the comparison symbol.",
@@ -4097,7 +4102,7 @@
       "explanation": "The pairs are equal and less-than."
     },
     "misconception": "A digit's value depends on its place; do not treat a tens or hundreds digit as a count of single ones.",
-    "support_note": "This lesson assesses selected in-game examples only; finite exact-response interactions do not establish mastery of every context or subclause in the full grade-level expectation."
+    "support_note": "Authored tasks compare, order, and select numerals. Fresh tasks also compare described place-value units and identify the first different place. Neither assesses physical bundles or unrestricted explanations."
   },
   {
     "id": "2.NBT.B.5",

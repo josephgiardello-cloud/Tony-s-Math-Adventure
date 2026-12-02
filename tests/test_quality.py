@@ -724,7 +724,6 @@ class QualityTests(unittest.TestCase):
 
     def test_counting_collection_oracle_counts_the_presented_dots(self) -> None:
         lesson = next(item for item in self.lessons if item.id == "K.CC.B.5")
-        self.assertNotIn(lesson.id, BINDINGS)
         self.assertTrue(self.require_check(lesson.guided).valid)
         for stage in ("independent", "application", "retention"):
             question = lesson.task(stage)

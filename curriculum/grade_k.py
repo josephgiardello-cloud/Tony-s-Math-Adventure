@@ -45,6 +45,40 @@ def _compare_groups(rng: random.Random) -> FixedQuestionData:
                 "Count the eggs in each nest.", ("compare", "egg", a, b))
 
 
+def compare_groups_question(rng: random.Random, difficulty: int, representation: str) -> FixedQuestionData:
+    if type(difficulty) is not int or difficulty not in (1, 2, 3):
+        raise ValueError("group comparison difficulty must be 1-3")
+    if representation not in ("pictures", "numbers"):
+        raise ValueError("unsupported group comparison representation")
+    limit = 5 if difficulty == 1 else 10
+    if difficulty == 3 and rng.randrange(3) == 0:
+        a = b = rng.randint(0, limit)
+    else:
+        a, b = rng.sample(range(0 if difficulty == 3 else 1, limit + 1), 2)
+    direction = "more" if difficulty == 1 else rng.choice(("more", "fewer"))
+    if a == b:
+        answer = "same number"
+    elif (a > b) == (direction == "more"):
+        answer = "left group"
+    else:
+        answer = "right group"
+    others = [choice for choice in ("left group", "right group", "same number", "cannot tell") if choice != answer]
+    prompt = (f"Which group has {direction} eggs? Choose same number if the groups are equal."
+              if representation == "pictures" else
+              f"The left group has {a} eggs and the right group has {b} eggs. Which has {direction}? Choose same number if equal.")
+    data = pick(prompt, answer, others,
+                f"The left group has {a}; the right has {b}. The answer is {answer}.",
+                "Count each group or pair one egg from each group. Compare the totals.",
+                ("compare", "egg", a, b) if representation == "pictures" else ())
+    data["representation"] = representation
+    data["structure"] = f"{direction}_{'equal' if a == b else 'unequal'}"
+    data["comparison"] = (a, b)
+    if a != b:
+        opposite = "right group" if answer == "left group" else "left group"
+        data["misconceptions"] = {opposite: "comparison_direction"}
+    return data
+
+
 def _compare_numbers(rng: random.Random) -> FixedQuestionData:
     a, b = rng.sample(range(0, 11), 2)
     answer = str(max(a, b))
@@ -73,6 +107,31 @@ def _decompose(rng: random.Random) -> QuestionData:
     b = total - a
     return q(f"How many eggs make {total}: {a} plus what number?", b,
              f"{a} + {b} = {total}.", "Count up from a.", [a, total, abs(a - b)])
+
+
+def decompose_question(rng: random.Random, difficulty: int, representation: str) -> QuestionData:
+    if type(difficulty) is not int or difficulty not in (1, 2, 3):
+        raise ValueError("decomposition difficulty must be 1-3")
+    if representation not in ("pictures", "equations"):
+        raise ValueError("unsupported decomposition representation")
+    total = rng.randint(2, 6) if difficulty == 1 else rng.randint(6, 10) if difficulty == 2 else rng.randint(2, 10)
+    known = rng.randint(1, total - 1) if difficulty == 1 else rng.randint(0, total)
+    missing = total - known
+    missing_first = difficulty == 3 and bool(rng.randrange(2))
+    equation = f"? + {known} = {total}" if missing_first else f"{known} + ? = {total}"
+    prompt = (f"Dot has {total} eggs. {known} are in one basket. How many are in the other?"
+              if representation == "pictures" else f"Find the missing part: {equation}")
+    visual = ("count", "egg", total) if representation == "pictures" else ()
+    data = q(prompt, missing, f"{known} and {missing} make {total}.",
+             "The two parts together must make the whole. Count on from the known part.",
+             [known, total, (missing + 1) % 11, (missing + 2) % 11, (missing + 3) % 11], visual)
+    data["representation"] = representation
+    data["structure"] = ("missing_part" if representation == "pictures" else
+                         "missing_first" if missing_first else "missing_second")
+    data["part_whole"] = (known, missing)
+    data["misconceptions"] = {str(value): "part_whole_confusion"
+                              for value in (known, total) if value != missing}
+    return data
 
 
 def _unknown_addend(rng: random.Random) -> QuestionData:

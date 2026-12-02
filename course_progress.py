@@ -47,6 +47,8 @@ def task_fingerprint(lesson: CourseLesson, stage: str) -> str:
         signature += repr(("one_to_one", True))
     if task.collection:
         signature += repr(("collection", task.collection))
+    if task.collection_groups:
+        signature += repr(("collection_groups", True))
     if task.clock:
         signature += repr(("clock", task.clock))
     if task.ruler:

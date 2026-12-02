@@ -277,14 +277,20 @@ def response_controls(ws: CourseWorkspace) -> str:
                        '<circle cx="120" cy="120" r="5" fill="#2e2458"/></svg>'
                        '<p>Short dark hand: hour. Long blue hand: minutes.</p>')
         if t.collection:
-            output += '<table class="collection"><caption>Each dot is one object. Blank cells are empty.</caption><tbody>'
-            for row in t.collection:
-                output += '<tr>'
+            caption = ("Each dot is one object. Group A is the first two rows; Group B is the last two rows. Blank cells are empty."
+                       if t.collection_groups else "Each dot is one object. Blank cells are empty.")
+            region = "Scrollable groups of dots" if t.collection_groups else "Scrollable collection of dots"
+            output += f'<div class="spatial" role="region" aria-label="{region}" tabindex="0">'
+            output += f'<table class="collection"><caption>{caption}</caption><tbody>'
+            for index, row in enumerate(t.collection):
+                row_name = f'Group {"A" if index < 2 else "B"}, row {index % 2 + 1}'
+                output += f'<tr><th scope="row">{row_name}</th>' if t.collection_groups else '<tr>'
                 for cell in row:
                     output += ('<td><span aria-hidden="true">&#9679;</span><span class="sr-only">object</span></td>'
                                if cell == "x" else '<td><span class="sr-only">empty</span></td>')
                 output += '</tr>'
             output += '</tbody></table>'
+            output += '</div>'
         for i,label in enumerate(t.labels):
             if t.one_to_one:
                 output += '<span aria-hidden="true">&#9679;</span>'

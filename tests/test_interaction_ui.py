@@ -274,6 +274,24 @@ class GuidedGameIntegrationTests(unittest.TestCase):
                                          max((text.render(line, size).get_height() for line in lines), default=0))
                         self.assertLessEqual(actual_height, height)
 
+    def test_three_digit_comparison_variants_fit_story_text_areas(self):
+        text = game_ui.TEXT
+        for difficulty in (1, 2, 3):
+            for representation in ("numbers", "bundles"):
+                for seed in range(30):
+                    question = ma.generate_question(2, random.Random(seed), "Compare Three-Digit",
+                                                    difficulty=difficulty, representation=representation)
+                    for content, sizes, width, height in (
+                        (question.prompt, (64, 58, 52, 46, 40), 1090, 150),
+                        (question.explanation, (40, 36, 32, 28), 570, 110),
+                    ):
+                        size, lines = text.fit(content, sizes, width, height)
+                        self.assertEqual("".join(lines).replace(" ", ""), "".join(content.split()))
+                        self.assertTrue(all(text.width(line, size) <= width for line in lines))
+                        actual_height = ((len(lines) - 1) * int(size * 1.18) +
+                                         max((text.render(line, size).get_height() for line in lines), default=0))
+                        self.assertLessEqual(actual_height, height)
+
     def test_long_feedback_is_not_cut_off_and_stays_inside_its_text_area(self):
         game = self.game
         content = ("A long explanation shows each step and keeps every important detail visible. " * 5
@@ -353,6 +371,95 @@ class GuidedGameIntegrationTests(unittest.TestCase):
         game.on_button("academy")
         self.assertEqual(game.interaction.grade, 4)
         game.close_interaction()
+
+    def test_group_comparison_renders_and_accepts_desktop_response(self):
+        game = self.game
+        game.go("select")
+        game.handle_key(pygame.K_c)
+        tool = game.interaction
+        self.assertIsInstance(tool, CourseTool)
+        lesson = next(item for item in tool.lessons if item.id == "K.CC.C.6")
+        tool.open(lesson, 4)
+        self.assertTrue(tool.task.collection_groups)
+        game.draw()
+        game.handle_event(pygame.event.Event(pygame.TEXTINPUT, text=tool.task.answers[0]))
+        game.handle_key(pygame.K_F3)
+        self.assertTrue(tool.solved)
+
+    def test_fresh_counting_and_construction_render_in_desktop(self):
+        from curriculum.quality import witness
+        game = self.game
+        game.go("select")
+        game.handle_key(pygame.K_c)
+        tool = game.interaction
+        self.assertIsInstance(tool, CourseTool)
+        lesson = next(item for item in tool.lessons if item.id == "K.CC.B.5")
+        for stage in (4, 5, 6):
+            tool.open(lesson, stage)
+            game.draw()
+            tool.response = witness(tool.task)
+            tool.submit()
+            self.assertTrue(tool.solved)
+
+    def test_fresh_one_more_forms_render_and_grade_in_desktop(self):
+        from curriculum.quality import witness
+        game = self.game
+        game.go("select")
+        game.handle_key(pygame.K_c)
+        tool = game.interaction
+        self.assertIsInstance(tool, CourseTool)
+        lesson = next(item for item in tool.lessons if item.id == "K.CC.B.4c")
+        for stage in (4, 5, 6):
+            tool.open(lesson, stage)
+            game.draw()
+            tool.response = witness(tool.task)
+            tool.submit()
+            self.assertTrue(tool.solved)
+
+    def test_fresh_numeral_comparisons_render_and_grade_in_desktop(self):
+        from curriculum.quality import witness
+        game = self.game
+        game.go("select")
+        game.handle_key(pygame.K_c)
+        tool = game.interaction
+        self.assertIsInstance(tool, CourseTool)
+        lesson = next(item for item in tool.lessons if item.id == "K.CC.C.7")
+        for stage in (4, 5, 6):
+            tool.open(lesson, stage)
+            game.draw()
+            tool.response = witness(tool.task)
+            tool.submit()
+            self.assertTrue(tool.solved)
+
+    def test_fresh_kindergarten_stories_render_and_grade_in_desktop(self):
+        from curriculum.quality import witness
+        game = self.game
+        game.go("select")
+        game.handle_key(pygame.K_c)
+        tool = game.interaction
+        self.assertIsInstance(tool, CourseTool)
+        lesson = next(item for item in tool.lessons if item.id == "K.OA.A.2")
+        for stage in (4, 5, 6):
+            tool.open(lesson, stage)
+            game.draw()
+            tool.response = witness(tool.task)
+            tool.submit()
+            self.assertTrue(tool.solved)
+
+    def test_fresh_three_digit_comparisons_render_and_grade_in_desktop(self):
+        from curriculum.quality import witness
+        game = self.game
+        game.go("select")
+        game.handle_key(pygame.K_c)
+        tool = game.interaction
+        self.assertIsInstance(tool, CourseTool)
+        lesson = next(item for item in tool.lessons if item.id == "2.NBT.A.4")
+        for stage in (4, 5, 6):
+            tool.open(lesson, stage)
+            game.draw()
+            tool.response = witness(tool.task)
+            tool.submit()
+            self.assertTrue(tool.solved)
 
     def test_locked_expeditions_leave_all_grades_and_regular_practice_open(self):
         game = self.game

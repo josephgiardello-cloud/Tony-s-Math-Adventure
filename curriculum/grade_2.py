@@ -14,6 +14,42 @@ def _one_step_word(rng: random.Random) -> QuestionData:
              f"{a} − {b} = {answer}.", "Subtract tens and ones.", [answer+10, answer-10, answer+1])
 
 
+def one_step_question(rng: random.Random, difficulty: int, representation: str) -> QuestionData:
+    if type(difficulty) is not int or difficulty not in (1, 2, 3):
+        raise ValueError("word problem difficulty must be 1-3")
+    if representation not in ("stories", "equations"):
+        raise ValueError("unsupported word problem representation")
+    a = rng.randint(2, 10) if difficulty == 1 else rng.randint(10, 70)
+    b = rng.randint(1, min(10 if difficulty == 1 else 30, (20 if difficulty == 1 else 100) - a))
+    total = a + b
+    if difficulty == 3:
+        variant = rng.randrange(4)
+        structures = ("join_start", "join_change", "take_start", "take_change")
+        equations = (f"? + {b} = {total}", f"{a} + ? = {total}",
+                     f"? - {b} = {a}", f"{total} - ? = {a}")
+        stories = (f"Rosie had some letters. She got {b} more and now has {total}. How many did she start with?",
+                   f"Rosie had {a} letters. She got more and now has {total}. How many did she get?",
+                   f"Rosie had some letters. She delivered {b} and has {a} left. How many did she start with?",
+                   f"Rosie had {total} letters. She delivered some and has {a} left. How many did she deliver?")
+        answers = (a, b, total, b)
+    else:
+        variant = rng.randrange(2)
+        structures = ("join_result", "take_result")
+        equations = (f"{a} + {b} = ?", f"{total} - {b} = ?")
+        stories = (f"Rosie had {a} letters and got {b} more. How many letters does she have now?",
+                   f"Rosie had {total} letters and delivered {b}. How many letters are left?")
+        answers = (total, a)
+    answer = answers[variant]
+    prompt = stories[variant] if representation == "stories" else f"Find the missing amount: {equations[variant]}"
+    data = q(prompt, answer, f"{a} and {b} make {total}. The missing amount is {answer}.",
+             "Identify the start, the change and the result. Use addition or subtraction to check.",
+             [a, b, total, abs(a - b), (answer + 1) % 101, (answer + 2) % 101, (answer + 3) % 101])
+    data["representation"] = representation
+    data["structure"] = structures[variant]
+    data["part_whole"] = (a, b)
+    return data
+
+
 def _two_step_word(rng: random.Random) -> QuestionData:
     a, b, c = rng.randint(15, 40), rng.randint(10, 30), rng.randint(5, 20)
     answer = a + b - c
@@ -47,6 +83,38 @@ def _arrays(rng: random.Random) -> QuestionData:
     return q(f"Rosie sees {rows} rows of apples, with {cols} in each row. How many apples?", answer,
              f"{addition} = {answer}.", "Add one row at a time.",
              [rows+cols, answer+cols, answer-cols], ("array", rows, cols, "apple"))
+
+
+def array_question(rng: random.Random, difficulty: int, representation: str) -> QuestionData:
+    if type(difficulty) is not int or difficulty not in (1, 2, 3):
+        raise ValueError("array difficulty must be 1-3")
+    if representation not in ("arrays", "stories"):
+        raise ValueError("unsupported array representation")
+    rows = rng.randint(1 if difficulty == 1 else 2, 3 if difficulty == 1 else 5)
+    columns = rng.randint(1 if difficulty == 1 else 2, 4 if difficulty == 1 else 5)
+    total = rows * columns
+    missing = difficulty == 3 and bool(rng.randrange(2))
+    if missing:
+        prompt = f"Rosie has {total} apples in {rows} equal rows. How many apples are in each row?"
+        answer = columns
+        structure = "missing_row_size"
+    else:
+        prompt = f"Rosie has {rows} rows of {columns} apples. How many apples are there in all?"
+        answer = total
+        structure = "total"
+    visual = ("array", rows, columns, "apple") if representation == "arrays" else ()
+    if visual:
+        prompt += " The picture shows the rows."
+    addition = " + ".join([str(columns)] * rows)
+    data = q(prompt, answer, f"{addition} = {total}. Each row has {columns} apples.",
+             "Count the rows and the apples in one row. Add the same number for every row.",
+             [rows + columns, answer + 1, max(0, answer - 1), answer + 2], visual)
+    data["representation"] = representation
+    data["structure"] = structure
+    data["multiplicative_fact"] = (rows, columns)
+    if not missing and rows + columns != answer:
+        data["misconceptions"] = {str(rows + columns): "array_add_dimensions"}
+    return data
 
 
 def _place_three(rng: random.Random) -> QuestionData:
@@ -83,6 +151,54 @@ def _compare_three(rng: random.Random) -> FixedQuestionData:
     others.append(f"{a} < 0")
     return pick("Which comparison is true for Rosie's numbers?", answer, others,
                 f"{a} {symbol} {b}.", "Compare hundreds, then tens, then ones.")
+
+
+def compare_three_question(rng: random.Random, difficulty: int, representation: str) -> FixedQuestionData:
+    if type(difficulty) is not int or difficulty not in (1, 2, 3):
+        raise ValueError("three-digit comparison difficulty must be 1-3")
+    if representation not in ("numbers", "bundles"):
+        raise ValueError("unsupported three-digit comparison representation")
+    first_hundred = rng.randint(1, 9)
+    if difficulty == 1:
+        second_hundred = rng.choice([n for n in range(1, 10) if n != first_hundred])
+        a = 100 * first_hundred + rng.randrange(100)
+        b = 100 * second_hundred + rng.randrange(100)
+        structure = "hundreds"
+    elif difficulty == 2:
+        first_ten, second_ten = rng.sample(range(10), 2)
+        a = 100 * first_hundred + 10 * first_ten + rng.randrange(10)
+        b = 100 * first_hundred + 10 * second_ten + rng.randrange(10)
+        structure = "tens"
+    else:
+        tens = rng.randrange(10)
+        first_one = rng.randrange(10)
+        second_one = first_one if rng.randrange(3) == 0 else rng.choice(
+            [n for n in range(10) if n != first_one])
+        a = 100 * first_hundred + 10 * tens + first_one
+        b = 100 * first_hundred + 10 * tens + second_one
+        structure = "equal" if a == b else "ones"
+    symbol = ">" if a > b else "<" if a < b else "="
+    def units(number: int) -> str:
+        hundreds, tens, ones = number // 100, number // 10 % 10, number % 10
+        return (f"{hundreds} {'hundred' if hundreds == 1 else 'hundreds'}, "
+                f"{tens} {'ten' if tens == 1 else 'tens'}, "
+                f"{ones} {'one' if ones == 1 else 'ones'}")
+
+    prompt = (f"Rosie compares {a} and {b}. Which symbol fits {a} __ {b}?"
+              if representation == "numbers" else
+              f"First: {units(a)}. Second: {units(b)}. Which symbol fits first __ second?")
+    hint = "Compare hundreds, then tens and ones when earlier places match."
+    explanation = (f"{a} {symbol} {b}. " +
+                   ("All three places match." if a == b else
+                    f"The {structure} place is the first that differs."))
+    data = pick(prompt, symbol, [choice for choice in ("<", ">", "=", "cannot tell") if choice != symbol],
+                explanation, hint)
+    data["representation"] = representation
+    data["structure"] = structure
+    data["comparison"] = (a, b)
+    if a != b:
+        data["misconceptions"] = {"<" if symbol == ">" else ">": "comparison_symbol_direction"}
+    return data
 
 
 def _add_hundred(rng: random.Random) -> QuestionData:

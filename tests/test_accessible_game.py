@@ -110,6 +110,23 @@ class BrowserLearningTests(unittest.TestCase):
             self.game.story = ma.MathSession(grade=0, seed=2, location_id=location)
             self.assertIn(f"Chapter progress: 0 of {length}.", story(self.game))
 
+    def test_three_digit_story_comparison_retry_records_possible_error(self):
+        key = ma.skill_key(2, "Compare Three-Digit")
+        with patch.object(ma.LearnerProfile, "select", return_value=ma.Selection(CATALOG[key], "Practice")):
+            self.game.start_story(2)
+        session = self.game.story
+        question = session.question
+        self.assertIn("Which symbol fits", story(self.game))
+        wrong, tag = question.misconceptions[0]
+        self.action("story_answer", question=session.question_id, answer=wrong)
+        self.assertIn("open side", self.game.message)
+        self.action("story_answer", question=session.question_id, answer=question.answer)
+        self.assertIn("Correct.", self.game.message)
+        progress = self.game.learner.progress(key)
+        self.assertEqual(progress.errors[tag], 1)
+        self.assertFalse(progress.recent[-1].independent)
+        self.assertEqual(BrowserGame(self.path).learner.to_data(), self.game.learner.to_data())
+
     def test_every_authored_response_mode_is_constructible_and_uses_same_grader(self):
         seen=set()
         for lesson in self.game.lessons.values():
@@ -368,6 +385,93 @@ class BrowserLearningTests(unittest.TestCase):
                 self.action("course_check",entry0=ws.task.answers[0])
                 self.assertTrue(ws.solved)
 
+    def test_fresh_group_comparison_labels_each_row_and_grades(self):
+        ws = self.game.open_course("K.CC.C.6", "independent")
+        assert ws.assessment is not None
+        html = response_controls(ws)
+        for label in ("Group A, row 1", "Group A, row 2", "Group B, row 1", "Group B, row 2"):
+            self.assertIn(label, html)
+        self.assertEqual(html.count('class="sr-only">object'), sum(ws.assessment.parameters))
+        wrong = "fewer" if ws.task.answers[0] != "fewer" else "more"
+        self.action("course_check", entry0=wrong)
+        self.assertFalse(ws.solved)
+        self.action("course_check", entry0=ws.task.answers[0])
+        self.assertTrue(ws.solved)
+
+    def test_fresh_one_more_representations_grade_in_browser(self):
+        seen = set()
+        for stage in ("independent", "application", "retention"):
+            ws = self.game.open_course("K.CC.B.4c", stage)
+            assert ws.assessment is not None
+            n, = ws.assessment.parameters
+            self.assertNotIn(n, seen)
+            seen.add(n)
+            html = response_controls(ws)
+            if stage == "independent":
+                self.assertIn("Group A, row 1", html)
+                self.assertIn("Group B, row 1", html)
+                self.assertEqual(html.count('class="sr-only">object'), n + 1)
+            elif stage == "application":
+                self.assertIn('aria-label="Tile construction"', html)
+                self.assertEqual(ws.task.counts, (n, 1))
+            self.game.action(dict(fields_for(ws.task, witness(ws.task)),
+                                  action=["course_check"], workspace=[ws.token]))
+            self.assertTrue(ws.solved)
+
+    def test_fresh_numeral_comparisons_grade_in_browser(self):
+        seen = set()
+        for stage in ("independent", "application", "retention"):
+            ws = self.game.open_course("K.CC.C.7", stage)
+            assert ws.assessment is not None
+            self.assertNotIn(ws.assessment.mathematical_key, seen)
+            seen.add(ws.assessment.mathematical_key)
+            html = response_controls(ws)
+            self.assertIn("Your mathematical response", html)
+            self.game.action(dict(fields_for(ws.task, witness(ws.task)),
+                                  action=["course_check"], workspace=[ws.token]))
+            self.assertTrue(ws.solved)
+
+    def test_fresh_kindergarten_stories_grade_in_browser(self):
+        seen = set()
+        for stage in ("independent", "application", "retention"):
+            ws = self.game.open_course("K.OA.A.2", stage)
+            assert ws.assessment is not None
+            self.assertNotIn(ws.assessment.mathematical_key, seen)
+            seen.add(ws.assessment.mathematical_key)
+            self.assertIn("Your mathematical response", response_controls(ws))
+            self.game.action(dict(fields_for(ws.task, witness(ws.task)),
+                                  action=["course_check"], workspace=[ws.token]))
+            self.assertTrue(ws.solved)
+
+    def test_fresh_three_digit_comparisons_grade_in_browser(self):
+        seen = set()
+        for stage in ("independent", "application", "retention"):
+            ws = self.game.open_course("2.NBT.A.4", stage)
+            assert ws.assessment is not None
+            self.assertNotIn(ws.assessment.mathematical_key, seen)
+            seen.add(ws.assessment.mathematical_key)
+            self.assertIn("Your mathematical response", response_controls(ws))
+            self.game.action(dict(fields_for(ws.task, witness(ws.task)),
+                                  action=["course_check"], workspace=[ws.token]))
+            self.assertTrue(ws.solved)
+
+    def test_fresh_counting_collections_and_constructions_grade_in_browser(self):
+        seen = set()
+        for stage in ("independent", "application", "retention"):
+            ws = self.game.open_course("K.CC.B.5", stage)
+            assert ws.assessment is not None
+            n, = ws.assessment.parameters
+            self.assertNotIn(n, seen)
+            seen.add(n)
+            html = response_controls(ws)
+            if stage == "application":
+                self.assertIn('aria-label="Tile construction"', html)
+            else:
+                self.assertEqual(html.count('class="sr-only">object'), n)
+            self.game.action(dict(fields_for(ws.task, witness(ws.task)),
+                                  action=["course_check"], workspace=[ws.token]))
+            self.assertTrue(ws.solved)
+
     def test_teen_construction_checks_grouping_and_records_retry_help(self):
         ws=self.game.open_course("K.NBT.A.1","independent",authored=True)
         html=render_page(self.game,"/lesson",{"id":["K.NBT.A.1"],"stage":["independent"],"authored":["1"]})
@@ -397,6 +501,32 @@ class BrowserLearningTests(unittest.TestCase):
                 evidence=self.game.course.evidence(ws.lesson,stage)
                 self.assertEqual(evidence.fresh_first_attempts,1)
                 self.assertEqual(evidence.fresh_unaided,0)
+
+    def test_grade_one_fresh_strategy_forms_render_grade_and_record_help(self):
+        from curriculum.assessments import build, mathematical_key, parameter_pool
+
+        for size in (2, 3):
+            def choose_size(lesson, stage, seen, rng):
+                parameters = next(p for p in parameter_pool(lesson.id)
+                                  if len(p) == size and mathematical_key("make_ten_strategy", p) not in seen)
+                return build(lesson, stage, parameters)
+
+            for stage in ("independent", "application", "retention"):
+                with self.subTest(size=size, stage=stage), patch("course_progress.choose", choose_size):
+                    ws = self.game.open_course("1.OA.B.3", stage, new=True)
+                    self.assertIsNotNone(ws.assessment)
+                    html = render_page(self.game, "/lesson", {"id": ["1.OA.B.3"], "stage": [stage]})
+                    self.assertIn("Your mathematical response", html)
+                    task = ws.task
+                    wrong = (Response(entries=["0"] * len(task.answers)) if task.kind == "entry" else
+                             Response(indices=[(task.answer[0] + 1) % len(task.cards)]) if task.kind == "select"
+                             else Response(indices=list(reversed(task.answer))))
+                    self.game.action(dict(fields_for(task, wrong), action=["course_check"], workspace=[ws.token]))
+                    self.assertFalse(ws.solved)
+                    self.game.action(dict(fields_for(task, witness(task)), action=["course_check"], workspace=[ws.token]))
+                    self.assertTrue(ws.solved)
+                    evidence = self.game.course.evidence(ws.lesson, stage)
+                    self.assertFalse(evidence.last_first_unaided)
 
     def test_clock_face_is_described_and_grades_separate_fields(self):
         ws=self.game.open_course("1.MD.B.3","independent",authored=True)

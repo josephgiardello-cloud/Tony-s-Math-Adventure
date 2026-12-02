@@ -80,8 +80,8 @@
     "id": "K.OA.A.3",
     "expectation": "Break a number no larger than ten into pairs in multiple ways and record the decompositions.",
     "practice_skills": ["0:Decompose Numbers"],
-    "evidence": ["curriculum\\grade_k.py:_decompose"],
-    "gap": "Only one missing positive part of a total from 3 through 10 is chosen; multiple decompositions of the same total, zero parts, and recording equations are not requested."
+    "evidence": ["curriculum\\grade_k.py:_decompose", "curriculum\\grade_k.py:decompose_question"],
+    "gap": "Adaptive story practice asks for one missing part with pictures or equations, including zero and both unknown positions. It does not ask learners to construct multiple decompositions or record equations."
   },
   {
     "id": "K.OA.A.4",
@@ -213,8 +213,8 @@
     "id": "1.OA.D.7",
     "expectation": "Treat the equal sign as a relation and judge varied addition and subtraction equations.",
     "practice_skills": ["1:True or False Equations"],
-    "evidence": ["curriculum\\grade_1.py:_equal_sign"],
-    "gap": "Every choice has addition on the left and a numeral on the right; subtraction, a numeral on the left, and expressions on both sides are not assessed."
+    "evidence": ["curriculum\\grade_1.py:_equal_sign", "curriculum\\grade_1.py:equal_sign_question"],
+    "gap": "Adaptive story practice compares equal or unequal values with a numeral on either side or sums on both sides. It does not assess subtraction equations or unrestricted explanations."
   },
   {
     "id": "1.OA.D.8",
@@ -332,8 +332,8 @@
     "id": "2.OA.A.1",
     "expectation": "Solve one- and two-step addition and subtraction situations within one hundred across structures and unknown positions.",
     "practice_skills": ["2:One-Step Word Problems", "2:Two-Step Word Problems"],
-    "evidence": ["curriculum\\grade_2.py:_one_step_word", "curriculum\\grade_2.py:_two_step_word"],
-    "gap": "The legacy two-step template always adds then subtracts with the final quantity unknown. Academy tasks sample all four operation orders and unknown starts or final amounts, but do not cover every comparison or unknown-change structure or require learner-created equations."
+    "evidence": ["curriculum\\grade_2.py:_one_step_word", "curriculum\\grade_2.py:one_step_question", "curriculum\\grade_2.py:_two_step_word"],
+    "gap": "Adaptive story practice includes selected one-step joining and separating problems with unknown starts, changes or results. The legacy two-step template always adds then subtracts with the result unknown. Academy samples two-step operation orders and unknown starts or results, but neither covers every comparison structure or requires learner-created equations."
   },
   {
     "id": "2.OA.B.2",
@@ -353,8 +353,8 @@
     "id": "2.OA.C.4",
     "expectation": "Find totals in arrays up to five by five with repeated addition and record the equal-addend equation.",
     "practice_skills": ["2:Arrays as Addition"],
-    "evidence": ["curriculum\\grade_2.py:_arrays"],
-    "gap": "Legacy practice selects a total. Academy now checks row-addition equations for selected displayed arrays and stories, including single rows or columns, but does not assess physical arrangements, arbitrary equations, or every array context."
+    "evidence": ["curriculum\\grade_2.py:_arrays", "curriculum\\grade_2.py:array_question"],
+    "gap": "Adaptive story practice finds totals or a missing row size from arrays and stories. Academy checks row-addition equations for selected arrays and stories, but neither observes physical arrangements or unrestricted explanations."
   },
   {
     "id": "2.NBT.A.1a",
@@ -388,8 +388,8 @@
     "id": "2.NBT.A.4",
     "expectation": "Compare three-digit numbers by place value and record the result with comparison symbols.",
     "practice_skills": ["2:Compare Three-Digit"],
-    "evidence": ["curriculum\\grade_2.py:_compare_three"],
-    "gap": "The child chooses a supplied comparison and does not record or justify it; equal and same-hundreds or same-tens cases are not deliberately balanced."
+    "evidence": ["curriculum\\grade_2.py:compare_three_question"],
+    "gap": "Story checks select a symbol rather than independently writing or justifying a comparison. The adaptive levels sample three-digit pairs; error tags do not establish a diagnosis."
   },
   {
     "id": "2.NBT.B.5",

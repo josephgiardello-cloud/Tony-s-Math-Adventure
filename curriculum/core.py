@@ -248,6 +248,10 @@ class QuestionMetadata(QuestionFields, total=False):
     interaction: BaseTenSpec
     fraction_interaction: FractionStripSpec
     arithmetic: ArithmeticSpec
+    comparison: tuple[int, int]
+    multiplicative_fact: tuple[int, int]
+    balance_fact: tuple[int, int, int, int]
+    part_whole: tuple[int, int]
 
 
 class QuestionData(QuestionMetadata):

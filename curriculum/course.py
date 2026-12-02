@@ -251,6 +251,7 @@ class Task:
     decomposition_total: int | None = field(default=None, repr=False)
     one_to_one: bool = field(default=False, repr=False)
     collection: tuple[str, ...] = field(default=(), repr=False)
+    collection_groups: bool = field(default=False, repr=False)
     clock: tuple[int, ...] = field(default=(), repr=False)
     ruler: tuple[str, int, int] | None = field(default=None, repr=False)
     row_equation: tuple[int, ...] = field(default=(), repr=False)
@@ -303,7 +304,7 @@ class Task:
             "bars": {"labels", "values", "maximum"},
             "sequence": {"start", "stop", "step"},
         }
-        optional: set[str] = ({"answer_denominators", "answer_formats", "answer_multiples", "collection", "clock", "ruler",
+        optional: set[str] = ({"answer_denominators", "answer_formats", "answer_multiples", "collection", "collection_groups", "clock", "ruler",
                                "row_equation", "show_array",
                                "decomposition_total", "one_to_one"} if kind == "entry"
                               else {"order_dependencies"} if kind == "order"
@@ -329,6 +330,9 @@ class Task:
             if type(one_to_one) is not bool:
                 raise ValueError("one_to_one must be a boolean")
             collection = strings(data["collection"], maximum=5) if "collection" in data else ()
+            collection_groups = data.get("collection_groups", False)
+            if type(collection_groups) is not bool or (collection_groups and len(collection) != 4):
+                raise ValueError("A grouped collection needs exactly four rows")
             clock: tuple[int, ...] = ()
             if "clock" in data:
                 clock_data = data["clock"]
@@ -352,8 +356,8 @@ class Task:
             if collection and (len(answers) != 1 or len(collection[0]) > 8
                                or any(len(row) != len(collection[0]) or not re.fullmatch(r"[x.]+", row)
                                       for row in collection)
-                               or not 1 <= sum(row.count("x") for row in collection) <= 20):
-                raise ValueError("A collection needs one response and a rectangular grid of 1 through 20 objects")
+                               or not (0 if collection_groups else 1) <= sum(row.count("x") for row in collection) <= 20):
+                raise ValueError("A collection needs one response and a rectangular grid of up to 20 objects")
             if formats and (len(formats) != len(answers) or any(
                 item not in ("any", "fraction", "decimal", "expression", "numeral", "dollars") for item in formats
             )):
@@ -396,6 +400,7 @@ class Task:
                     raise ValueError("Dollar answers require two decimal places without numeric constraints")
             return cls(*base, labels=labels, answers=answers, answer_denominators=denominators,
                        answer_formats=formats, answer_multiples=multiples, collection=collection,
+                       collection_groups=collection_groups,
                        decomposition_total=decomposition_total, one_to_one=one_to_one, clock=clock, ruler=ruler,
                        row_equation=row_equation, show_array=show_array)
         if kind in ("select", "order"):

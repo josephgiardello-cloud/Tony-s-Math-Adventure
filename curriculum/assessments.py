@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from fractions import Fraction
 from functools import lru_cache
 import hashlib
+from itertools import combinations
 import math
 import random
 
@@ -26,10 +27,23 @@ class Binding:
 # than silently attaching an old generator to a revised lesson.
 BINDINGS = {
     "K.CC.A.2": Binding("count", "54e3f813f52d52bd790b75ea3b8f07de6952b9d8a95379df57913f68addbd2c8", ((43,), (37,), (91,), (48,), (79,), (67,))),
+    "K.CC.B.4c": Binding("one_more", "840dd7107cf598fa9a622143a9a90205bfaff108eff3abad239a160749f6f0a1",
+                         ((3,), (4,), (5,), (6,), (7,), (8,), (9,))),
+    "K.CC.B.5": Binding("count_collection", "934603920b51be00976a98f42e48a6f4bad3949771c23be637651a52e92ecc9f",
+                        ((5,),(6,),(9,),(13,),(17,))),
+    "K.CC.C.6": Binding("compare_groups", "be5dcbb5bd30015d1581e0557651ceb6a817eaf9af12760996d650476fe66536",
+                        ((8,5),(4,6),(7,5),(4,4),(3,8),(2,8),(2,6),(6,8))),
+    "K.CC.C.7": Binding("compare_numerals", "18cef53483a059909cf7166595abb57abd197d7509ef2c44c3c22ef480a3a167",
+                        ((7,4),(8,5),(4,4),(9,2),(9,6),(2,6),(3,8),(5,4),(1,7),(10,8))),
+    "K.OA.A.2": Binding("kindergarten_story", "a29a46f53016dd2cebf3c0b5ddb3161eb790745dfb110a36c73269f26a2e2bf4",
+                        ((4,2),(5,3),(4,5),(6,3),(2,5),(6,4))),
     "K.OA.A.5": Binding("binary", "4eb98d8d0b78cf8e9510444374f18f584664830c8f4de008f425c16a99757e9c", ((0,4,1),(1,5,2),(0,2,1),(1,4,2),(0,3,2),(0,1,3),(1,5,1),(0,2,2))),
     "K.NBT.A.1": Binding("teen", "745179126e7a29d2575f69adb39ac36d470425e4780b5e7595ac7869aa61ac73", ((14,),(15,),(16,),(18,))),
     "1.OA.A.1": Binding("word_problem", "fd4a5da9d80163354dd0bc958ea1ffd10f45fa3e9725f5908762570ac7c5b31a",
                         ((0,8,3),(0,8,5),(1,5,7),(2,4,5),(3,8,6),(0,6,4))),
+    "1.OA.B.3": Binding("make_ten_strategy", "952bd8299ad2b99fae71f05bbf29a8e50f22618e1e4f44fc1cf6b513376152d4",
+                        ((7,6),(8,3),(7,5),(9,4),(8,7),(6,9),(6,8),(5,8),(2,6,4))),
+    "1.OA.D.7": Binding("balance_equations", "20b49b57aa92b6a60bea898487c519dc4af70cc4cccf7c5c394585ae0e52083c", ()),
     "1.MD.B.3": Binding("half_hour_clock", "b5295268103f6dfebc4747324958c3fb74e4bec1cf977786bad82bab63c6dbb9",
                         ((4,30),(3,0),(7,30),(8,30),(11,0),(2,30),(10,30))),
     "1.OA.C.6": Binding("binary", "b7ce09a3cb563e85693c2a4f1f3ebe213765ccfd72df9533ed3b7291304ea298", ((1,13,5),(1,18,6),(1,19,3),(0,13,4),(1,19,5),(0,12,6),(0,16,3),(0,9,8),(1,16,7))),
@@ -41,6 +55,9 @@ BINDINGS = {
     "2.OA.B.2": Binding("binary", "7ab4abadc136fd74dc2f823c297c33c8f952fef9beaeb516e6e14ee9c2fed354", ((0,9,8),(0,8,7),(0,6,9),(0,7,6),(0,9,7),(0,5,8),(0,4,9),(0,6,6))),
     "2.OA.C.4": Binding("row_array", "fffc4e9a893676fcb77109b404ac0ca816f24a2637bf51b7140102ba6feb4d1e", ((5,3),(3,4),(3,2),(4,2),(1,5),(2,2),(1,4),(2,5),(4,5))),
     "2.NBT.B.5": Binding("binary", "05e3919b989be665afff2f73a868589581bd9d82862a417bc26c1a9e3bdc5145", ((1,63,28),(1,63,23),(1,86,22),(0,12,4),(1,18,5),(0,40,23),(0,64,22),(1,76,38),(0,47,26),(0,52,29),(1,61,27),(0,38,45),(1,72,36),(0,48,27),(1,63,26))),
+    "2.NBT.A.4": Binding("compare_three_digit", "a0a5d8bad8f1b16d7a1c828c50ac3022811bc32e0d6bae1b58931f42fe51e0cc",
+                         ((582,528),(504,499),(472,527),(836,796),(618,581),(618,605),(581,605),
+                          (426,462),(591,519),(308,380),(700,70),(245,245),(617,671))),
     "2.NBT.B.7": Binding("binary", "654970393c4cabc8630b9867c4bbf68c57cb4cec86a5efa2522ffaa9cc87529c", ((0,326,158),(0,368,457),(0,584,239),(1,603,275),(1,742,368),(0,475,268),(0,519,386),(1,900,456),(1,731,285))),
     "2.MD.A.4": Binding("ruler_difference", "0422540f0b4770788177ccac8718decdf31805641e27194651fe704a378c1123", ((0,7,4),(1,12,5))),
     "2.MD.B.6": Binding("number_line_move", "b5ecbc50028894332b632b650ea9589b04d130d68f628c82be83afd310f17265", ((31,12,0),(72,8,0),(90,6,1),(9,5,1),(12,7,1),(3,4,0),(7,4,0),(3,8,0),(0,10,0),(10,10,0))),
@@ -80,8 +97,16 @@ BINDINGS = {
 
 SCOPES = {
     "count": "consecutive counting within 100",
+    "one_more": "finding one more from visual groups, constructing a set and recalling a successor through seventeen",
+    "count_collection": "counting organized sets through twenty and scattered sets through ten, and constructing requested sets",
+    "compare_groups": "comparing two groups of zero through ten displayed dots or described objects as more, fewer or equal",
+    "compare_numerals": "comparing written numbers from zero through ten using symbols, a marker story and true statements",
+    "compare_three_digit": "comparing three-digit numerals and described hundreds, tens and ones, and identifying the decisive place",
+    "kindergarten_story": "joining and separating within ten with unknown starts, changes or results, using dots, stories and equations",
     "number_line_move": "whole-number start and landing points and distances within 100, with steps of 1 through 12",
     "word_problem": "joining, separating and comparing stories within 20 with selected unknown starts, changes and differences",
+    "make_ten_strategy": "splitting or grouping addends to make ten, selecting total-preserving strategies and checking related facts",
+    "balance_equations": "checking equal and unequal two-sided sums, explaining equal values and completing a missing addend",
     "two_step_story": "two successive additions or subtractions within 100, with unknown final or starting amounts",
     "half_hour_clock": "reading analog clocks and converting worded whole-hour and half-hour times",
     "coin_money": "mixed coin totals, dollar notation and spending from those totals",
@@ -176,9 +201,15 @@ def definition(lesson: CourseLesson, stage: str) -> str:
 
 def mathematical_key(family: str, values: Parameters) -> str:
     canonical: tuple[object, ...] = values
-    if family in ("multiply", "area", "rectangle", "volume"):
+    if family in ("multiply", "area", "rectangle", "volume", "make_ten_strategy"):
         canonical = tuple(sorted(values))
+    elif family == "balance_equations":
+        a, b, c, d = values
+        sides = (tuple(sorted((a, b))), tuple(sorted((c, d))))
+        canonical = tuple(sorted(sides))
     elif family == "row_array":
+        canonical = tuple(sorted(values))
+    elif family in ("compare_groups", "compare_numerals", "compare_three_digit", "kindergarten_story"):
         canonical = tuple(sorted(values))
     elif family in ("group_story", "group_unknown"):
         a, b, _ = values
@@ -229,6 +260,27 @@ def _raw_parameters(key: str) -> tuple[Parameters, ...]:
     family = BINDINGS[key].family
     if family == "count":
         return tuple((start,) for start in range(2, 95))
+    if family == "one_more":
+        return tuple((n,) for n in range(17))
+    if family == "count_collection":
+        return tuple((n,) for n in range(1, 21))
+    if family in ("compare_groups", "compare_numerals"):
+        return tuple((b, a) if (a * 7 + b * 11) % 5 < 2 else (a, b)
+                     for a in range(11) for b in range(a, 11))
+    if family == "kindergarten_story":
+        return tuple((b, a) if (a * 7 + b * 11) % 2 else (a, b)
+                     for a in range(11) for b in range(a, 11) if a + b <= 10)
+    if family == "compare_three_digit":
+        pairs = ([(100*h + 10*t + u, 100*(h + 1) + 10*(9 - t) + 9 - u)
+                  for h in range(1, 9) for t in (0, 3, 6, 9) for u in (0, 2, 5, 8)]
+                 + [(100*h + 10*t + u, 100*h + 10*(t + 1) + 9 - u)
+                    for h in range(1, 10) for t in (0, 2, 4, 6, 8) for u in (0, 3, 6, 9)]
+                 + [(100*h + 10*t + u, 100*h + 10*t + u + 1)
+                    for h in range(1, 10) for t in (0, 3, 6, 9) for u in (0, 2, 4, 6, 8)]
+                 + [(n, n) for h in range(1, 10) for t in (0, 3, 6, 9)
+                    for u in (0, 2, 5, 8) for n in (100*h + 10*t + u,)])
+        return tuple((b, a) if int(hashlib.sha256(f"{a}:{b}".encode()).hexdigest()[:8], 16) % 2
+                     else (a, b) for a, b in pairs)
     if family == "number_line_move":
         return tuple((start, distance, direction) for start in range(101)
                      for distance in range(1, 13) for direction in (0, 1)
@@ -255,6 +307,23 @@ def _raw_parameters(key: str) -> tuple[Parameters, ...]:
     if family == "word_problem":
         return tuple((int(hashlib.sha256(f"{a}:{b}".encode()).hexdigest()[:8], 16) % 4, a, b)
                      for a in range(1, 11) for b in range(a, 21-a))
+    if family == "make_ten_strategy":
+        taught = {tuple(sorted(pair)) for pair in BINDINGS[key].excluded if len(pair) == 2}
+        pairs = tuple((a, b) if (a + b) % 2 == 0 else (b, a)
+                      for a in range(2, 10) for b in range(a, 10) if a + b > 10)
+        triples = tuple((a, 10 - a, c) for a in range(1, 6) for c in range(1, 10)
+                        if c not in (a, 10 - a)
+                        and all(tuple(sorted(pair)) not in taught
+                                for pair in combinations((a, 10 - a, c), 2)))
+        return pairs + triples
+    if family == "balance_equations":
+        taught = {(3, 5), (4, 7), (3, 9), (2, 6), (2, 5), (4, 6),
+                  (3, 3), (3, 6), (4, 5), (5, 7), (3, 4)}
+        return tuple((a, total-a, c, total-c)
+                     for total in range(4, 20)
+                     for a in range(1, total // 2 + 1)
+                     for c in range(a + 1, total // 2 + 1)
+                     if (a, total-a) not in taught and (c, total-c) not in taught)
     if family == "two_step_story":
         return tuple((start, first, second)
                      for start in range(12, 90, 7)
@@ -392,6 +461,274 @@ def _entry(prompt: str, hint: str, labels: tuple[str, ...], answers: tuple[objec
 
 def _render(family: str, p: Parameters, stage: str, grade: int) -> Task:
     app = stage == "application"
+    if family == "make_ten_strategy":
+        if len(p) == 3:
+            a, b, c = p
+            hint = "Find two groups that make ten; keep the third group too."
+            if stage == "independent":
+                cards = (f"{a} + {b} + {c} = 10 + {c}",
+                         f"{a} + {b} + {c} = 10 + {c + 1}",
+                         f"{a} + {c} = 10", f"{a} + {b} = 11")
+                correct = cards[0]
+                offset = (a * 7 + b * 11 + c) % len(cards)
+                cards = cards[offset:] + cards[:offset]
+                return Task.from_data({
+                    "kind": "select", "prompt": f"Which way correctly groups {a} + {b} + {c} to make ten?",
+                    "hint": hint, "explanation": f"{a} and {b} make ten; keep the {c} remaining.",
+                    "cards": list(cards), "answer": [cards.index(correct)],
+                })
+            if app:
+                return Task.from_data({
+                    "kind": "entry",
+                    "prompt": f"Tony packs groups of {a}, {b} and {c} shells. Pair {a} with another group to make ten.",
+                    "hint": hint, "explanation": f"{a} + {b} = 10; the {c} remaining makes {10 + c}.",
+                    "labels": ["other group in the pair", "group left over", "total"],
+                    "answers": [str(b), str(c), str(10 + c)], "answer_formats": ["numeral"] * 3,
+                })
+            cards = (f"{a} + {b} + {c}", f"({a} + {b}) + {c}", f"10 + {c}")
+            offset = (a + c) % len(cards)
+            shuffled = cards[offset:] + cards[:offset]
+            return Task.from_data({
+                "kind": "order", "prompt": "Put the regrouping steps in order, starting with the three groups.",
+                "hint": hint, "explanation": f"Group {a} and {b}; they make ten, with {c} left.",
+                "cards": list(shuffled), "answer": [shuffled.index(card) for card in cards],
+            })
+        a, b = p
+        needed, left = 10 - a, a + b - 10
+        hint = "Split the second group so the first part fills the first group to ten. Keep all the counters."
+        if stage == "independent":
+            return Task.from_data({
+                "kind": "entry",
+                "prompt": f"Make ten to solve {a} + {b}. Split {b} into two parts.",
+                "hint": hint, "explanation": f"Split {b} into {needed} and {left}. {a} + {needed} = 10; 10 + {left} = {a + b}.",
+                "labels": [f"part added to {a} to make ten", f"part of {b} left over", "total"],
+                "answers": [str(needed), str(left), str(a + b)], "answer_formats": ["numeral"] * 3,
+            })
+        if app:
+            cards = (f"{a} + {needed} + {left} = 10 + {left}",
+                     f"{a} + {needed} + {left + 1} = 10 + {left + 1}",
+                     f"{a} + {needed} + {left - 1} = 10 + {left - 1}",
+                     f"{a} + {b} = {a} + {needed}")
+            correct = cards[0]
+            offset = (a * 7 + b * 11) % len(cards)
+            cards = cards[offset:] + cards[:offset]
+            return Task.from_data({
+                "kind": "select",
+                "prompt": f"Tony packs {a} shells, then {b} more. Which strategy makes ten without changing the total?",
+                "hint": hint, "explanation": f"{needed} and {left} make {b}; the total stays {a + b}.",
+                "cards": list(cards), "answer": [cards.index(correct)],
+            })
+        return Task.from_data({
+            "kind": "entry", "prompt": "Use the related addition fact to find the difference.",
+            "hint": "Think of the missing part in the addition fact.",
+            "explanation": f"{a} + {b} = {a + b}, so {a + b} - {a} = {b}.",
+            "labels": [f"{a + b} - {a} = __"], "answers": [str(b)], "answer_formats": ["numeral"],
+        })
+    if family == "balance_equations":
+        a, b, c, d = p
+        total = a + b
+        hint = "Find each side's value, then compare. Equal means the same value."
+        if stage == "independent":
+            equations = (f"{a} + {b} = {c} + {d}", f"{a} + {b} = {c} + {d + 1}")
+            answers = ("true", "false")
+            if (a + c) % 2:
+                equations, answers = equations[::-1], answers[::-1]
+            return Task.from_data({
+                "kind": "entry", "prompt": "Write true or false for each equation.",
+                "hint": hint, "explanation": f"The left side is {total}. The right sides are {total} and {total + 1}.",
+                "labels": list(equations), "answers": list(answers),
+            })
+        if app:
+            cards = ("Both sides have the same total", "Both sides have the same numbers",
+                     "Only the left side needs a total", "The equal sign means add one")
+            offset = (a + b + c) % len(cards)
+            cards = cards[offset:] + cards[:offset]
+            return Task.from_data({
+                "kind": "select",
+                "prompt": f"Tony packs {a} and {b} shells. Mia packs {c} and {d} shells. Why are their totals equal?",
+                "hint": hint, "explanation": f"Each total is {total}, even though the parts can differ.",
+                "cards": list(cards), "answer": [cards.index("Both sides have the same total")],
+            })
+        return Task.from_data({
+            "kind": "entry", "prompt": "Complete the equation so both sides have the same value.",
+            "hint": hint, "explanation": f"Both sides equal {total}; the missing part is {d}.",
+            "labels": [f"{a} + {b} = {c} + __"], "answers": [str(d)], "answer_formats": ["numeral"],
+        })
+    if family == "compare_three_digit":
+        a, b = p
+        hint = "Compare hundreds first, then tens and ones only when the earlier places match."
+        symbol = "<" if a < b else ">" if a > b else "="
+        explanation = f"The amounts are {a} and {b}; {a} {symbol} {b}."
+        if stage == "independent":
+            return Task.from_data({
+                "kind": "entry", "prompt": "Write <, >, or = to compare the numbers.",
+                "hint": hint, "explanation": explanation,
+                "labels": [f"{a} __ {b}"], "answers": [symbol],
+            })
+        if app:
+            ah, at, ao = a // 100, a // 10 % 10, a % 10
+            bh, bt, bo = b // 100, b // 10 % 10, b % 10
+            prompt = (f"Tony has {ah} hundreds, {at} tens and {ao} ones. "
+                      f"Mia has {bh} hundreds, {bt} tens and {bo} ones. Who has more?")
+            cards = ("Tony has more", "Mia has more", "They have equal amounts")
+            correct = cards[0 if a > b else 1 if a < b else 2]
+        else:
+            prompt = f"Compare {a} and {b}. Which place decides? If they are equal, select equal."
+            cards = ("hundreds", "tens", "ones", "equal")
+            correct = ("hundreds" if a // 100 != b // 100 else
+                       "tens" if a // 10 % 10 != b // 10 % 10 else
+                       "ones" if a % 10 != b % 10 else "equal")
+            explanation += (f" The {correct} place is the first that differs." if correct != "equal"
+                            else " All three places match.")
+        offset = int(hashlib.sha256(f"{stage}:{a}:{b}".encode()).hexdigest()[:8], 16) % len(cards)
+        cards = cards[offset:] + cards[:offset]
+        return Task.from_data({
+            "kind": "select", "prompt": prompt, "hint": hint, "explanation": explanation,
+            "cards": list(cards), "answer": [cards.index(correct)],
+        })
+    if family == "kindergarten_story":
+        a, b = p
+        whole = a + b
+        variant = (whole * 7 + min(a, b) * 11) % 6
+        if app:
+            variant = (variant + 1) % 6
+        elif stage == "retention":
+            variant = (variant + 2) % 6
+        hint = "Identify the starting amount, the change, and the ending amount. Join or take away, then check."
+        explanation = f"The two parts {a} and {b} make {whole}."
+        answers = (whole, b, b, b, b, whole)
+        if app:
+            prompts = (
+                f"Tony sees {a} birds. {b} more birds join. How many birds are there now?",
+                f"Tony sees {a} birds. More birds join until there are {whole}. How many birds joined?",
+                f"Tony has {whole} shells and gives away {a}. How many shells remain?",
+                f"Tony has {whole} shells and gives some away. {a} remain. How many shells did he give away?",
+                f"Some birds are here. {a} more birds join until there are {whole}. How many birds were there at first?",
+                f"Tony gives away {a} shells and has {b} left. How many shells did he have at first?",
+            )
+            prompt = prompts[variant]
+            label = "birds" if variant in (0, 1, 4) else "shells"
+        elif stage == "independent" and variant == 0:
+            collection = [("x" * min(a, 5)).ljust(5, "."), ("x" * max(a - 5, 0)).ljust(5, "."),
+                          ("x" * min(b, 5)).ljust(5, "."), ("x" * max(b - 5, 0)).ljust(5, ".")]
+            return Task.from_data({
+                "kind": "entry",
+                "prompt": "Group A and Group B join. How many dots are there altogether?",
+                "hint": hint, "explanation": explanation, "labels": ["dots altogether"],
+                "answers": [str(whole)], "answer_formats": ["numeral"],
+                "collection": collection, "collection_groups": True,
+            })
+        else:
+            prompt = ("Solve the equation. Write the missing amount." if stage == "independent"
+                      else "Find the missing amount in the equation.")
+            label = (f"{a} + {b} = ?", f"{a} + ? = {whole}",
+                     f"{whole} - {a} = ?", f"{whole} - ? = {a}",
+                     f"? + {a} = {whole}", f"? - {a} = {b}")[variant]
+        return Task.from_data({
+            "kind": "entry", "prompt": prompt, "hint": hint, "explanation": explanation,
+            "labels": [label], "answers": [str(answers[variant])], "answer_formats": ["numeral"],
+        })
+    if family == "compare_numerals":
+        a, b = p
+        symbol = "<" if a < b else ">" if a > b else "="
+        hint = "Compare both numbers on the same count path. Equal numbers use =."
+        explanation = f"{a} {symbol} {b}."
+        if app:
+            answer = "equal" if a == b else str(max(a, b))
+            return Task.from_data({
+                "kind": "entry",
+                "prompt": f"Tony sees route markers {a} and {b}. Write the greater numeral, or type equal if they are the same.",
+                "hint": hint, "explanation": explanation,
+                "labels": ["greater numeral or equal"], "answers": [answer],
+            })
+        if stage == "retention":
+            symbols = ("<", "=", ">")
+            return Task.from_data({
+                "kind": "select", "prompt": "Select the true comparison.",
+                "hint": hint, "explanation": explanation,
+                "cards": [f"{a} {item} {b}" for item in symbols], "answer": [symbols.index(symbol)],
+            })
+        return Task.from_data({
+            "kind": "entry", "prompt": "Write <, >, or = to compare the numerals.",
+            "hint": hint, "explanation": explanation,
+            "labels": [f"{a} __ {b}"], "answers": [symbol],
+        })
+    if family == "one_more":
+        n, = p
+        if app:
+            return Task.from_data({
+                "kind": "tiles",
+                "prompt": f"Show {n} starting counters in BLUE and one more counter in GOLD.",
+                "hint": "Paint the starting counters blue, then paint exactly one more gold.",
+                "explanation": f"{n} starting counters and one more make {n + 1}.",
+                "columns": 5, "rows": 4, "counts": [n, 1],
+            })
+        if stage == "retention":
+            return Task.from_data({
+                "kind": "entry",
+                "prompt": f"There are {n} dots. One more dot joins. How many dots are there now?",
+                "hint": "Say the next number after the starting count.",
+                "explanation": f"One more than {n} is {n + 1}.",
+                "labels": ["dots now"], "answers": [str(n + 1)], "answer_formats": ["numeral"],
+            })
+        collection = [("x" * min(n, 8)).ljust(8, "."),
+                      ("x" * max(n - 8, 0)).ljust(8, "."), "x.......", "........"]
+        return Task.from_data({
+            "kind": "entry",
+            "prompt": "Group A shows the starting dots; Group B shows one more dot. How many dots are there altogether?",
+            "hint": "Count the starting dots, then count one more.",
+            "explanation": f"The starting {n} dots and one more make {n + 1}.",
+            "labels": ["dots altogether"], "answers": [str(n + 1)], "answer_formats": ["numeral"],
+            "collection": collection, "collection_groups": True,
+        })
+    if family == "count_collection":
+        n, = p
+        if app:
+            return Task.from_data({
+                "kind": "tiles", "prompt": f"Help Tony prepare {n} counters. Paint exactly {n} BLUE tiles.",
+                "hint": "Count each tile once and stop at the requested number.",
+                "explanation": f"The {n} painted tiles show {n} counters.",
+                "columns": 5, "rows": 4, "counts": [n],
+            })
+        if stage == "retention" and n <= 10:
+            positions = ((0,0),(3,0),(5,1),(1,2),(4,2),(0,3),(3,3),(5,4),(2,4),(1,1))
+            chosen = set(positions[:n])
+            collection = ["".join("x" if (x, y) in chosen else "." for x in range(6))
+                          for y in range(5)]
+        else:
+            positions = [(x, y) for y in range(4) for x in range(5)]
+            if stage == "retention":
+                positions.reverse()
+            chosen = set(positions[:n])
+            collection = ["".join("x" if (x, y) in chosen else "." for x in range(5))
+                          for y in range(4)]
+        return Task.from_data({
+            "kind": "entry",
+            "prompt": ("Count the dots in the rows. Write how many as a numeral." if stage == "independent"
+                       else "Count the dots in this collection. Write how many as a numeral."),
+            "hint": "Choose a path and count each dot once. The last number tells how many.",
+            "explanation": f"Counting each dot once gives {n}.", "labels": ["objects"],
+            "answers": [str(n)], "answer_formats": ["numeral"], "collection": collection,
+        })
+    if family == "compare_groups":
+        a, b = p
+        comparison = "more" if a > b else "fewer" if a < b else "equal"
+        if app:
+            return _entry(f"Tony has {a} shells and Mia has {b} shells. Does Tony have more, fewer, or an equal number?",
+                          "Pair one shell from each group or count both groups.",
+                          ("Tony has: more, fewer, or equal",), (comparison,))
+        def group(n: int) -> list[str]:
+            counts = (min(n, 5), max(n - 5, 0))
+            return [("x" * count).ljust(5, ".") if stage == "independent"
+                    else ("x" * count).rjust(5, ".") for count in counts]
+        return Task.from_data({
+            "kind": "entry",
+            "prompt": "The top two rows show Group A; the bottom two rows show Group B. Does A have more, fewer, or an equal number?",
+            "hint": "Pair one dot from each group or count each group. Nothing left over means equal.",
+            "explanation": f"Group A has {a} and Group B has {b}, so A has {comparison}.",
+            "collection": group(a) + group(b), "collection_groups": True,
+            "labels": ["A has: more, fewer, or equal"], "answers": [comparison],
+        })
     if family == "count":
         start, = p
         return Task.from_data({"kind": "sequence", "prompt": f"A trail starts at marker {start}. Enter six consecutive markers, including {start}."

@@ -21,6 +21,10 @@ from typing import TypedDict
 from curriculum import CURRICULUM, answers_match, finalize, normalize_answer  # noqa: F401 (re-exported)
 from curriculum.place_value import question as place_value_question
 from curriculum.arithmetic import PREREQUISITES, question as arithmetic_question
+from curriculum.grade_k import compare_groups_question, decompose_question
+from curriculum.grade_1 import equal_sign_question
+from curriculum.grade_2 import array_question, compare_three_question, one_step_question
+from curriculum.grade_3 import divide_pearls_question
 from learning import CATALOG, MISCONCEPTION_HINTS, LearnerProfile, Selection, skill_key, structure_for
 from manipulatives import ArithmeticSpec, BaseTenBoard, BaseTenSpec, FractionStripSpec
 from lessons import arithmetic_strategy
@@ -259,6 +263,10 @@ class MathQuestion:
     interaction: BaseTenSpec | None = None
     fraction_interaction: FractionStripSpec | None = None
     arithmetic: ArithmeticSpec | None = None
+    comparison: tuple[int, int] | None = None
+    multiplicative_fact: tuple[int, int] | None = None
+    balance_fact: tuple[int, int, int, int] | None = None
+    part_whole: tuple[int, int] | None = None
 
     @property
     def fingerprint(self) -> str:
@@ -266,6 +274,20 @@ class MathQuestion:
 
     @property
     def mathematical_key(self) -> str:
+        if self.part_whole is not None:
+            identity = ("part-whole-v1", *sorted(self.part_whole))
+            return hashlib.sha256(repr(identity).encode("utf-8")).hexdigest()
+        if self.balance_fact is not None:
+            a, b, c, d = self.balance_fact
+            sides = (tuple(sorted((a, b))), tuple(sorted((c, d))))
+            identity = ("balance-v1", *sorted(sides))
+            return hashlib.sha256(repr(identity).encode("utf-8")).hexdigest()
+        if self.comparison is not None:
+            identity = ("comparison-v1", *sorted(self.comparison))
+            return hashlib.sha256(repr(identity).encode("utf-8")).hexdigest()
+        if self.multiplicative_fact is not None:
+            identity = ("multiplication-v1", *sorted(self.multiplicative_fact))
+            return hashlib.sha256(repr(identity).encode("utf-8")).hexdigest()
         if self.arithmetic is None:
             return ""
         problem = self.arithmetic
@@ -319,6 +341,20 @@ def generate_question(grade: int, rng: random.Random | None = None, skill: str |
     if (grade, chosen.name) in PREREQUISITES:
         data = arithmetic_question(rng, grade, chosen.name, difficulty or 1,
                                    representation or spec.representations[0])
+    elif grade == 0 and chosen.name == "Compare Groups":
+        data = compare_groups_question(rng, difficulty or 1, representation or spec.representations[0])
+    elif grade == 0 and chosen.name == "Decompose Numbers":
+        data = decompose_question(rng, difficulty or 1, representation or spec.representations[0])
+    elif grade == 2 and chosen.name == "Compare Three-Digit":
+        data = compare_three_question(rng, difficulty or 1, representation or spec.representations[0])
+    elif grade == 1 and chosen.name == "True or False Equations":
+        data = equal_sign_question(rng, difficulty or 1, representation or spec.representations[0])
+    elif grade == 2 and chosen.name == "Arrays as Addition":
+        data = array_question(rng, difficulty or 1, representation or spec.representations[0])
+    elif grade == 2 and chosen.name == "One-Step Word Problems":
+        data = one_step_question(rng, difficulty or 1, representation or spec.representations[0])
+    elif grade == 3 and chosen.name == "Divide Pearls":
+        data = divide_pearls_question(rng, difficulty or 1, representation or spec.representations[0])
     elif spec.max_difficulty > 1 and difficulty is not None:
         data = place_value_question(rng, grade, difficulty, representation or "blocks")
     else:
@@ -334,6 +370,10 @@ def generate_question(grade: int, rng: random.Random | None = None, skill: str |
         interaction=data.get("interaction"),
         fraction_interaction=data.get("fraction_interaction"),
         arithmetic=data.get("arithmetic"),
+        comparison=data.get("comparison"),
+        multiplicative_fact=data.get("multiplicative_fact"),
+        balance_fact=data.get("balance_fact"),
+        part_whole=data.get("part_whole"),
     )
 
 

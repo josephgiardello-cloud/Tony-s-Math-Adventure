@@ -12,6 +12,321 @@ if TYPE_CHECKING:
 
 def validate(problem: Assessment) -> None:
     task, p, family = problem.task, problem.parameters, problem.family
+    if family == "make_ten_strategy":
+        if len(p) == 3:
+            a, b, c = p
+            strategy_valid = (problem.lesson_id == "1.OA.B.3"
+                     and problem.stage in ("independent", "application", "retention")
+                     and 1 <= a <= 5 and a + b == 10 and 1 <= c <= 9 and c not in (a, b))
+            if problem.stage == "independent":
+                correct = f"{a} + {b} + {c} = 10 + {c}"
+                choices = {correct, f"{a} + {b} + {c} = 10 + {c + 1}",
+                           f"{a} + {c} = 10", f"{a} + {b} = 11"}
+                strategy_valid = (strategy_valid and task.kind == "select"
+                         and task.prompt == f"Which way correctly groups {a} + {b} + {c} to make ten?"
+                         and len(task.cards) == 4 and set(task.cards) == choices and len(task.answer) == 1
+                         and 0 <= task.answer[0] < len(task.cards)
+                         and task.cards[task.answer[0]] == correct and not task.order_dependencies)
+            elif problem.stage == "application":
+                strategy_valid = (strategy_valid and task.kind == "entry"
+                         and task.prompt == f"Tony packs groups of {a}, {b} and {c} shells. Pair {a} with another group to make ten."
+                         and task.labels == ("other group in the pair", "group left over", "total")
+                         and task.answers == (str(b), str(c), str(a + b + c))
+                         and task.answer_formats == ("numeral",) * 3 and not task.answer_denominators
+                         and not task.answer_multiples and not task.collection and not task.collection_groups
+                         and not task.one_to_one and task.decomposition_total is None and not task.row_equation)
+            else:
+                steps = (f"{a} + {b} + {c}", f"({a} + {b}) + {c}", f"10 + {c}")
+                strategy_valid = (strategy_valid and task.kind == "order"
+                         and task.prompt == "Put the regrouping steps in order, starting with the three groups."
+                         and len(task.cards) == 3 and set(task.cards) == set(steps)
+                         and len(task.answer) == 3 and all(0 <= index < 3 for index in task.answer)
+                         and tuple(task.cards[index] for index in task.answer) == steps
+                         and not task.order_dependencies)
+            if not strategy_valid:
+                raise ValueError(f"Independent mathematics check failed: {problem.lesson_id}/{problem.stage}")
+            return
+        a, b = p
+        strategy_valid = (problem.lesson_id == "1.OA.B.3" and problem.stage in ("independent", "application", "retention")
+                 and 2 <= a <= 9 and 2 <= b <= 9 and 10 < a + b <= 18)
+        if problem.stage == "independent":
+            strategy_valid = (strategy_valid and task.kind == "entry"
+                     and task.prompt == f"Make ten to solve {a} + {b}. Split {b} into two parts."
+                     and task.labels == (f"part added to {a} to make ten", f"part of {b} left over", "total")
+                     and len(task.answers) == 3 and all(re.fullmatch(r"\d+", value) for value in task.answers)
+                     and task.answer_formats == ("numeral",) * 3)
+            if strategy_valid:
+                first, second, result = map(int, task.answers)
+                strategy_valid = a + first == 10 and first + second == b and result == a + b
+        elif problem.stage == "application":
+            strategy_valid = (strategy_valid and task.kind == "select"
+                     and task.prompt == f"Tony packs {a} shells, then {b} more. Which strategy makes ten without changing the total?"
+                     and len(task.cards) == 4 and len(set(task.cards)) == 4 and len(task.answer) == 1
+                     and 0 <= task.answer[0] < len(task.cards) and not task.order_dependencies)
+            if strategy_valid:
+                first, second = 10 - a, a + b - 10
+                expected_cards = {f"{a} + {first} + {second} = 10 + {second}",
+                                  f"{a} + {first} + {second + 1} = 10 + {second + 1}",
+                                  f"{a} + {first} + {second - 1} = 10 + {second - 1}",
+                                  f"{a} + {b} = {a} + {first}"}
+                equations = [re.fullmatch(r"(\d+) \+ (\d+)(?: \+ (\d+))? = (\d+) \+ (\d+)", card)
+                             for card in task.cards]
+                strategy_valid = set(task.cards) == expected_cards and all(equations)
+                correct_indices: list[int] = []
+                if strategy_valid:
+                    for index, equation in enumerate(equations):
+                        if equation is None:
+                            raise ValueError("Invalid strategy equation")
+                        x, y, z, right, remainder = equation.groups()
+                        parts = tuple(int(value) for value in (x, y, z) if value is not None)
+                        if (len(parts) == 3 and parts[0] == a and parts[1] + parts[2] == b
+                                and parts[0] + parts[1] == 10 and int(right) == 10
+                                and int(remainder) == parts[2]):
+                            correct_indices.append(index)
+                    strategy_valid = correct_indices == list(task.answer)
+        else:
+            strategy_valid = (strategy_valid and task.kind == "entry"
+                     and task.prompt == "Use the related addition fact to find the difference."
+                     and task.labels == (f"{a + b} - {a} = __",) and task.answers == (str(b),)
+                     and task.answer_formats == ("numeral",))
+        if task.kind == "entry":
+            strategy_valid = (strategy_valid and not task.answer_denominators and not task.answer_multiples
+                     and not task.collection and not task.collection_groups and not task.one_to_one
+                     and task.decomposition_total is None and not task.row_equation)
+        if not strategy_valid:
+            raise ValueError(f"Independent mathematics check failed: {problem.lesson_id}/{problem.stage}")
+        return
+    if family == "balance_equations":
+        a, b, c, d = p
+        total = a + b
+        valid = (problem.lesson_id == "1.OA.D.7" and problem.stage in ("independent", "application", "retention")
+                 and 1 <= a <= b and 1 <= c <= d and a < c and total == c + d and total <= 19)
+        if problem.stage == "independent":
+            equations = (f"{a} + {b} = {c} + {d}", f"{a} + {b} = {c} + {d + 1}")
+            answers = ("true", "false")
+            if (a + c) % 2:
+                equations, answers = equations[::-1], answers[::-1]
+            valid = (valid and task.kind == "entry" and task.prompt == "Write true or false for each equation."
+                     and task.labels == equations and task.answers == answers and not task.answer_formats)
+        elif problem.stage == "application":
+            choices = {"Both sides have the same total", "Both sides have the same numbers",
+                       "Only the left side needs a total", "The equal sign means add one"}
+            valid = (valid and task.kind == "select"
+                     and task.prompt == f"Tony packs {a} and {b} shells. Mia packs {c} and {d} shells. Why are their totals equal?"
+                     and len(task.cards) == len(choices) and set(task.cards) == choices
+                     and len(task.answer) == 1 and 0 <= task.answer[0] < len(task.cards)
+                     and task.cards[task.answer[0]] == "Both sides have the same total"
+                     and not task.order_dependencies)
+        else:
+            valid = (valid and task.kind == "entry"
+                     and task.prompt == "Complete the equation so both sides have the same value."
+                     and task.labels == (f"{a} + {b} = {c} + __",) and task.answers == (str(d),)
+                     and task.answer_formats == ("numeral",))
+        if task.kind == "entry":
+            valid = (valid and not task.answer_denominators and not task.answer_multiples
+                     and not task.collection and not task.collection_groups and not task.one_to_one
+                     and task.decomposition_total is None and not task.row_equation)
+        if not valid:
+            raise ValueError(f"Independent mathematics check failed: {problem.lesson_id}/{problem.stage}")
+        return
+    if family == "compare_three_digit":
+        a, b = p
+        comparison_valid = (problem.lesson_id == "2.NBT.A.4" and 100 <= a <= 999 and 100 <= b <= 999
+                            and problem.stage in ("independent", "application", "retention"))
+        if problem.stage == "independent":
+            symbol = "<" if a < b else ">" if a > b else "="
+            comparison_valid = (comparison_valid and task.kind == "entry"
+                                and task.prompt == "Write <, >, or = to compare the numbers."
+                                and task.labels == (f"{a} __ {b}",) and task.answers == (symbol,)
+                                and not task.answer_formats and not task.answer_denominators
+                                and not task.answer_multiples and not task.collection and not task.collection_groups
+                                and not task.one_to_one and task.decomposition_total is None and not task.row_equation)
+        else:
+            if problem.stage == "application":
+                match = re.fullmatch(
+                    r"Tony has (\d+) hundreds, (\d+) tens and (\d+) ones\. "
+                    r"Mia has (\d+) hundreds, (\d+) tens and (\d+) ones\. Who has more\?", task.prompt)
+                digits = tuple(map(int, match.groups())) if match else ()
+                comparison_valid = (comparison_valid and len(digits) == 6
+                                    and digits == (a // 100, a // 10 % 10, a % 10,
+                                                   b // 100, b // 10 % 10, b % 10))
+                choices = {"Tony has more", "Mia has more", "They have equal amounts"}
+                correct = "Tony has more" if a > b else "Mia has more" if a < b else "They have equal amounts"
+            else:
+                match = re.fullmatch(
+                    r"Compare (\d+) and (\d+)\. Which place decides\? If they are equal, select equal\.", task.prompt)
+                comparison_valid = (comparison_valid and match is not None
+                                    and tuple(map(int, match.groups())) == (a, b))
+                choices = {"hundreds", "tens", "ones", "equal"}
+                correct = ("hundreds" if a // 100 != b // 100 else
+                           "tens" if a // 10 % 10 != b // 10 % 10 else
+                           "ones" if a % 10 != b % 10 else "equal")
+            comparison_valid = (comparison_valid and task.kind == "select"
+                                and len(task.cards) == len(choices) and set(task.cards) == choices
+                                and len(task.answer) == 1 and 0 <= task.answer[0] < len(task.cards)
+                                and task.cards[task.answer[0]] == correct and not task.order_dependencies)
+        if not comparison_valid:
+            raise ValueError(f"Independent mathematics check failed: {problem.lesson_id}/{problem.stage}")
+        return
+    if family == "kindergarten_story":
+        a, b = p
+        whole = a + b
+        variant = (whole * 7 + min(a, b) * 11) % 6
+        variant = (variant + (1 if problem.stage == "application" else
+                              2 if problem.stage == "retention" else 0)) % 6
+        story_valid = (problem.lesson_id == "K.OA.A.2" and a >= 0 and b >= 0 and whole <= 10
+                 and problem.stage in ("independent", "application", "retention")
+                 and task.kind == "entry" and task.answer_formats == ("numeral",)
+                 and not task.one_to_one and task.decomposition_total is None and not task.row_equation
+                 and not task.answer_denominators and not task.answer_multiples)
+        if problem.stage == "application":
+            patterns = (
+                r"Tony sees (\d+) birds\. (\d+) more birds join\. How many birds are there now\?",
+                r"Tony sees (\d+) birds\. More birds join until there are (\d+)\. How many birds joined\?",
+                r"Tony has (\d+) shells and gives away (\d+)\. How many shells remain\?",
+                r"Tony has (\d+) shells and gives some away\. (\d+) remain\. How many shells did he give away\?",
+                r"Some birds are here\. (\d+) more birds join until there are (\d+)\. How many birds were there at first\?",
+                r"Tony gives away (\d+) shells and has (\d+) left\. How many shells did he have at first\?",
+            )
+            match = re.fullmatch(patterns[variant], task.prompt)
+            numbers = tuple(map(int, match.groups())) if match else ()
+            expected_numbers = ((a, b), (a, whole), (whole, a), (whole, a), (a, whole), (a, b))[variant]
+            result = sum(numbers) if variant in (0, 5) and len(numbers) == 2 else (
+                numbers[1] - numbers[0] if variant in (1, 4) and len(numbers) == 2 else
+                numbers[0] - numbers[1] if len(numbers) == 2 else -1)
+            story_valid = (story_valid and numbers == expected_numbers and task.answers == (str(result),)
+                     and task.labels == (("birds" if variant in (0, 1, 4) else "shells"),)
+                     and not task.collection and not task.collection_groups)
+        elif problem.stage == "independent" and variant == 0:
+            story_valid = (story_valid and task.prompt == "Group A and Group B join. How many dots are there altogether?"
+                     and task.labels == ("dots altogether",) and task.answers == (str(whole),)
+                     and task.collection_groups and len(task.collection) == 4
+                     and all(len(row) == 5 and re.fullmatch(r"[x.]+", row) for row in task.collection)
+                     and sum(row.count("x") for row in task.collection[:2]) == a
+                     and sum(row.count("x") for row in task.collection[2:]) == b)
+        else:
+            prompt = ("Solve the equation. Write the missing amount." if problem.stage == "independent"
+                      else "Find the missing amount in the equation.")
+            patterns = (r"(\d+) \+ (\d+) = \?", r"(\d+) \+ \? = (\d+)",
+                        r"(\d+) - (\d+) = \?", r"(\d+) - \? = (\d+)",
+                        r"\? \+ (\d+) = (\d+)", r"\? - (\d+) = (\d+)")
+            match = re.fullmatch(patterns[variant], task.labels[0]) if len(task.labels) == 1 else None
+            numbers = tuple(map(int, match.groups())) if match else ()
+            expected_numbers = ((a, b), (a, whole), (whole, a), (whole, a), (a, whole), (a, b))[variant]
+            result = sum(numbers) if variant in (0, 5) and len(numbers) == 2 else (
+                numbers[1] - numbers[0] if variant in (1, 4) and len(numbers) == 2 else
+                numbers[0] - numbers[1] if len(numbers) == 2 else -1)
+            story_valid = (story_valid and task.prompt == prompt and numbers == expected_numbers
+                     and task.answers == (str(result),) and not task.collection and not task.collection_groups)
+        if not story_valid:
+            raise ValueError(f"Independent mathematics check failed: {problem.lesson_id}/{problem.stage}")
+        return
+    if family == "compare_numerals":
+        a, b = p
+        symbol = "<" if a < b else ">" if a > b else "="
+        comparison_valid = (problem.lesson_id == "K.CC.C.7" and 0 <= a <= 10 and 0 <= b <= 10
+                            and problem.stage in ("independent", "application", "retention"))
+        if problem.stage == "retention":
+            symbols = ("<", "=", ">")
+            comparison_valid = (comparison_valid and task.kind == "select"
+                                and task.prompt == "Select the true comparison."
+                                and task.cards == tuple(f"{a} {item} {b}" for item in symbols)
+                                and task.answer == (symbols.index(symbol),) and not task.order_dependencies)
+        else:
+            expected = ("equal" if a == b else str(max(a, b))) if problem.stage == "application" else symbol
+            comparison_valid = (comparison_valid and task.kind == "entry" and task.answers == (expected,)
+                                and not task.one_to_one and task.decomposition_total is None and not task.row_equation
+                                and not task.answer_formats and not task.answer_denominators and not task.answer_multiples
+                                and not task.collection and not task.collection_groups)
+            if problem.stage == "application":
+                comparison_valid = (comparison_valid and task.prompt == f"Tony sees route markers {a} and {b}. Write the greater numeral, or type equal if they are the same."
+                                    and task.labels == ("greater numeral or equal",))
+            else:
+                comparison_valid = (comparison_valid and task.prompt == "Write <, >, or = to compare the numerals."
+                                    and task.labels == (f"{a} __ {b}",))
+        if not comparison_valid:
+            raise ValueError(f"Independent mathematics check failed: {problem.lesson_id}/{problem.stage}")
+        return
+    if family == "one_more":
+        n, = p
+        valid = (problem.lesson_id == "K.CC.B.4c" and 0 <= n <= 16
+                 and problem.stage in ("independent", "application", "retention"))
+        if problem.stage == "application":
+            match = re.fullmatch(r"Show (\d+) starting counters in BLUE and one more counter in GOLD\.", task.prompt)
+            valid = (valid and match is not None and int(match[1]) == n and task.kind == "tiles"
+                     and (task.columns, task.rows) == (5, 4) and task.counts == (n, 1)
+                     and task.layout == "rectangle" and not task.dynamic_grid
+                     and not task.row_counts and not task.column_counts
+                     and not task.vertical_split and not task.blue_tens_rows)
+        else:
+            valid = (valid and task.kind == "entry" and task.answers == (str(n + 1),)
+                     and task.answer_formats == ("numeral",) and not task.one_to_one
+                     and task.decomposition_total is None and not task.row_equation
+                     and not task.answer_denominators and not task.answer_multiples)
+            if problem.stage == "independent":
+                valid = (valid and task.prompt == "Group A shows the starting dots; Group B shows one more dot. How many dots are there altogether?"
+                         and task.labels == ("dots altogether",) and task.collection_groups
+                         and len(task.collection) == 4
+                         and all(len(row) == 8 and re.fullmatch(r"[x.]+", row) for row in task.collection)
+                         and sum(row.count("x") for row in task.collection[:2]) == n
+                         and sum(row.count("x") for row in task.collection[2:]) == 1)
+            else:
+                match = re.fullmatch(r"There are (\d+) dots\. One more dot joins\. How many dots are there now\?", task.prompt)
+                valid = (valid and match is not None and int(match[1]) == n
+                         and task.labels == ("dots now",) and not task.collection and not task.collection_groups)
+        if not valid:
+            raise ValueError(f"Independent mathematics check failed: {problem.lesson_id}/{problem.stage}")
+        return
+    if family == "count_collection":
+        n, = p
+        valid = (problem.lesson_id == "K.CC.B.5" and 1 <= n <= 20
+                 and problem.stage in ("independent", "application", "retention"))
+        if problem.stage == "application":
+            match = re.fullmatch(r"Help Tony prepare (\d+) counters\. Paint exactly (\d+) BLUE tiles\.", task.prompt)
+            valid = (valid and match is not None and tuple(map(int, match.groups())) == (n, n)
+                     and task.kind == "tiles" and (task.columns, task.rows) == (5, 4)
+                     and task.counts == (n,) and task.layout == "rectangle" and not task.dynamic_grid
+                     and not task.row_counts and not task.column_counts
+                     and not task.vertical_split and not task.blue_tens_rows)
+        else:
+            prompt = ("Count the dots in the rows. Write how many as a numeral."
+                      if problem.stage == "independent" else
+                      "Count the dots in this collection. Write how many as a numeral.")
+            rows, columns = (5, 6) if problem.stage == "retention" and n <= 10 else (4, 5)
+            valid = (valid and task.kind == "entry" and task.prompt == prompt
+                     and task.labels == ("objects",) and task.answers == (str(n),)
+                     and task.answer_formats == ("numeral",) and not task.collection_groups
+                     and not task.one_to_one and task.decomposition_total is None and not task.row_equation
+                     and not task.answer_denominators and not task.answer_multiples
+                     and len(task.collection) == rows
+                     and all(len(row) == columns and re.fullmatch(r"[x.]+", row) for row in task.collection)
+                     and sum(row.count("x") for row in task.collection) == n)
+        if not valid:
+            raise ValueError(f"Independent mathematics check failed: {problem.lesson_id}/{problem.stage}")
+        return
+    if family == "compare_groups":
+        a, b = p
+        comparison = "more" if a > b else "fewer" if a < b else "equal"
+        valid = (problem.lesson_id == "K.CC.C.6" and 0 <= a <= 10 and 0 <= b <= 10
+                 and problem.stage in ("independent", "application", "retention")
+                 and task.kind == "entry" and task.answers == (comparison,)
+                 and not task.one_to_one and task.decomposition_total is None and not task.row_equation
+                 and not task.answer_formats and not task.answer_denominators and not task.answer_multiples)
+        if problem.stage == "application":
+            match = re.fullmatch(r"Tony has (\d+) shells and Mia has (\d+) shells\. Does Tony have more, fewer, or an equal number\?", task.prompt)
+            valid = (valid and match is not None and tuple(map(int, match.groups())) == (a, b)
+                     and task.labels == ("Tony has: more, fewer, or equal",) and not task.collection
+                     and not task.collection_groups)
+        else:
+            valid = (valid and task.prompt == "The top two rows show Group A; the bottom two rows show Group B. Does A have more, fewer, or an equal number?"
+                     and task.labels == ("A has: more, fewer, or equal",)
+                     and task.collection_groups and len(task.collection) == 4
+                     and all(len(row) == 5 and re.fullmatch(r"[x.]+", row) for row in task.collection)
+                     and sum(row.count("x") for row in task.collection[:2]) == a
+                     and sum(row.count("x") for row in task.collection[2:]) == b)
+        if not valid:
+            raise ValueError(f"Independent mathematics check failed: {problem.lesson_id}/{problem.stage}")
+        return
     if family in ("group_story", "group_unknown"):
         a, b, variant = p
         valid = (problem.lesson_id == ("3.OA.A.3" if family == "group_story" else "3.OA.A.4")
