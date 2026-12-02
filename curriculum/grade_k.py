@@ -24,6 +24,29 @@ def _count_objects(rng: random.Random) -> QuestionData:
              f"Count them: Dot has {n}.", "Point and count once for each.", near(n, rng), ("count", item, n))
 
 
+def count_objects_question(rng: random.Random, difficulty: int, representation: str) -> QuestionData:
+    if type(difficulty) is not int or difficulty not in (1, 2, 3):
+        raise ValueError("counting difficulty must be 1-3")
+    if representation not in ("objects", "tenframes"):
+        raise ValueError("unsupported counting representation")
+    lower, upper = ((0, 6), (7, 12), (13, 20))[difficulty - 1]
+    total = rng.randint(lower, upper)
+    if representation == "objects":
+        visual = ("count", "egg", total)
+        prompt = "How many eggs are in Dot's collection?"
+    else:
+        visual = ("tenframe", total)
+        prompt = "How many dots are in Dot's ten frames?"
+    choices = [value for value in (total - 1, total + 1, total - 2, total + 2, total - 3, total + 3)
+               if 0 <= value <= 20]
+    data = q(prompt, total, f"There are {total} in the collection.",
+             "Point to each one once as you count. An empty collection has zero.", choices, visual)
+    data["representation"] = representation
+    data["structure"] = "count_set"
+    data["count_quantity"] = total
+    return data
+
+
 def _count_out(rng: random.Random) -> QuestionData:
     n = rng.randint(1, 20)
     return q("Dot gathers eggs for a nest. How many eggs are there?", n,

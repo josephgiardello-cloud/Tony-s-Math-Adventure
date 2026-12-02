@@ -7,9 +7,13 @@ import math_adventure as ma
 from course_progress import CourseProgress, DAY
 from curriculum.audit import load_audit
 from curriculum.course import Response, load_course
+from curriculum.core import multiplication_identity
 from curriculum.extension_scope import ALGEBRA_I
+from curriculum.quality import witness
+from diagnostics import ARRAY_LESSON, ARRAY_SIGNAL, ARRAY_SKILL
 from learner_intelligence import LearnerIntelligence, current_unaided
 from learning import CATALOG, LearnerProfile, Selection, skill_key
+from learning_graph import build_learning_graph, learning_graph
 from test_learning import GENERIC, observe
 
 
@@ -40,6 +44,284 @@ class LearnerIntelligenceTests(unittest.TestCase):
         self.assertEqual(self.course.to_data(), {"lessons": {}, "study": {}, "forms": {}, "active": {}})
         self.assertEqual(self.engine.reward_targets(), ())
 
+    def test_objective_evidence_preserves_source_and_latest_form_provenance(self):
+        lesson = self.engine.lessons["1.OA.B.3"]
+        key = skill_key(1, "Properties of Addition")
+        observe(self.story, key, correct=False, assisted=True, now=1000)
+        self.course.record(lesson, "independent", True, Response(), now=1001)
+        fixed = self.engine.evidence_for_objective(lesson.id).academy[0]
+        self.assertEqual(fixed.latest_form.family, "fixed")
+        self.assertEqual(fixed.evidence.fresh_first_attempts, 0)
+        instance = self.course.offer(lesson, "independent", new=True, now=1002, rng=random.Random(3))
+        self.assertIsNotNone(instance)
+        self.course.record(lesson, "independent", True, witness(instance.task), now=1003, instance=instance)
+        before_story, before_course = self.story.to_data(), self.course.to_data()
+        evidence = self.engine.evidence_for_objective(lesson.id)
+        self.assertEqual(evidence.objective_id, lesson.id)
+        self.assertEqual(len(evidence.story), 1)
+        self.assertEqual(evidence.story[0].skill_key, key)
+        self.assertTrue(evidence.story[0].evidence.assisted)
+        self.assertFalse(evidence.story[0].evidence.responses[0].correct)
+        self.assertEqual(len(evidence.academy), 1)
+        aggregate = evidence.academy[0]
+        self.assertEqual((aggregate.stage, aggregate.evidence.attempts, aggregate.evidence.fresh_first_attempts),
+                         ("independent", 2, 1))
+        self.assertEqual(aggregate.latest_form.id, instance.id)
+        self.assertNotEqual(aggregate.latest_form.family, "fixed")
+        aggregate.evidence.attempts = 0
+        evidence.story[0].evidence.responses.clear()
+        self.assertEqual(self.story.to_data(), before_story)
+        self.assertEqual(self.course.to_data(), before_course)
+        changed = replace(lesson, independent=replace(
+            lesson.independent, prompt=lesson.independent.prompt + " Revised."))
+        changed_lessons = tuple(changed if item.id == lesson.id else item for item in self.lessons)
+        changed_engine = LearnerIntelligence(self.story, self.course, changed_lessons)
+        self.assertEqual(changed_engine.evidence_for_objective(lesson.id).academy, ())
+        with self.assertRaisesRegex(ValueError, "Unknown learning objective"):
+            self.engine.evidence_for_objective("not-a-lesson")
+
+    def test_graph_rejects_bad_links_and_cycles_before_they_affect_scheduling(self):
+        entries = load_audit()
+        self.assertEqual(learning_graph().objectives[self.lesson.id].practice_skills,
+                         self.mapping[self.lesson.id])
+        target = next(entry for entry in entries if entry.practice_skills)
+        wrong_grade = next(spec.key for spec in CATALOG.values()
+                           if spec.grade != self.engine.lessons[target.id].grade)
+        for invalid in ("not-a-skill", wrong_grade):
+            broken = tuple(replace(entry, practice_skills=(invalid,)) if entry == target else entry
+                           for entry in entries)
+            with self.assertRaisesRegex(ValueError, "Unknown or wrong-grade"):
+                build_learning_graph(self.lessons, broken, CATALOG)
+        with self.assertRaisesRegex(ValueError, "do not match"):
+            build_learning_graph(self.lessons, entries[:-1], CATALOG)
+        a = skill_key(0, "Count Objects")
+        b = skill_key(0, "Decompose Numbers")
+        skills = dict(CATALOG)
+        skills[a] = replace(skills[a], prerequisites=(b,))
+        with self.assertRaisesRegex(ValueError, "Cycle"):
+            build_learning_graph(self.lessons, entries, skills)
+        skills[a] = replace(skills[a], prerequisites=("missing",))
+        with self.assertRaisesRegex(ValueError, "Unknown prerequisite"):
+            build_learning_graph(self.lessons, entries, skills)
+        with self.assertRaisesRegex(ValueError, "Unknown objective prerequisite"):
+            build_learning_graph(self.lessons, entries, CATALOG, {"2.OA.C.4": ("missing",)})
+        with self.assertRaisesRegex(ValueError, "Cycle in objective prerequisites"):
+            build_learning_graph(self.lessons, entries, CATALOG,
+                                 {"K.CC.B.4a": ("K.CC.B.4b",), "K.CC.B.4b": ("K.CC.B.4a",)})
+
+    def test_struggling_objectives_revisit_an_observed_struggling_concept_foundation(self):
+        lesson = self.engine.lessons["2.OA.A.1"]
+        foundation = self.engine.lessons["1.OA.A.1"]
+        self.record("independent", lesson=lesson, correct=False, now=1000)
+        without_foundation_evidence = self.engine.next_action(2, 1001)
+        self.assertEqual((without_foundation_evidence.lesson_id, without_foundation_evidence.stage),
+                         (lesson.id, "guided"))
+        self.record("independent", lesson=foundation, correct=False, now=1001)
+        action = self.engine.next_action(2, 1002)
+        self.assertEqual((action.lesson_id, action.stage), (foundation.id, "guided"))
+        self.assertIn("Foundation", action.reason)
+
+    def array_session(self, clock):
+        spec = CATALOG[ARRAY_SKILL]
+        for seed in range(100):
+            session = ma.MathSession(grade=2, seed=seed, learner=self.story,
+                                     wall_clock=lambda: clock[0],
+                                     selector=lambda grade, rng, now, recent: Selection(spec, "Array practice"))
+            if any(category == ARRAY_SIGNAL for _, category in session.question.misconceptions):
+                return session
+        self.fail("No authored array signal was generated")
+
+    def test_array_followup_teaches_then_checks_unseen_mathematics_and_survives_reload(self):
+        clock = [1000.0]
+        session = self.array_session(clock)
+        first = session.question
+        wrong = next(choice for choice, category in first.misconceptions if category == ARRAY_SIGNAL)
+        self.assertEqual(session.submit(wrong), "retry")
+        episode = self.story.progress(ARRAY_SKILL).diagnostics[-1]
+        self.assertEqual(episode.status, "probe")
+        clock[0] += 1
+        session.next_question()
+        probe = session.question
+        self.assertEqual(session.diagnostic_phase, "probe")
+        self.assertNotEqual(probe.mathematical_key, first.mathematical_key)
+        self.assertNotIn(tuple(sorted(probe.multiplicative_fact)), ma._array_instruction_facts())
+        wrong = next(choice for choice, category in probe.misconceptions if category == ARRAY_SIGNAL)
+        session.submit(wrong)
+        self.assertEqual(episode.status, "instruction")
+        action = self.engine.next_action(2, 1002)
+        self.assertEqual((action.lesson_id, action.stage), (ARRAY_LESSON, "teaching"))
+        lesson = self.engine.lessons[ARRAY_LESSON]
+        # A previous guided success cannot be treated as this intervention.
+        self.course.studied(lesson, now=1002)
+        self.assertEqual(self.engine.for_skill(ARRAY_SKILL, 1003).stage, "guided")
+        self.course.record(lesson, "guided", True, witness(lesson.guided), now=1003)
+        exposed = self.course.offer(lesson, "independent", now=1003, rng=random.Random(3))
+        action = self.engine.for_skill(ARRAY_SKILL, 1004)
+        self.assertEqual((action.source, action.skill_key, episode.status), ("story", ARRAY_SKILL, "retest"))
+        clock[0] = 1004
+        session.selector = self.engine.select_story
+        session.next_question()
+        retest = session.question
+        self.assertEqual(session.diagnostic_phase, "retest")
+        self.assertNotIn(retest.mathematical_key, (first.mathematical_key, probe.mathematical_key))
+        self.assertNotEqual(retest.mathematical_key, multiplication_identity(*exposed.parameters))
+        self.assertNotIn(tuple(sorted(retest.multiplicative_fact)), ma._array_instruction_facts())
+        session.submit(retest.answer)
+        self.assertEqual(episode.status, "retest_correct")
+        self.assertIn("fresh check", session.diagnostic_notice.lower())
+        restored = LearnerProfile.from_data(self.story.to_data())
+        restored_episode = restored.progress(ARRAY_SKILL).diagnostics[-1]
+        self.assertEqual(restored_episode, episode)
+        self.assertEqual(self.course.evidence(lesson, "guided").attempts, 1)
+
+    def test_array_followup_does_not_confirm_a_correct_or_assisted_probe(self):
+        for assisted, answer_correct, expected in ((False, True, "not_supported"),
+                                                   (True, False, "inconclusive")):
+            with self.subTest(assisted=assisted):
+                self.story = LearnerProfile()
+                clock = [2000.0]
+                session = self.array_session(clock)
+                wrong = next(choice for choice, tag in session.question.misconceptions if tag == ARRAY_SIGNAL)
+                session.submit(wrong)
+                clock[0] += 1
+                session.next_question()
+                if assisted:
+                    session.use_hint()
+                answer = session.question.answer if answer_correct else next(
+                    choice for choice, tag in session.question.misconceptions if tag == ARRAY_SIGNAL)
+                session.submit(answer)
+                episode = self.story.progress(ARRAY_SKILL).diagnostics[-1]
+                self.assertEqual(episode.status, expected)
+                self.assertEqual(LearnerProfile.from_data(self.story.to_data()).to_data(), self.story.to_data())
+
+    def test_incorrect_and_assisted_post_instruction_checks_are_not_reported_as_success(self):
+        for assisted, correct, expected in ((False, False, "retest_incorrect"),
+                                             (True, True, "inconclusive")):
+            with self.subTest(assisted=assisted):
+                self.story, self.course = LearnerProfile(), CourseProgress()
+                self.engine = LearnerIntelligence(self.story, self.course, self.lessons)
+                clock = [2500.0]
+                session = self.array_session(clock)
+                wrong = next(choice for choice, tag in session.question.misconceptions if tag == ARRAY_SIGNAL)
+                session.submit(wrong)
+                clock[0] += 1
+                session.next_question()
+                wrong = next(choice for choice, tag in session.question.misconceptions if tag == ARRAY_SIGNAL)
+                session.submit(wrong)
+                lesson = self.engine.lessons[ARRAY_LESSON]
+                self.course.studied(lesson, now=2502)
+                self.course.record(lesson, "guided", True, witness(lesson.guided), now=2503)
+                self.engine.for_skill(ARRAY_SKILL, 2504)
+                clock[0] = 2504
+                session.selector = self.engine.select_story
+                session.next_question()
+                self.assertEqual(session.diagnostic_phase, "retest")
+                if assisted:
+                    session.use_hint()
+                answer = session.question.answer if correct else next(
+                    choice for choice in session.question.choices if choice != session.question.answer)
+                session.submit(answer)
+                episode = self.story.progress(ARRAY_SKILL).diagnostics[-1]
+                self.assertEqual(episode.status, expected)
+                self.assertEqual(LearnerProfile.from_data(self.story.to_data()).progress(ARRAY_SKILL).diagnostics[-1],
+                                 episode)
+
+    def test_followup_survives_restart_and_unavailable_fresh_forms_do_not_create_results(self):
+        clock = [3000.0]
+        session = self.array_session(clock)
+        wrong = next(choice for choice, tag in session.question.misconceptions if tag == ARRAY_SIGNAL)
+        session.submit(wrong)
+        self.story = LearnerProfile.from_data(self.story.to_data())
+        clock[0] += 1
+        with patch.object(ma, "_array_instruction_facts", return_value=None):
+            session = self.array_session(clock)
+            self.assertEqual(session.diagnostic_phase, "")
+            self.assertIn("No fresh", session.selection_reason)
+            self.assertEqual(self.story.progress(ARRAY_SKILL).diagnostics[-1].status, "probe")
+        clock[0] += 1
+        session = self.array_session(clock)
+        self.assertEqual(session.diagnostic_phase, "probe")
+        self.assertNotEqual(session.question.mathematical_key,
+                            self.story.progress(ARRAY_SKILL).diagnostics[-1].trigger_key)
+
+    def test_abandoned_diagnostic_form_is_not_reissued_after_restart(self):
+        clock = [3500.0]
+        session = self.array_session(clock)
+        wrong = next(choice for choice, tag in session.question.misconceptions if tag == ARRAY_SIGNAL)
+        session.submit(wrong)
+        clock[0] += 1
+        session.next_question()
+        abandoned = session.question.mathematical_key
+        self.assertEqual(self.story.progress(ARRAY_SKILL).diagnostics[-1].active_key, abandoned)
+        self.story = LearnerProfile.from_data(self.story.to_data())
+        clock[0] += 1
+        session = self.array_session(clock)
+        self.assertEqual(session.diagnostic_phase, "probe")
+        self.assertNotEqual(session.question.mathematical_key, abandoned)
+        self.assertIn(abandoned, self.story.progress(ARRAY_SKILL).diagnostics[-1].issued_keys)
+
+    def test_array_followup_finds_a_fresh_fact_when_random_samples_repeat(self):
+        clock = [3600.0]
+        session = self.array_session(clock)
+        first = session.question
+        wrong = next(choice for choice, tag in first.misconceptions if tag == ARRAY_SIGNAL)
+        session.submit(wrong)
+        episode = self.story.progress(ARRAY_SKILL).diagnostics[-1]
+        excluded = ma._array_instruction_facts()
+        assert excluded is not None
+        available = {multiplication_identity(row, column)
+                     for row in range(1, 4) for column in range(1, 5)
+                     if row + column != row * column and tuple(sorted((row, column))) not in excluded
+                     and multiplication_identity(row, column) != episode.trigger_key}
+        self.assertTrue(available)
+        target = sorted(available)[0]
+        episode.issued_keys = sorted({multiplication_identity(row, column)
+                                      for row in range(1, 4) for column in range(1, 5)}
+                                     - {target, episode.trigger_key})
+        clock[0] += 1
+        with patch.object(ma, "generate_question", return_value=first):
+            session.next_question()
+        self.assertEqual(session.diagnostic_phase, "probe")
+        self.assertEqual(session.question.mathematical_key, target)
+        self.assertNotIn(tuple(sorted(session.question.multiplicative_fact)), ma._array_instruction_facts())
+        self.assertEqual(session.question.structure, "total")
+        self.assertIn(ARRAY_SIGNAL, [tag for _, tag in session.question.misconceptions])
+
+    def test_exhausted_array_forms_are_not_labeled_as_a_fresh_followup(self):
+        clock = [3750.0]
+        session = self.array_session(clock)
+        wrong = next(choice for choice, tag in session.question.misconceptions if tag == ARRAY_SIGNAL)
+        session.submit(wrong)
+        episode = self.story.progress(ARRAY_SKILL).diagnostics[-1]
+        episode.issued_keys = sorted({multiplication_identity(row, column)
+                                      for row in range(1, 6) for column in range(1, 6)}
+                                     - {episode.trigger_key})
+        before_questions = self.story.progress(ARRAY_SKILL).questions
+        clock[0] += 1
+        session.next_question()
+        self.assertEqual(session.diagnostic_phase, "")
+        self.assertIn("No fresh array follow-up found", session.selection_reason)
+        self.assertEqual((episode.status, episode.active_key), ("probe", ""))
+        self.assertEqual(self.story.progress(ARRAY_SKILL).questions, before_questions)
+        self.assertEqual(LearnerProfile.from_data(self.story.to_data()).progress(ARRAY_SKILL).diagnostics[-1],
+                         episode)
+
+    def test_invalid_followup_is_rejected_without_recording_an_attempt(self):
+        clock = [4000.0]
+        session = self.array_session(clock)
+        wrong = next(choice for choice, tag in session.question.misconceptions if tag == ARRAY_SIGNAL)
+        session.submit(wrong)
+        old = self.story.to_data()
+        q = session.question
+        with self.assertRaisesRegex(ValueError, "Invalid diagnostic follow-up"):
+            self.story.record(ARRAY_SKILL, "repeat-as-probe", timestamp=4001, prompt=q.prompt,
+                              solution=q.answer, explanation=q.explanation, difficulty=q.difficulty,
+                              representation=q.representation, structure=q.structure,
+                              fingerprint=q.fingerprint, mathematical_key=q.mathematical_key, assisted=False,
+                              retention=False, answer=q.answer, correct=True, seconds=1, finished=True,
+                              diagnostic_phase="probe")
+        self.assertEqual(self.story.to_data(), old)
+
     def test_academy_failure_overrides_ready_story_and_guidance_then_recommends_the_failed_check(self):
         self.demonstrate()
         self.record("application", correct=False)
@@ -65,13 +347,14 @@ class LearnerIntelligenceTests(unittest.TestCase):
             observe(self.story, GENERIC, assisted=True, now=100 + i)
         self.assertNotIn(self.lesson.id, self.engine.reward_targets())
         key = skill_key(0, "Add Within 10")
+        spec = CATALOG[key]
         lesson = self.engine.linked(key)[0]
         self.record("application", lesson=lesson)
         for i in range(12):
-            observe(self.story, key, now=100 + i)
+            observe(self.story, key, now=100 + i, representation=spec.representations[i % 2])
         self.assertNotIn(lesson.id, self.engine.reward_targets())
         for i in range(4):
-            observe(self.story, key, now=120 + i)
+            observe(self.story, key, now=120 + i, representation=spec.representations[i % 2])
         self.assertIn(lesson.id, self.engine.reward_targets())
 
     def test_academy_only_unmapped_targets_can_earn_rewards_and_get_instructional_support(self):

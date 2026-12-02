@@ -373,6 +373,14 @@ def run_quality(directory: Path | None = None) -> Report:
     except (OSError, ValueError, UnicodeError, SyntaxError) as error:
         return Report(report.counts, report.findings + (Finding("error", "audit_load", str(error)),),
                       report.limitations)
+    from learning import CATALOG
+    from learning_graph import build_learning_graph
+
+    try:
+        build_learning_graph(lessons, entries, CATALOG)
+    except ValueError as error:
+        return Report(report.counts, report.findings + (Finding("error", "learning_graph", str(error)),),
+                      report.limitations)
     counts = dict(report.counts)
     counts["audit_leaf_entries"] = len(entries)
     counts["audit_entries_without_legacy_practice"] = sum(not entry.practice_skills for entry in entries)

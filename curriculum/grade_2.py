@@ -92,8 +92,16 @@ def array_question(rng: random.Random, difficulty: int, representation: str) -> 
         raise ValueError("unsupported array representation")
     rows = rng.randint(1 if difficulty == 1 else 2, 3 if difficulty == 1 else 5)
     columns = rng.randint(1 if difficulty == 1 else 2, 4 if difficulty == 1 else 5)
-    total = rows * columns
     missing = difficulty == 3 and bool(rng.randrange(2))
+    return array_question_for_dimensions(rows, columns, representation, missing)
+
+
+def array_question_for_dimensions(rows: int, columns: int, representation: str, missing: bool = False) -> QuestionData:
+    if type(rows) is not int or type(columns) is not int or not (1 <= rows <= 5 and 1 <= columns <= 5):
+        raise ValueError("array dimensions must be whole numbers from 1 to 5")
+    if representation not in ("arrays", "stories") or type(missing) is not bool:
+        raise ValueError("unsupported array question")
+    total = rows * columns
     if missing:
         prompt = f"Rosie has {total} apples in {rows} equal rows. How many apples are in each row?"
         answer = columns

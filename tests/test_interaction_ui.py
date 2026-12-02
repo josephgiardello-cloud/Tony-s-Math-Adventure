@@ -21,6 +21,7 @@ from manipulatives import BaseTenBoard, BaseTenSpec, FractionStrip, FractionStri
 from storage import SaveError, SaveStore, new_save
 from course_progress import CourseProgress
 from course_ui import CourseTool
+from diagnostics import ARRAY_SIGNAL, ARRAY_SKILL
 
 
 class BaseTenInteractionTests(unittest.TestCase):
@@ -256,6 +257,30 @@ class GuidedGameIntegrationTests(unittest.TestCase):
         self.game.go("play")
         self.game.fade = 0
 
+    def test_abandoned_array_followup_is_saved_on_desktop_and_not_reissued(self):
+        game = self.game
+        spec = CATALOG[ARRAY_SKILL]
+        for seed in range(100):
+            session = ma.MathSession(grade=2, seed=seed, learner=game.learner,
+                                     selector=lambda grade, rng, now, recent: Selection(spec, "Array practice"))
+            if any(tag == ARRAY_SIGNAL for _, tag in session.question.misconceptions):
+                break
+        game.session = session
+        wrong = next(choice for choice, tag in session.question.misconceptions if tag == ARRAY_SIGNAL)
+        session.submit(wrong)
+        game.persist()
+        game.advance()
+        abandoned = session.question.mathematical_key
+        self.assertEqual(session.diagnostic_phase, "probe")
+        restored = LearnerProfile.from_data(SaveStore(game_ui.SAVE_PATH).load()["learning"])
+        self.assertEqual(restored.progress(ARRAY_SKILL).diagnostics[-1].active_key, abandoned)
+        game.learner = restored
+        game.open_world(2)
+        self.assertEqual(game.session.diagnostic_phase, "probe")
+        self.assertNotEqual(game.session.question.mathematical_key, abandoned)
+        saved = LearnerProfile.from_data(SaveStore(game_ui.SAVE_PATH).load()["learning"])
+        self.assertIn(abandoned, saved.progress(ARRAY_SKILL).diagnostics[-1].issued_keys)
+
     def test_generated_story_text_fits_its_gameplay_areas(self):
         text = game_ui.TEXT
         for spec in CATALOG.values():
@@ -442,7 +467,22 @@ class GuidedGameIntegrationTests(unittest.TestCase):
         for stage in (4, 5, 6):
             tool.open(lesson, stage)
             game.draw()
-            tool.response = witness(tool.task)
+            if stage == 5:
+                self.assertEqual(tool.task.kind, "tiles")
+                for (x, y), color in witness(tool.task).cells.items():
+                    while tool.cursor[0] < x:
+                        game.handle_key(pygame.K_RIGHT)
+                    while tool.cursor[0] > x:
+                        game.handle_key(pygame.K_LEFT)
+                    while tool.cursor[1] < y:
+                        game.handle_key(pygame.K_DOWN)
+                    while tool.cursor[1] > y:
+                        game.handle_key(pygame.K_UP)
+                    while tool.color != color:
+                        game.handle_key(pygame.K_TAB)
+                    game.handle_key(pygame.K_RETURN)
+            else:
+                tool.response = witness(tool.task)
             tool.submit()
             self.assertTrue(tool.solved)
 

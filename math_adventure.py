@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from collections.abc import Callable
+from functools import lru_cache
 import hashlib
 import os
 import random
@@ -19,12 +20,14 @@ import uuid
 from typing import TypedDict
 
 from curriculum import CURRICULUM, answers_match, finalize, normalize_answer  # noqa: F401 (re-exported)
+from curriculum.core import FixedQuestionData, QuestionData, Skill, multiplication_identity
 from curriculum.place_value import question as place_value_question
 from curriculum.arithmetic import PREREQUISITES, question as arithmetic_question
-from curriculum.grade_k import compare_groups_question, decompose_question
+from curriculum.grade_k import compare_groups_question, count_objects_question, decompose_question
 from curriculum.grade_1 import equal_sign_question
-from curriculum.grade_2 import array_question, compare_three_question, one_step_question
+from curriculum.grade_2 import array_question, array_question_for_dimensions, compare_three_question, one_step_question
 from curriculum.grade_3 import divide_pearls_question
+from diagnostics import ARRAY_LESSON, ARRAY_SIGNAL, ARRAY_SKILL, DIAGNOSTIC_EXPOSURE_LIMIT
 from learning import CATALOG, MISCONCEPTION_HINTS, LearnerProfile, Selection, skill_key, structure_for
 from manipulatives import ArithmeticSpec, BaseTenBoard, BaseTenSpec, FractionStripSpec
 from lessons import arithmetic_strategy
@@ -267,6 +270,7 @@ class MathQuestion:
     multiplicative_fact: tuple[int, int] | None = None
     balance_fact: tuple[int, int, int, int] | None = None
     part_whole: tuple[int, int] | None = None
+    count_quantity: int | None = None
 
     @property
     def fingerprint(self) -> str:
@@ -274,6 +278,9 @@ class MathQuestion:
 
     @property
     def mathematical_key(self) -> str:
+        if self.count_quantity is not None:
+            identity = ("count-quantity-v1", self.count_quantity)
+            return hashlib.sha256(repr(identity).encode("utf-8")).hexdigest()
         if self.part_whole is not None:
             identity = ("part-whole-v1", *sorted(self.part_whole))
             return hashlib.sha256(repr(identity).encode("utf-8")).hexdigest()
@@ -286,8 +293,7 @@ class MathQuestion:
             identity = ("comparison-v1", *sorted(self.comparison))
             return hashlib.sha256(repr(identity).encode("utf-8")).hexdigest()
         if self.multiplicative_fact is not None:
-            identity = ("multiplication-v1", *sorted(self.multiplicative_fact))
-            return hashlib.sha256(repr(identity).encode("utf-8")).hexdigest()
+            return multiplication_identity(*self.multiplicative_fact)
         if self.arithmetic is None:
             return ""
         problem = self.arithmetic
@@ -314,16 +320,49 @@ class IndependentPracticeError(ValueError):
     """A fresh assessment could not be generated without repeating instruction."""
 
 
+@lru_cache(maxsize=1)
+def _array_instruction_facts() -> frozenset[tuple[int, ...]] | None:
+    from curriculum.assessments import binding_for
+    from curriculum.course import load_course
+
+    lesson = next(lesson for lesson in load_course() if lesson.id == ARRAY_LESSON)
+    binding = binding_for(lesson)
+    if binding is None or binding.family != "row_array":
+        return None
+    return frozenset(tuple(sorted(fact)) for fact in binding.excluded)
+
+
 def world_for_grade(grade: int) -> WorldSpec:
     if not 0 <= grade < len(WORLDS):
         raise ValueError(f"grade must be between 0 and {len(WORLDS) - 1}")
     return WORLDS[grade]
 
 
+def _build_question(grade: int, chosen: Skill, data: QuestionData | FixedQuestionData,
+                    rng: random.Random, difficulty: int) -> MathQuestion:
+    return MathQuestion(
+        grade=grade, world_id=world_for_grade(grade)["id"], skill=chosen.name, prompt=data["prompt"], answer=data["answer"],
+        explanation=data["explanation"], hint=data["hint"], choices=finalize(data, rng),
+        visual=tuple(data["visual"]), standard=chosen.standard,
+        difficulty=difficulty,
+        representation=data.get("representation", str(data["visual"][0]) if data["visual"] else "text"),
+        structure=data.get("structure", structure_for(data["prompt"])),
+        misconceptions=tuple(data.get("misconceptions", {}).items()),
+        interaction=data.get("interaction"),
+        fraction_interaction=data.get("fraction_interaction"),
+        arithmetic=data.get("arithmetic"),
+        comparison=data.get("comparison"),
+        multiplicative_fact=data.get("multiplicative_fact"),
+        balance_fact=data.get("balance_fact"),
+        part_whole=data.get("part_whole"),
+        count_quantity=data.get("count_quantity"),
+    )
+
+
 def generate_question(grade: int, rng: random.Random | None = None, skill: str | None = None, *,
                       difficulty: int | None = None, representation: str | None = None) -> MathQuestion:
     """Generate a themed multiple-choice question for a grade (0 = Kindergarten)."""
-    world = world_for_grade(grade)
+    world_for_grade(grade)
     rng = rng or random.Random()
     skills = CURRICULUM[grade]
     if skill is None:
@@ -341,6 +380,8 @@ def generate_question(grade: int, rng: random.Random | None = None, skill: str |
     if (grade, chosen.name) in PREREQUISITES:
         data = arithmetic_question(rng, grade, chosen.name, difficulty or 1,
                                    representation or spec.representations[0])
+    elif grade == 0 and chosen.name == "Count Objects":
+        data = count_objects_question(rng, difficulty or 1, representation or spec.representations[0])
     elif grade == 0 and chosen.name == "Compare Groups":
         data = compare_groups_question(rng, difficulty or 1, representation or spec.representations[0])
     elif grade == 0 and chosen.name == "Decompose Numbers":
@@ -359,22 +400,7 @@ def generate_question(grade: int, rng: random.Random | None = None, skill: str |
         data = place_value_question(rng, grade, difficulty, representation or "blocks")
     else:
         data = chosen.generate(rng)
-    return MathQuestion(
-        grade=grade, world_id=world["id"], skill=chosen.name, prompt=data["prompt"], answer=data["answer"],
-        explanation=data["explanation"], hint=data["hint"], choices=finalize(data, rng),
-        visual=tuple(data["visual"]), standard=chosen.standard,
-        difficulty=difficulty or 1,
-        representation=data.get("representation", str(data["visual"][0]) if data["visual"] else "text"),
-        structure=data.get("structure", structure_for(data["prompt"])),
-        misconceptions=tuple(data.get("misconceptions", {}).items()),
-        interaction=data.get("interaction"),
-        fraction_interaction=data.get("fraction_interaction"),
-        arithmetic=data.get("arithmetic"),
-        comparison=data.get("comparison"),
-        multiplicative_fact=data.get("multiplicative_fact"),
-        balance_fact=data.get("balance_fact"),
-        part_whole=data.get("part_whole"),
-    )
+    return _build_question(grade, chosen, data, rng, difficulty or 1)
 
 
 # ---------------------------------------------------------------------------
@@ -470,6 +496,18 @@ class MathSession:
         now = self.wall_clock()
         choose = self.learner.select if self.selector is None else self.selector
         selection = choose(self.grade, self.rng, now, self.recent_skills)
+        progress = self.learner.skills.get(ARRAY_SKILL)
+        episode = progress.diagnostics[-1] if progress is not None and progress.diagnostics else None
+        if (self.grade == 2 and self.location_id is None and episode is not None
+                and episode.status in ("probe", "retest")):
+            phase = episode.status
+            after = episode.trigger_at if phase == "probe" else episode.instruction_at
+            if now > after:
+                reason = "Fresh array follow-up" if phase == "probe" else "Fresh check after guided array practice"
+                self._new_question(Selection(CATALOG[ARRAY_SKILL], reason,
+                                             excluded_mathematical_keys=selection.excluded_mathematical_keys),
+                                   now, diagnostic_phase=phase)
+                return
         self._new_question(selection, now)
 
     def start_independent_practice(self, excluded_numbers: tuple[int, ...]) -> None:
@@ -500,7 +538,7 @@ class MathSession:
     def _new_question(self, selection: Selection, now: float, *,
                       excluded_numbers: tuple[int, ...] = (),
                       excluded_arithmetic: tuple[ArithmeticSpec, ...] = (),
-                      excluded_results: tuple[int, ...] = ()) -> None:
+                      excluded_results: tuple[int, ...] = (), diagnostic_phase: str = "") -> None:
         spec = selection.spec
         progress = self.learner.progress(spec.key)
         recent = progress.recent
@@ -513,6 +551,40 @@ class MathSession:
             representation = self.rng.choice(alternatives or list(spec.representations))
         candidates = [generate_question(spec.grade, self.rng, spec.name, difficulty=progress.level,
                                        representation=representation) for _ in range(16)]
+        if diagnostic_phase:
+            excluded = _array_instruction_facts()
+            episode = progress.diagnostics[-1]
+
+            def diagnostic_candidate(candidate: MathQuestion) -> bool:
+                return (excluded is not None and candidate.multiplicative_fact is not None
+                        and tuple(sorted(candidate.multiplicative_fact)) not in excluded
+                        and candidate.structure == "total"
+                        and any(category == ARRAY_SIGNAL for _, category in candidate.misconceptions)
+                        and candidate.mathematical_key not in (episode.trigger_key, episode.probe_key)
+                        and candidate.mathematical_key not in episode.issued_keys
+                        and candidate.mathematical_key not in selection.excluded_mathematical_keys
+                        and len(episode.issued_keys) < DIAGNOSTIC_EXPOSURE_LIMIT
+                        and not progress.has_seen(candidate.fingerprint, candidate.mathematical_key))
+
+            fresh_candidates = [q for q in candidates if diagnostic_candidate(q)]
+            if not fresh_candidates and excluded is not None and len(episode.issued_keys) < DIAGNOSTIC_EXPOSURE_LIMIT:
+                row_range = range(1, 4) if progress.level == 1 else range(2, 6)
+                column_range = range(1, 5) if progress.level == 1 else range(2, 6)
+                dimensions = [(rows, columns) for rows in row_range for columns in column_range]
+                self.rng.shuffle(dimensions)
+                skill = next(item for item in CURRICULUM[spec.grade] if item.name == spec.name)
+                for rows, columns in dimensions:
+                    data = array_question_for_dimensions(rows, columns, representation or spec.representations[0])
+                    candidate = _build_question(spec.grade, skill, data, self.rng, progress.level)
+                    if diagnostic_candidate(candidate):
+                        fresh_candidates.append(candidate)
+                        break
+            if fresh_candidates:
+                candidates = fresh_candidates
+            else:
+                diagnostic_phase = ""
+                episode.active_key = ""
+                selection = Selection(spec, "No fresh array follow-up found; continue ordinary practice")
         if excluded_numbers or excluded_arithmetic:
             facts = {problem.fact_key for problem in excluded_arithmetic}
             strategy = arithmetic_strategy(excluded_arithmetic[-1]) if excluded_arithmetic else None
@@ -538,6 +610,10 @@ class MathSession:
         last_structure = recent[-1].structure if recent else ""
         self.question = max(candidates, key=lambda q: (
             not progress.has_seen(q.fingerprint, q.mathematical_key), q.structure != last_structure))
+        if diagnostic_phase:
+            episode = progress.diagnostics[-1]
+            episode.issued_keys.append(self.question.mathematical_key)
+            episode.active_key = self.question.mathematical_key
         repeated = progress.has_seen(self.question.fingerprint, self.question.mathematical_key)
         self.selection_reason = selection.reason
         self.retention_question = (not (excluded_numbers or excluded_arithmetic)
@@ -548,6 +624,8 @@ class MathSession:
         self.recent_skills.append(spec.key)
         del self.recent_skills[:-3]
         self.question_id = uuid.uuid4().hex
+        self.diagnostic_phase = diagnostic_phase
+        self.diagnostic_notice = ""
         self.assisted = False
         self.response_seconds = 0.0
         self._timing_since = self.timer()
@@ -578,6 +656,10 @@ class MathSession:
         seconds = max(0.0, elapsed - self.response_seconds)
         self.response_seconds = elapsed
         q = self.question
+        self.diagnostic_notice = ""
+        progress = self.learner.progress(skill_key(q.grade, q.skill))
+        before = progress.diagnostics[-1].status if progress.diagnostics else ""
+        first = not any(item.question_id == self.question_id for item in progress.recent)
         category = next((category for choice, category in q.misconceptions
                          if answers_match(choice, answer)), "") if not correct else ""
         self.learner.record(
@@ -588,7 +670,18 @@ class MathSession:
             mathematical_key=q.mathematical_key,
             assisted=self.assisted, retention=self.retention_question, answer=answer, correct=correct,
             seconds=seconds, finished=self.solved, misconception=category,
+            diagnostic_phase=self.diagnostic_phase if first else "",
         )
+        after = progress.diagnostics[-1].status if progress.diagnostics else ""
+        if after != before:
+            self.diagnostic_notice = {
+                "probe": "A fresh array follow-up will help check the idea.",
+                "instruction": "This pattern needs another look. Recommended: practice equal rows in the Academy.",
+                "not_supported": "The follow-up did not repeat the same pattern.",
+                "inconclusive": "The follow-up was assisted, so it cannot confirm the result.",
+                "retest_correct": "The fresh check after guided practice was correct.",
+                "retest_incorrect": "The fresh check needs more practice; one result does not diagnose the cause.",
+            }.get(after, "")
         if self.solved:
             self.pause_timing()
 

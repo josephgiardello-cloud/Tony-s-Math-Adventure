@@ -37,6 +37,56 @@ def observe(profile, key=GENERIC, *, correct=True, assisted=False, now: float = 
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_counting_pathway_uses_quantity_identity_and_representation_diversity(self):
+        key = skill_key(0, "Count Objects")
+        spec = CATALOG[key]
+        self.assertEqual((spec.max_difficulty, spec.representations), (3, ("objects", "tenframes")))
+        for level, bounds in ((1, (0, 6)), (2, (7, 12)), (3, (13, 20))):
+            quantities = set()
+            for seed in range(150):
+                objects, frames = (ma.generate_question(0, random.Random(seed), spec.name, difficulty=level,
+                                                        representation=representation)
+                                   for representation in spec.representations)
+                total = int(objects.answer)
+                quantities.add(total)
+                self.assertGreaterEqual(total, bounds[0])
+                self.assertLessEqual(total, bounds[1])
+                self.assertEqual(objects.visual, ("count", "egg", total))
+                self.assertEqual(frames.visual, ("tenframe", total))
+                self.assertEqual(objects.mathematical_key, frames.mathematical_key)
+                self.assertEqual(frames.answer, objects.answer)
+                self.assertEqual(len(set(objects.choices)), 4)
+                self.assertTrue(all(0 <= int(choice) <= 20 for choice in objects.choices))
+            self.assertEqual(quantities, set(range(bounds[0], bounds[1] + 1)))
+
+        learner = LearnerProfile()
+        for i in range(6):
+            observe(learner, key, now=1000 + i, representation="objects")
+        self.assertEqual(learner.progress(key).level, 1)
+        # A repeated quantity can show format use without becoming a new fact.
+        self.assertEqual(len(learner.progress(key).distinct_recent), 6)
+        first = learner.progress(key).recent[0]
+        same = next(ma.generate_question(0, random.Random(seed), spec.name, difficulty=1,
+                                         representation="tenframes")
+                    for seed in range(100)
+                    if ma.generate_question(0, random.Random(seed), spec.name, difficulty=1,
+                                            representation="tenframes").mathematical_key == first.mathematical_key)
+        learner.record(key, "same-quantity-other-format", timestamp=1010, prompt=same.prompt,
+                       solution=same.answer, explanation=same.explanation, difficulty=1,
+                       representation=same.representation, structure=same.structure, fingerprint=same.fingerprint,
+                       mathematical_key=same.mathematical_key, assisted=False, retention=False,
+                       answer=same.answer, correct=True, seconds=1, finished=True)
+        self.assertEqual(len(learner.progress(key).distinct_recent), 6)
+        self.assertEqual(learner.progress(key).level, 2)
+        learner = LearnerProfile()
+        for i in range(16):
+            observe(learner, key, now=1100 + i, representation=spec.representations[i % 2])
+        progress = learner.progress(key)
+        self.assertEqual(progress.level, 3)
+        self.assertTrue(progress.demonstrated(spec))
+        restored = LearnerProfile.from_data(learner.to_data())
+        self.assertEqual(restored.to_data(), learner.to_data())
+
     def test_new_k2_adaptive_questions_match_their_models_and_share_identities(self):
         examples = ((0, "Decompose Numbers"), (1, "True or False Equations"), (2, "Arrays as Addition"))
         for grade, name in examples:
@@ -230,7 +280,7 @@ class EvidenceTests(unittest.TestCase):
         spec = CATALOG[key]
         learner = LearnerProfile()
         for i in range(16):
-            observe(learner, key, now=1000 + i)
+            observe(learner, key, now=1000 + i, representation=spec.representations[(i + 1) % 2])
         progress = learner.progress(key)
         due = progress.next_review
         self.assertTrue(progress.is_retention(spec, due))
@@ -872,11 +922,11 @@ class AuthoredVariantsTests(unittest.TestCase):
         learner = LearnerProfile()
         progress = learner.progress(key)
         for i in range(12):
-            observe(learner, key, now=1000 + i)
+            observe(learner, key, now=1000 + i, representation=spec.representations[i % 2])
         self.assertEqual(progress.level, 3)
         self.assertFalse(progress.demonstrated(spec))
         for i in range(4):
-            observe(learner, key, now=1020 + i)
+            observe(learner, key, now=1020 + i, representation=spec.representations[i % 2])
         self.assertTrue(progress.demonstrated(spec))
         due = progress.next_review
         observe(learner, key, now=due, retention=True)
@@ -894,6 +944,53 @@ class AuthoredVariantsTests(unittest.TestCase):
         for i in range(10):
             observe(assisted, key, assisted=True, now=1000 + i)
         self.assertEqual(assisted.progress(key).level, 1)
+
+    def test_group_comparison_requires_distinct_representation_and_structure_evidence(self):
+        key = skill_key(0, "Compare Groups")
+        spec = CATALOG[key]
+        learner = LearnerProfile()
+        progress = learner.progress(key)
+
+        def record(question):
+            learner.record(key, f"comparison:{progress.questions}", timestamp=1000 + progress.questions,
+                           prompt=question.prompt, solution=question.answer, explanation=question.explanation,
+                           difficulty=question.difficulty, representation=question.representation,
+                           structure=question.structure, fingerprint=question.fingerprint,
+                           mathematical_key=question.mathematical_key, assisted=False, retention=False,
+                           answer=question.answer, correct=True, seconds=1, finished=True)
+
+        def fresh(representation, structure=None):
+            for seed in range(5000):
+                question = ma.generate_question(0, random.Random(seed), spec.name, difficulty=progress.level,
+                                                representation=representation)
+                if (not progress.has_seen(question.fingerprint, question.mathematical_key)
+                        and (structure is None or question.structure == structure)):
+                    return question
+            self.fail(f"No fresh {structure} example")
+
+        for _ in range(6):
+            record(fresh("pictures"))
+        self.assertEqual(progress.level, 1)
+        first = progress.recent[0]
+        repeat = next(question for seed in range(1000)
+                      if (question := ma.generate_question(0, random.Random(seed), spec.name,
+                                                          difficulty=1, representation="numbers")).mathematical_key
+                      == first.mathematical_key)
+        record(repeat)
+        self.assertEqual(progress.level, 1)
+        record(fresh("numbers"))
+        self.assertEqual(progress.level, 2)
+        for i in range(6):
+            record(fresh(spec.representations[i % 2]))
+        self.assertEqual(progress.level, 3)
+        for i in range(8):
+            record(fresh(spec.representations[i % 2], "more_unequal"))
+        self.assertFalse(progress.demonstrated(spec))
+        record(fresh("pictures", "fewer_unequal"))
+        self.assertFalse(progress.demonstrated(spec))
+        record(fresh("numbers", "more_equal"))
+        self.assertTrue(progress.demonstrated(spec))
+        self.assertTrue(LearnerProfile.from_data(learner.to_data()).progress(key).demonstrated(spec))
 
     def test_group_comparison_repeated_fact_cannot_pass_review(self):
         key = skill_key(0, "Compare Groups")
@@ -965,6 +1062,55 @@ class AuthoredVariantsTests(unittest.TestCase):
 
 
 class ArithmeticProgressionTests(unittest.TestCase):
+    def test_arithmetic_promotion_requires_both_representations_without_help(self):
+        for grade, name in PREREQUISITES:
+            with self.subTest(grade=grade, skill=name):
+                key = skill_key(grade, name)
+                spec = CATALOG[key]
+                learner = LearnerProfile()
+                for i in range(6):
+                    observe(learner, key, now=1000 + i, representation=spec.representations[0])
+                self.assertEqual(learner.progress(key).level, 1)
+                observe(learner, key, now=1006, assisted=True, representation=spec.representations[1])
+                self.assertEqual(learner.progress(key).level, 1)
+                for i in range(3):
+                    observe(learner, key, now=1007 + i, representation=spec.representations[1])
+                self.assertEqual(learner.progress(key).level, 2)
+
+    def test_combined_arithmetic_readiness_requires_both_operations(self):
+        for grade, name in ((0, "Fluency Within 5"), (1, "Add and Subtract 20"),
+                            (2, "Add and Subtract 20")):
+            with self.subTest(grade=grade, skill=name):
+                key = skill_key(grade, name)
+                spec = CATALOG[key]
+                learner = LearnerProfile()
+                for i in range(12):
+                    observe(learner, key, now=1000 + i, representation=spec.representations[i % 2])
+                progress = learner.progress(key)
+                self.assertEqual(progress.level, 3)
+
+                def add_fresh(operation, representation):
+                    for seed in range(5000):
+                        question = ma.generate_question(grade, random.Random(seed), name, difficulty=3,
+                                                        representation=representation)
+                        if question.structure.startswith(operation) and not progress.has_seen(
+                                question.fingerprint, question.mathematical_key):
+                            break
+                    else:
+                        self.fail(f"No fresh {operation} question")
+                    learner.record(key, f"operation:{progress.questions}", timestamp=1100 + progress.questions,
+                                   prompt=question.prompt, solution=question.answer, explanation=question.explanation,
+                                   difficulty=3, representation=question.representation, structure=question.structure,
+                                   fingerprint=question.fingerprint, mathematical_key=question.mathematical_key,
+                                   assisted=False, retention=False, answer=question.answer, correct=True,
+                                   seconds=1, finished=True)
+
+                for i in range(8):
+                    add_fresh("join-", spec.representations[i % 2])
+                self.assertFalse(progress.demonstrated(spec))
+                add_fresh("take-", spec.representations[0])
+                self.assertTrue(progress.demonstrated(spec))
+
     def test_equations_stories_and_visuals_agree_at_every_authored_level(self):
         boundaries = set()
         for grade, name in PREREQUISITES:
@@ -1067,14 +1213,15 @@ class ArithmeticProgressionTests(unittest.TestCase):
         for grade, name in PREREQUISITES:
             with self.subTest(grade=grade, skill=name):
                 key = skill_key(grade, name)
+                spec = CATALOG[key]
                 learner = LearnerProfile()
                 progress = learner.progress(key)
                 for i in range(12):
-                    observe(learner, key, now=1000 + i)
+                    observe(learner, key, now=1000 + i, representation=spec.representations[i % 2])
                 self.assertEqual(progress.level, 3)
                 self.assertFalse(progress.demonstrated(CATALOG[key]))
                 for i in range(4):
-                    observe(learner, key, now=1020 + i)
+                    observe(learner, key, now=1020 + i, representation=spec.representations[i % 2])
                 self.assertTrue(progress.demonstrated(CATALOG[key]))
                 self.assertFalse(progress.is_retention(CATALOG[key], 1030))
                 due = progress.next_review
@@ -1111,7 +1258,7 @@ class ArithmeticProgressionTests(unittest.TestCase):
         spec = CATALOG[key]
         learner = LearnerProfile()
         for i in range(12):
-            observe(learner, key, now=1000 + i)
+            observe(learner, key, now=1000 + i, representation=spec.representations[i % 2])
         with patch.object(LearnerProfile, "select", return_value=Selection(spec, "Supported practice")):
             session = ma.MathSession(grade=2, seed=8, learner=learner)
             representations, fingerprints = set(), set()

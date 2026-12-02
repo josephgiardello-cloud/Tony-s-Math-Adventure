@@ -1,5 +1,6 @@
 import json
 import os
+from copy import deepcopy
 from pathlib import Path
 import tempfile
 import unittest
@@ -9,6 +10,8 @@ from learning import LearnerProfile, skill_key
 from expeditions import ExpeditionProgress
 from course_progress import CourseProgress
 from curriculum.course import Response, load_course
+from diagnostics import ARRAY_SKILL, DiagnosticEpisode
+from learner_intelligence import LearnerIntelligence
 from storage import SCHEMA_VERSION, SaveError, SaveStore, SaveVersionError, new_save
 from test_learning import GENERIC, observe
 
@@ -57,6 +60,37 @@ class SaveStoreTests(unittest.TestCase):
         self.assertEqual(restored.progress(key).recent[0].mathematical_key, "")
         self.store.write(migrated)
         self.assertEqual(LearnerProfile.from_data(SaveStore(self.path).load()["learning"]).progress(key).questions, 1)
+
+    def test_version_eight_migrates_without_inventing_diagnostics(self):
+        profile = LearnerProfile()
+        observe(profile)
+        old = profile.to_data()
+        del old[GENERIC]["diagnostics"]
+        self.path.write_text(json.dumps(dict(new_save(), schema_version=8, learning=old)), encoding="utf-8")
+        migrated = self.store.load()
+        self.assertEqual(migrated["schema_version"], SCHEMA_VERSION)
+        restored = LearnerProfile.from_data(migrated["learning"])
+        self.assertEqual(restored.progress(GENERIC).diagnostics, [])
+        self.assertEqual(restored.progress(GENERIC).questions, 1)
+        self.store.write(migrated)
+        self.assertEqual(SaveStore(self.path).load()["learning"], old)
+
+    def test_corrupted_diagnostic_exposure_history_blocks_save_loading(self):
+        profile = LearnerProfile()
+        episode = DiagnosticEpisode("probe", "a" * 64, 1000, issued_keys=["b" * 64], active_key="b" * 64)
+        profile.progress(ARRAY_SKILL).diagnostics.append(episode)
+        valid = dict(new_save(), learning=profile.to_data())
+        for field, value in (("active_key", "c" * 64), ("issued_keys", ["b" * 64, "b" * 64]),
+                             ("issued_keys", ["a" * 64]), ("trigger_at", float("nan")),
+                             ("status", "retest_correct")):
+            with self.subTest(field=field, value=value):
+                corrupt = deepcopy(valid)
+                corrupt["learning"][ARRAY_SKILL]["diagnostics"][0][field] = value
+                self.path.write_text(json.dumps(corrupt), encoding="utf-8")
+                store = SaveStore(self.path)
+                with self.assertRaises(SaveError):
+                    store.load()
+                self.assertTrue(store.blocked)
 
     def test_two_loaded_interfaces_cannot_overwrite_each_others_new_evidence(self):
         first = self.store.load()
@@ -112,6 +146,37 @@ class SaveStoreTests(unittest.TestCase):
         self.assertEqual(restored.evidence(lesson, "application").attempts, 1)
         self.store.write(migrated)
         self.assertEqual(SaveStore(self.path).load(), migrated)
+
+    def test_legacy_migration_keeps_source_evidence_separate_in_objective_view(self):
+        lessons = load_course()
+        lesson = next(item for item in lessons if item.id == "3.OA.A.1")
+        story = LearnerProfile()
+        observe(story, GENERIC, correct=False, now=1000)
+        learning = story.to_data()
+        del learning[GENERIC]["recent"][0]["mathematical_key"]
+        course = CourseProgress()
+        course.record(lesson, "independent", True, Response(), assisted=True, now=1001)
+        legacy_course = course.to_data()
+        for record in legacy_course["lessons"][lesson.id].values():
+            del record["last_assisted"]
+        legacy = dict(new_save(), schema_version=4, learning=learning, course=legacy_course,
+                      expeditions={"skills": []})
+        self.path.write_text(json.dumps(legacy), encoding="utf-8")
+        migrated = self.store.load()
+        engine = LearnerIntelligence(LearnerProfile.from_data(migrated["learning"]),
+                                     CourseProgress.from_data(migrated["course"]), lessons)
+        evidence = engine.evidence_for_objective(lesson.id)
+        self.assertEqual(len(evidence.story), 1)
+        self.assertEqual(evidence.story[0].evidence.mathematical_key, "")
+        self.assertFalse(evidence.story[0].evidence.responses[0].correct)
+        self.assertEqual(len(evidence.academy), 1)
+        self.assertTrue(evidence.academy[0].evidence.last_assisted)
+        self.assertIsNone(evidence.academy[0].latest_form)
+        self.assertEqual(evidence.academy[0].evidence.fresh_first_attempts, 0)
+        self.store.write(migrated)
+        reloaded = SaveStore(self.path).load()
+        self.assertEqual(reloaded["learning"], migrated["learning"])
+        self.assertEqual(reloaded["course"], migrated["course"])
 
     def test_invalid_or_missing_current_expedition_progress_blocks_overwrite(self):
         key = GENERIC

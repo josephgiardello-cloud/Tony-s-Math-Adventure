@@ -12,6 +12,7 @@ from accessible_math import describe_visual, math_markup as m
 from curriculum.assessments import binding_for, PARAMETER_STAGES
 from curriculum.course import STAGES, TASK_STAGES
 from course_progress import CourseProgress
+from diagnostics import ARRAY_SKILL, STATUS_TEXT
 from expeditions import LOCATIONS
 from learner_intelligence import LearnerIntelligence
 from learning import CATALOG, LearnerProfile
@@ -469,6 +470,7 @@ def story(game: BrowserGame) -> str:
     out=f'<h2>{grade_name(s.grade)}: {e(s.title)}</h2><p>{e(s.story_line)}</p>'
     out+=f'<p>Chapter progress: {s.story_progress} of {s.chapter_length}. Skills are chosen from your story and Academy evidence.</p>'
     out+=f'<p>Skill: {e(q.skill)}. Standard: {e(q.standard)}. Authored difficulty: {q.difficulty}.</p>'
+    out+=f'<p>Practice selection: {e(s.selection_reason)}.</p>'
     if s.chapter_complete:
         out+=f'<h3>Chapter completed</h3><p>{e(s.world["finale"])}</p>'
     out+=f'<h3>Help the story move forward</h3><p class="question">{m(q.prompt)}</p>'
@@ -490,7 +492,11 @@ def story(game: BrowserGame) -> str:
             out+=button("Explore a math model (counts as help)","story_tools")
     else:
         out+=f'<p>Solution: {m(q.answer)}. {m(q.explanation)}</p>'+button("Start next chapter" if s.chapter_complete else "Continue story","story_next")
-    return out+'</div></form>'
+    out+='</div></form>'
+    progress = game.learner.skills.get(ARRAY_SKILL)
+    if s.grade == 2 and progress is not None and progress.diagnostics and progress.diagnostics[-1].status == "instruction":
+        out+=form(game,"recommend","Open recommended equal-row practice",grade=2)
+    return out
 
 
 def workshop(game: BrowserGame) -> str:
@@ -612,6 +618,8 @@ def parent(game: BrowserGame, grade: int) -> str:
             out+=f'<p>Recent first-attempt accuracy change: {report["trend"]:+d} percentage points. This is descriptive, not a controlled learning-outcome evaluation.</p>'
         if p.errors:
             out+='<p>Recorded misconception tags: '+e("; ".join(f"{key}: {count}" for key,count in p.errors.items()))+'.</p>'
+        if p.diagnostics:
+            out+='<p>Array follow-up: '+e(STATUS_TEXT[p.diagnostics[-1].status])+' This is not a diagnosis or proof of improvement.</p>'
         for evidence in [item for item in p.recent if any(not response.correct for response in item.responses)][-3:]:
             out+=f'<p>Recent mistake: {m(evidence.prompt)}. Responses: '+m("; ".join(response.answer for response in evidence.responses if not response.correct))
             out+=f'. Solution: {m(evidence.solution)}. {m(evidence.explanation)}</p>'

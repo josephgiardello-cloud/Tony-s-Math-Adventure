@@ -265,7 +265,10 @@ class CourseProgress:
     def _aggregate(self, lesson: CourseLesson, stage: str) -> StageEvidence:
         fingerprint = task_fingerprint(lesson, stage)
         record = self.records.get(lesson.id, {}).get(stage)
-        return record if record is not None and record.fingerprint == fingerprint else StageEvidence(fingerprint)
+        if record is not None and record.fingerprint == fingerprint:
+            if binding_for(lesson) is None or self.evidence(lesson, stage) is not None:
+                return record
+        return StageEvidence(fingerprint)
 
     def _instance(self, lesson: CourseLesson, stage: str, instance: Assessment | None) -> FormState:
         if instance is None:

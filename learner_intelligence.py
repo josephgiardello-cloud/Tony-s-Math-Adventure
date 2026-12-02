@@ -11,15 +11,19 @@ import math
 import random
 
 from course_progress import CourseProgress, StageEvidence
-from curriculum.audit import load_audit
 from curriculum.course import CourseLesson, TASK_STAGES
+from curriculum.core import multiplication_identity
 from curriculum.extension_scope import ALGEBRA_I
+from diagnostics import ARRAY_LESSON, ARRAY_SKILL
+from learner_evidence import LearnerEvidence, evidence_for_objective
 from learning import CATALOG, LearnerProfile, Selection, SkillProgress, SkillSpec
+from learning_graph import learning_graph
 
 
 @lru_cache(maxsize=1)
 def _links() -> dict[str, tuple[str, ...]]:
-    return {entry.id: entry.practice_skills for entry in load_audit()}
+    return {objective.id: objective.practice_skills for objective in learning_graph().objectives.values()
+            if objective.track == "core"}
 
 
 @dataclass(frozen=True)
@@ -54,6 +58,26 @@ class LearnerIntelligence:
             raise ValueError(f"Unknown story skill: {key}")
         return tuple(lesson for lesson in self.core if key in _links()[lesson.id])
 
+    def evidence_for_objective(self, objective_id: str) -> LearnerEvidence:
+        if objective_id not in self.lessons:
+            raise ValueError(f"Unknown learning objective: {objective_id}")
+        return evidence_for_objective(learning_graph(), self.lessons[objective_id], self.story, self.academy)
+
+    def _sync_array_followup(self) -> None:
+        progress = self.story.skills.get(ARRAY_SKILL)
+        if progress is None or not progress.diagnostics:
+            return
+        episode = progress.diagnostics[-1]
+        if episode.status != "instruction" or ARRAY_LESSON not in self.lessons:
+            return
+        lesson = self.lessons[ARRAY_LESSON]
+        guided = self.academy.evidence(lesson, "guided")
+        study = self.academy.study.get(lesson.id, 0)
+        if (guided is not None and guided.last_correct and guided.attempts
+                and study > episode.probe_at and guided.last_at >= study):
+            episode.instruction_at = guided.last_at
+            episode.status = "retest"
+
     def _story_ready(self, lesson: CourseLesson) -> bool:
         return any(progress.demonstrated(CATALOG[key]) for key in _links().get(lesson.id, ())
                    if (progress := self.story.skills.get(key)) is not None)
@@ -74,6 +98,11 @@ class LearnerIntelligence:
         def action(stage: str, reason: str) -> LearningAction:
             return LearningAction("academy", lesson.grade, reason, lesson.id, stage)
         if self._support(lesson):
+            for key in learning_graph().objective_prerequisites.get(lesson.id, ()):
+                prerequisite = self.lessons.get(key)
+                if prerequisite is not None and self._support(prerequisite):
+                    foundation = self._lesson_action(prerequisite, now)
+                    return replace(foundation, reason=f"Foundation for {lesson.id}: {foundation.reason}")
             guided = self.academy.evidence(lesson, "guided")
             failures = [(stage, record) for stage in TASK_STAGES if stage != "guided"
                         and (record := self.academy.evidence(lesson, stage)) is not None
@@ -110,6 +139,16 @@ class LearnerIntelligence:
 
     def for_skill(self, key: str, now: float) -> LearningAction:
         self._time(now)
+        self._sync_array_followup()
+        if key == ARRAY_SKILL:
+            progress = self.story.skills.get(key)
+            episode = progress.diagnostics[-1] if progress is not None and progress.diagnostics else None
+            if episode is not None and episode.status == "instruction" and ARRAY_LESSON in self.lessons:
+                stage = "guided" if self.academy.study.get(ARRAY_LESSON, 0) > episode.probe_at else "teaching"
+                return LearningAction("academy", 2, "Two different array responses suggest revisiting equal rows; "
+                                      "this is not a diagnosis.", ARRAY_LESSON, stage, key)
+            if episode is not None and episode.status == "retest":
+                return LearningAction("story", 2, "Try a fresh array after guided practice.", skill_key=key)
         spec = CATALOG[key]
         progress = self.story.skills.get(key)
         if progress is not None and progress.needs_support:
@@ -139,8 +178,13 @@ class LearnerIntelligence:
 
     def next_action(self, grade: int, now: float, track: str | None = None) -> LearningAction:
         self._time(now)
+        self._sync_array_followup()
         if track is None:
             track = "algebra" if grade == 9 else "core"
+        progress = self.story.skills.get(ARRAY_SKILL)
+        if (grade == 2 and track == "core" and progress is not None and progress.diagnostics
+                and progress.diagnostics[-1].status in ("instruction", "retest")):
+            return self.for_skill(ARRAY_SKILL, now)
         lessons = [lesson for lesson in self.lessons.values()
                    if lesson.grade == grade and lesson.track == track]
         if not lessons:
@@ -190,7 +234,16 @@ class LearnerIntelligence:
 
     def select_story(self, grade: int, rng: random.Random, now: float, recent: list[str]) -> Selection:
         self._time(now)
+        self._sync_array_followup()
         base = self.story.select(grade, rng, now, recent)
+        progress = self.story.skills.get(ARRAY_SKILL)
+        if (grade == 2 and progress is not None and progress.diagnostics
+                and progress.diagnostics[-1].status in ("probe", "retest")):
+            excluded = tuple(multiplication_identity(state.parameters[0], state.parameters[1])
+                             for state in self.academy.forms.values()
+                             if state.lesson_id == ARRAY_LESSON and state.family == "row_array"
+                             and len(state.parameters) == 2)
+            return replace(base, excluded_mathematical_keys=excluded)
         candidates: list[tuple[int, float, SkillSpec, CourseLesson]] = []
         for spec in CATALOG.values():
             if spec.grade != grade or spec.key in recent[-3:]:

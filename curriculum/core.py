@@ -61,6 +61,7 @@ from dataclasses import dataclass
 from collections.abc import Iterable
 from decimal import Decimal
 from fractions import Fraction
+import hashlib
 import random
 import re
 from typing import TYPE_CHECKING, Callable, SupportsIndex, SupportsInt, TypedDict
@@ -83,6 +84,11 @@ SHAPES = ("circle", "triangle", "square", "rectangle", "rhombus", "trapezoid", "
           "acute triangle", "kite")
 SOLIDS = ("cube", "sphere", "cylinder", "cone", "rectangular prism", "square pyramid", "triangular prism")
 COLORS = ("red", "blue", "green", "yellow", "purple", "orange")
+
+
+def multiplication_identity(rows: int, columns: int) -> str:
+    identity = ("multiplication-v1", *sorted((rows, columns)))
+    return hashlib.sha256(repr(identity).encode("utf-8")).hexdigest()
 
 
 @dataclass(frozen=True)
@@ -252,6 +258,7 @@ class QuestionMetadata(QuestionFields, total=False):
     multiplicative_fact: tuple[int, int]
     balance_fact: tuple[int, int, int, int]
     part_whole: tuple[int, int]
+    count_quantity: int
 
 
 class QuestionData(QuestionMetadata):

@@ -397,6 +397,9 @@ def draw_visual(surface, area, visual, accent, ui):
 
 
 def _count(ui, surface, inner, visual, accent):
+    if visual[2] == 0:
+        ui.blit_text(surface, "Empty collection", 34, INK, inner.center)
+        return
     draw_items(ui, surface, inner, visual[1], visual[2])
 
 

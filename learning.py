@@ -13,6 +13,7 @@ from typing import TypeAlias, TypedDict, Union
 
 from curriculum import CURRICULUM
 from curriculum.arithmetic import PREREQUISITES, representations as arithmetic_representations
+from diagnostics import ARRAY_SIGNAL, ARRAY_SKILL, DIAGNOSTIC_LIMIT, DiagnosticEpisode
 
 DAY = 86400
 RECENT_LIMIT = 24
@@ -71,6 +72,8 @@ def _catalog() -> dict[str, SkillSpec]:
                 levels, representations = 3, ("blocks", "words")
                 prerequisites = ((skill_key(0, "Make a Ten"),) if grade == 0 else
                                  (skill_key(grade - 1, "Tens and Ones"),))
+            elif grade == 0 and skill.name == "Count Objects":
+                levels, representations = 3, ("objects", "tenframes")
             elif grade == 0 and skill.name == "Compare Groups":
                 levels, representations = 3, ("pictures", "numbers")
                 prerequisites = (skill_key(0, "Count Objects"),)
@@ -105,6 +108,55 @@ def _catalog() -> dict[str, SkillSpec]:
 
 
 CATALOG = _catalog()
+
+
+@dataclass(frozen=True)
+class AdaptivePolicy:
+    promotion_structures: tuple[str, ...]
+    readiness_structure_groups: tuple[tuple[str, ...], ...] = ()
+    readiness_structure_representation: str = ""
+    readiness_solution_groups: tuple[tuple[str, ...], ...] = ()
+    repeat_for_representation: bool = False
+
+
+ADAPTIVE_POLICIES = {
+    skill_key(0, "Count Objects"): AdaptivePolicy(("count_set",), repeat_for_representation=True),
+    skill_key(0, "Compare Groups"): AdaptivePolicy(
+        ("more_unequal", "fewer_unequal", "more_equal", "fewer_equal"),
+        (("more_unequal", "fewer_unequal"), ("more_equal", "fewer_equal"),
+         ("more_unequal", "more_equal"), ("fewer_unequal", "fewer_equal"))),
+    skill_key(0, "Decompose Numbers"): AdaptivePolicy(
+        ("missing_part", "missing_first", "missing_second"),
+        (("missing_first",), ("missing_second",)), "equations"),
+    skill_key(1, "True or False Equations"): AdaptivePolicy(
+        ("result_right", "result_left", "two_expressions"),
+        readiness_solution_groups=(("same value on both sides",), ("left side is greater", "right side is greater"))),
+    skill_key(2, "Arrays as Addition"): AdaptivePolicy(
+        ("total", "missing_row_size"), (("total",), ("missing_row_size",))),
+    skill_key(2, "One-Step Word Problems"): AdaptivePolicy(
+        ("join_result", "take_result", "join_start", "join_change", "take_start", "take_change"),
+        (("join_start", "take_start"), ("join_change", "take_change"))),
+    skill_key(2, "Compare Three-Digit"): AdaptivePolicy(
+        ("hundreds", "tens", "ones", "equal"), (("ones",), ("equal",))),
+}
+
+_ARITHMETIC_STRUCTURES = tuple(
+    f"{operation}-{kind}-{suffix}"
+    for operation in ("join", "take")
+    for kind, suffixes in (
+        ("result", ("pack", "delivery", "blocks-pack", "blocks-delivery", "equation", "reversed")),
+        ("missing-change", ("picture", "equation", "reversed")),
+    )
+    for suffix in suffixes
+)
+ADAPTIVE_POLICIES.update({
+    skill_key(grade, name): AdaptivePolicy(
+        _ARITHMETIC_STRUCTURES,
+        (tuple(item for item in _ARITHMETIC_STRUCTURES if item.startswith("join-")),
+         tuple(item for item in _ARITHMETIC_STRUCTURES if item.startswith("take-")))
+        if name in ("Fluency Within 5", "Add and Subtract 20") else ())
+    for grade, name in PREREQUISITES
+})
 
 
 def structure_for(prompt: str) -> str:
@@ -156,6 +208,7 @@ class SkillProgress:
     review_stage: int = 0
     errors: dict[str, int] = field(default_factory=lambda: dict[str, int]())
     recent: list[Evidence] = field(default_factory=lambda: list[Evidence]())
+    diagnostics: list[DiagnosticEpisode] = field(default_factory=lambda: list[DiagnosticEpisode]())
 
     @property
     def distinct_recent(self) -> list[Evidence]:
@@ -200,28 +253,23 @@ class SkillProgress:
 
     def demonstrated(self, spec: SkillSpec) -> bool:
         readiness = self.readiness
-        if spec.key == skill_key(2, "Compare Three-Digit"):
+        policy = ADAPTIVE_POLICIES.get(spec.key)
+        if policy is not None:
             successes = [item for item in self.current_level_evidence if item.independent]
-            if ({item.representation for item in successes} != set(spec.representations)
-                    or not {"ones", "equal"} <= {item.structure for item in successes}):
+            representation_successes = successes
+            if policy.repeat_for_representation:
+                count = self.questions - self.level_started
+                representation_successes = [item for item in self.recent[-count:] if item.independent
+                                            and item.difficulty == self.level
+                                            and item.structure in policy.promotion_structures] if count else []
+            if {item.representation for item in representation_successes} != set(spec.representations):
                 return False
-        if spec.key in (skill_key(0, "Decompose Numbers"), skill_key(1, "True or False Equations"),
-                        skill_key(2, "Arrays as Addition"), skill_key(2, "One-Step Word Problems")):
-            successes = [item for item in self.current_level_evidence if item.independent]
-            if {item.representation for item in successes} != set(spec.representations):
-                return False
-            if spec.name == "Arrays as Addition" and not {"total", "missing_row_size"} <= {item.structure for item in successes}:
-                return False
-            if spec.name == "One-Step Word Problems" and not (
-                    any(item.structure in ("join_start", "take_start") for item in successes)
-                    and any(item.structure in ("join_change", "take_change") for item in successes)):
-                return False
-            if spec.grade == 0 and not {"missing_first", "missing_second"} <= {
-                    item.structure for item in successes if item.representation == "equations"}:
-                return False
-            if spec.grade == 1 and not (any(item.solution == "same value on both sides" for item in successes)
-                                        and any(item.solution in ("left side is greater", "right side is greater")
-                                                for item in successes)):
+            structures = {item.structure for item in successes
+                          if not policy.readiness_structure_representation
+                          or item.representation == policy.readiness_structure_representation}
+            solutions = {item.solution for item in successes}
+            if (any(not structures.intersection(group) for group in policy.readiness_structure_groups)
+                    or any(not solutions.intersection(group) for group in policy.readiness_solution_groups)):
                 return False
         return (self.level == spec.max_difficulty and len(self.distinct_recent) >= 8
                 and readiness is not None and readiness >= .8 and
@@ -251,6 +299,7 @@ class Selection:
     spec: SkillSpec
     reason: str
     representation: str | None = None
+    excluded_mathematical_keys: tuple[str, ...] = ()
 
 
 class SkillReport(TypedDict):
@@ -322,7 +371,7 @@ class LearnerProfile:
     def record(self, key: str, question_id: str, *, timestamp: float, prompt: str, solution: str, explanation: str,
                difficulty: int, representation: str, structure: str, fingerprint: str, assisted: bool, retention: bool,
                answer: str, correct: bool, seconds: float, finished: bool, misconception: str = "",
-               mathematical_key: str = "") -> None:
+               mathematical_key: str = "", diagnostic_phase: str = "") -> None:
         spec = CATALOG[key]
         progress = self.progress(key)
         if not math.isfinite(seconds) or seconds < 0:
@@ -331,10 +380,20 @@ class LearnerProfile:
             raise ValueError("difficulty is out of range")
         if misconception and misconception not in MISCONCEPTIONS:
             raise ValueError("unknown misconception category")
+        if diagnostic_phase not in ("", "probe", "retest"):
+            raise ValueError("unknown diagnostic phase")
         _mathematical_key(mathematical_key)
         evidence = next((e for e in progress.recent if e.question_id == question_id), None)
         first = evidence is None
         repeated = first and progress.has_seen(fingerprint, mathematical_key)
+        episode = progress.diagnostics[-1] if progress.diagnostics else None
+        if diagnostic_phase and (not first or key != ARRAY_SKILL or episode is None
+                or episode.status != diagnostic_phase or not mathematical_key or repeated
+                or mathematical_key != episode.active_key
+                or mathematical_key in (episode.trigger_key, episode.probe_key)
+                or not math.isfinite(timestamp)
+                or timestamp <= (episode.trigger_at if diagnostic_phase == "probe" else episode.instruction_at)):
+            raise ValueError("Invalid diagnostic follow-up")
         if first:
             retention = retention and not repeated and progress.is_retention(spec, timestamp)
             evidence = Evidence(question_id, timestamp, prompt, solution, explanation, difficulty,
@@ -351,6 +410,22 @@ class LearnerProfile:
         progress.attempts += 1
         progress.seconds += seconds
         evidence.responses.append(Response(answer, correct, seconds, misconception))
+        if first and key == ARRAY_SKILL:
+            active = episode is not None and episode.status in ("probe", "instruction", "retest")
+            if diagnostic_phase:
+                assert episode is not None
+                if diagnostic_phase == "probe":
+                    episode.probe_key, episode.probe_at = mathematical_key, timestamp
+                    episode.status = ("inconclusive" if assisted else
+                                      "instruction" if not correct and misconception == ARRAY_SIGNAL else "not_supported")
+                else:
+                    episode.retest_key, episode.retest_at = mathematical_key, timestamp
+                    episode.status = "inconclusive" if assisted else "retest_correct" if correct else "retest_incorrect"
+                episode.active_key = ""
+            elif (not active and not repeated and not assisted and not correct and misconception == ARRAY_SIGNAL
+                  and mathematical_key and math.isfinite(timestamp) and 0 < timestamp <= 253402300799):
+                progress.diagnostics.append(DiagnosticEpisode("probe", mathematical_key, timestamp))
+                del progress.diagnostics[:-DIAGNOSTIC_LIMIT]
         if not correct:
             category = misconception or "unclassified"
             progress.errors[category] = progress.errors.get(category, 0) + 1
@@ -361,19 +436,20 @@ class LearnerProfile:
         if finished:
             level_evidence = progress.current_level_evidence[-6:]
             representations_ready = True
-            if key in (skill_key(2, "Compare Three-Digit"), skill_key(0, "Decompose Numbers"),
-                       skill_key(1, "True or False Equations"),
-                       skill_key(2, "Arrays as Addition"), skill_key(2, "One-Step Word Problems")):
-                structures = (("hundreds", "tens", "ones", "equal") if spec.grade == 2 and spec.name == "Compare Three-Digit"
-                              else ("result_right", "result_left", "two_expressions") if spec.grade == 1
-                              else ("missing_part", "missing_first", "missing_second") if spec.grade == 0
-                              else ("join_result", "take_result", "join_start", "join_change", "take_start", "take_change")
-                              if spec.name == "One-Step Word Problems"
-                              else ("total", "missing_row_size"))
+            policy = ADAPTIVE_POLICIES.get(key)
+            if policy is not None:
                 level_evidence = [item for item in progress.current_level_evidence
                                   if item.representation in spec.representations
-                                  and item.structure in structures][-6:]
-                representations_ready = ({item.representation for item in level_evidence if item.independent}
+                                  and item.structure in policy.promotion_structures][-6:]
+                representation_evidence = level_evidence
+                if policy.repeat_for_representation:
+                    count = progress.questions - progress.level_started
+                    representation_evidence = [
+                        item for item in progress.recent[-count:]
+                        if item.difficulty == progress.level and item.representation in spec.representations
+                        and item.structure in policy.promotion_structures
+                    ] if count else []
+                representations_ready = ({item.representation for item in representation_evidence if item.independent}
                                          == set(spec.representations))
             next_level = progress.level
             if (representations_ready and len(level_evidence) == 6 and all(e.independent for e in level_evidence[-3:])
@@ -458,6 +534,14 @@ class LearnerProfile:
                     for category, count in errors.items()):
                 raise ValueError("invalid error counts")
             progress.errors = {category: _integer(count) for category, count in errors.items()}
+            diagnostics = raw.get("diagnostics", [])
+            if not isinstance(diagnostics, list) or len(diagnostics) > DIAGNOSTIC_LIMIT:
+                raise ValueError("Invalid diagnostic history")
+            if diagnostics and key != ARRAY_SKILL:
+                raise ValueError("Diagnostic history belongs to another skill")
+            progress.diagnostics = [DiagnosticEpisode.from_data(item) for item in diagnostics]
+            if any(item.status in ("probe", "instruction", "retest") for item in progress.diagnostics[:-1]):
+                raise ValueError("Only the latest diagnostic may be active")
             recent = raw.get("recent")
             if not isinstance(recent, list) or len(recent) > RECENT_LIMIT:
                 raise ValueError("invalid recent evidence")

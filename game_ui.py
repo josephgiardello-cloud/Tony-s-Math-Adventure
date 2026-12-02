@@ -39,6 +39,7 @@ from expeditions import LOCATIONS, LOCATION_BY_KEY, ExpeditionProgress, Location
 from manipulatives import BaseTenBoard, FractionStripBoard
 from storage import SaveError, SaveStore, new_save
 from course_progress import CourseProgress
+from diagnostics import ARRAY_SKILL, STATUS_TEXT
 from course_ui import CourseTool
 from curriculum.course import STAGES, load_course
 from learner_intelligence import LearnerIntelligence
@@ -1059,7 +1060,9 @@ class Game:
         if action.source == "story":
             self.open_world(action.grade)
             assert self.session is not None
-            self.session.practise_skill(action.skill_key, action.reason)
+            if not (self.session.diagnostic_phase
+                    or self.session.selection_reason.startswith("No fresh array follow-up")):
+                self.session.practise_skill(action.skill_key, action.reason)
         else:
             self.open_academy()
             if isinstance(self.interaction, CourseTool):
@@ -1149,6 +1152,10 @@ class Game:
     def open_world(self, index):
         self.sound.play("whoosh")
         self.session = ma.MathSession(grade=index, learner=self.learner, selector=self.select_story)
+        progress = self.learner.skills.get(ARRAY_SKILL)
+        if (index == 2 and progress is not None and progress.diagnostics
+                and progress.diagnostics[-1].status in ("probe", "retest")):
+            self.persist()
         self.session.pause_timing()
         self.go("intro")
 
@@ -1269,14 +1276,20 @@ class Game:
             if self.session.location is not None:
                 self.on_button("expeditions")
                 return
+            previous_phase = self.session.diagnostic_phase
             self.session.start_next_chapter()
+            if previous_phase or self.session.diagnostic_phase:
+                self.persist()
             self.go("play")
             self.set_bubble(f"Chapter {self.session.chapter}! More adventures are waiting, {ma.PLAYER_NAME}!")
             return
         if self.session.chapter_complete:
             self.go("complete")
             return
+        previous_phase = self.session.diagnostic_phase
         self.session.next_question()
+        if previous_phase or self.session.diagnostic_phase:
+            self.persist()
         self.sound.play("whoosh")
         self.new_question_ui()
 
@@ -1304,7 +1317,8 @@ class Game:
                     f"Your {location.collectible} is ready. Find it in Expeditions.",
                     speak=session.grade <= 1)
             else:
-                self.set_bubble(f"{random.choice(world['cheers'])} {session.story_line}", speak=session.grade <= 1)
+                self.set_bubble(f"{random.choice(world['cheers'])} {session.story_line} {session.diagnostic_notice}",
+                                speak=session.grade <= 1)
             self.feedback = "correct"
         else:
             button.state = "wrong"
@@ -1313,14 +1327,16 @@ class Game:
             self.sound.play("wrong")
             self.char_anim = ("wiggle", self.t)
             if result == "retry":
-                self.set_bubble(f"{random.choice(world['encourages'])} {session.question.hint_for(button.label)}",
+                self.set_bubble(f"{random.choice(world['encourages'])} {session.question.hint_for(button.label)} "
+                                f"{session.diagnostic_notice}",
                                 speak=session.grade <= 1)
                 self.buttons["hint"].enabled = False
             else:
                 for other in self.answer_buttons:
                     if ma.answers_match(other.label, session.question.answer):
                         other.state = "correct"
-                self.set_bubble(f"That's okay, {ma.PLAYER_NAME}! The answer is {session.question.answer}. You'll get the next one!",
+                self.set_bubble(f"That's okay, {ma.PLAYER_NAME}! The answer is {session.question.answer}. "
+                                f"You'll get the next one! {session.diagnostic_notice}",
                                 speak=session.grade <= 1)
                 self.feedback = "reveal"
         if session.solved:
@@ -1686,6 +1702,9 @@ class Game:
                     if count >= 2 and key != "unclassified"]
         if repeated:
             details.append("Repeated story error tags: " + "; ".join(repeated[:2]))
+        if progress.diagnostics:
+            details.append("Array follow-up: " + STATUS_TEXT[progress.diagnostics[-1].status])
+            details.append("A single check is not a diagnosis or proof of improvement.")
         if spec.max_difficulty == 1:
             details.append("Single-level generator. Harder variants and prerequisites are not yet authored.")
         details.append("Recent mistakes:")

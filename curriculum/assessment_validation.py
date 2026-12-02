@@ -2,12 +2,50 @@
 from __future__ import annotations
 
 from fractions import Fraction
+from collections import Counter
 import math
 import re
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from .assessments import Assessment
+
+
+def _validate_sort_groups(problem: Assessment) -> None:
+    task, p = problem.task, problem.parameters
+    names = ("dog", "cat", "bird") if problem.stage == "application" else ("red", "blue", "green")
+    suffix = ("Order dog, cat and bird groups from fewest to most." if problem.stage == "application"
+              else "Which of red, blue and green has the most, and how many?" if problem.stage == "retention"
+              else "Count red, blue and green tokens, even if a color has none.")
+    prefix = "Animals: " if problem.stage == "application" else "Tokens: "
+    match = re.fullmatch(re.escape(prefix) + r"([a-z]+(?:, [a-z]+)*)\. " + re.escape(suffix), task.prompt)
+    items = match[1].split(", ") if match else []
+    counted = Counter(items)
+    valid = (problem.lesson_id == "K.MD.B.3"
+             and problem.stage in ("independent", "application", "retention")
+             and len(p) == 3 and all(0 <= n <= 6 for n in p)
+             and len(set(p)) == 3 and 3 <= sum(p) <= 10
+             and match is not None and set(items) <= set(names)
+             and tuple(counted[name] for name in names) == p)
+    if problem.stage == "application":
+        valid = (valid and task.kind == "order" and task.cards == names
+                 and task.answer == tuple(sorted(range(3), key=lambda index: counted[names[index]]))
+                 and not task.order_dependencies)
+    elif problem.stage == "retention":
+        largest = max(names, key=lambda name: counted[name])
+        valid = (valid and task.kind == "entry" and task.labels == ("color with most", "number of tokens")
+                 and task.answers == (largest, str(counted[largest]))
+                 and task.answer_formats == ("any", "numeral"))
+    else:
+        valid = (valid and task.kind == "entry" and task.labels == tuple(f"{name} tokens" for name in names)
+                 and task.answers == tuple(str(counted[name]) for name in names)
+                 and task.answer_formats == ("numeral",) * 3)
+    if task.kind == "entry":
+        valid = (valid and not task.one_to_one and task.decomposition_total is None and not task.row_equation
+                 and not task.answer_denominators and not task.answer_multiples
+                 and not task.collection and not task.collection_groups)
+    if not valid:
+        raise ValueError(f"Independent mathematics check failed: {problem.lesson_id}/{problem.stage}")
 
 
 def validate(problem: Assessment) -> None:
@@ -175,10 +213,7 @@ def validate(problem: Assessment) -> None:
         variant = (variant + (1 if problem.stage == "application" else
                               2 if problem.stage == "retention" else 0)) % 6
         story_valid = (problem.lesson_id == "K.OA.A.2" and a >= 0 and b >= 0 and whole <= 10
-                 and problem.stage in ("independent", "application", "retention")
-                 and task.kind == "entry" and task.answer_formats == ("numeral",)
-                 and not task.one_to_one and task.decomposition_total is None and not task.row_equation
-                 and not task.answer_denominators and not task.answer_multiples)
+                 and problem.stage in ("independent", "application", "retention"))
         if problem.stage == "application":
             patterns = (
                 r"Tony sees (\d+) birds\. (\d+) more birds join\. How many birds are there now\?",
@@ -188,15 +223,26 @@ def validate(problem: Assessment) -> None:
                 r"Some birds are here\. (\d+) more birds join until there are (\d+)\. How many birds were there at first\?",
                 r"Tony gives away (\d+) shells and has (\d+) left\. How many shells did he have at first\?",
             )
-            match = re.fullmatch(patterns[variant], task.prompt)
+            instruction = ("Paint BLUE for the starting birds and GOLD for the birds that joined."
+                           if variant in (0, 1, 4) else
+                           "Paint BLUE for the shells left and GOLD for the shells given away.")
+            match = re.fullmatch(patterns[variant] + " " + re.escape(instruction), task.prompt)
             numbers = tuple(map(int, match.groups())) if match else ()
             expected_numbers = ((a, b), (a, whole), (whole, a), (whole, a), (a, whole), (a, b))[variant]
-            result = sum(numbers) if variant in (0, 5) and len(numbers) == 2 else (
-                numbers[1] - numbers[0] if variant in (1, 4) and len(numbers) == 2 else
-                numbers[0] - numbers[1] if len(numbers) == 2 else -1)
-            story_valid = (story_valid and numbers == expected_numbers and task.answers == (str(result),)
-                     and task.labels == (("birds" if variant in (0, 1, 4) else "shells"),)
-                     and not task.collection and not task.collection_groups)
+            if len(numbers) == 2:
+                first, second = numbers
+                expected_counts = ((first, second) if variant == 0 else
+                                   (first, second - first) if variant == 1 else
+                                   (first - second, second) if variant == 2 else
+                                   (second, first - second) if variant == 3 else
+                                   (second - first, first) if variant == 4 else (second, first))
+            else:
+                expected_counts = (-1, -1)
+            story_valid = (story_valid and numbers == expected_numbers and task.kind == "tiles"
+                           and task.counts == expected_counts and (task.columns, task.rows) == (5, 2)
+                           and task.layout == "rectangle" and not task.dynamic_grid
+                           and not task.row_counts and not task.column_counts
+                           and not task.vertical_split and not task.blue_tens_rows)
         elif problem.stage == "independent" and variant == 0:
             story_valid = (story_valid and task.prompt == "Group A and Group B join. How many dots are there altogether?"
                      and task.labels == ("dots altogether",) and task.answers == (str(whole),)
@@ -218,6 +264,10 @@ def validate(problem: Assessment) -> None:
                 numbers[0] - numbers[1] if len(numbers) == 2 else -1)
             story_valid = (story_valid and task.prompt == prompt and numbers == expected_numbers
                      and task.answers == (str(result),) and not task.collection and not task.collection_groups)
+        if problem.stage != "application":
+            story_valid = (story_valid and task.kind == "entry" and task.answer_formats == ("numeral",)
+                           and not task.one_to_one and task.decomposition_total is None and not task.row_equation
+                           and not task.answer_denominators and not task.answer_multiples)
         if not story_valid:
             raise ValueError(f"Independent mathematics check failed: {problem.lesson_id}/{problem.stage}")
         return
@@ -274,6 +324,43 @@ def validate(problem: Assessment) -> None:
                 match = re.fullmatch(r"There are (\d+) dots\. One more dot joins\. How many dots are there now\?", task.prompt)
                 valid = (valid and match is not None and int(match[1]) == n
                          and task.labels == ("dots now",) and not task.collection and not task.collection_groups)
+        if not valid:
+            raise ValueError(f"Independent mathematics check failed: {problem.lesson_id}/{problem.stage}")
+        return
+    if family == "sort_groups":
+        _validate_sort_groups(problem)
+        return
+    if family == "cardinality":
+        n, = p
+        valid = (problem.lesson_id == "K.CC.B.4b" and 1 <= n <= 20
+                 and problem.stage in ("independent", "application", "retention"))
+        if problem.stage == "application":
+            match = re.fullmatch(
+                r"Tony counts each shell once and ends at (\d+)\. He moves the same shells without adding or removing any\. How many are there now\?",
+                task.prompt)
+            valid = (valid and match is not None and int(match[1]) == n and task.kind == "entry"
+                     and task.labels == ("shells now",) and task.answers == (str(n),)
+                     and task.answer_formats == ("numeral",) and not task.collection
+                     and not task.collection_groups)
+        elif problem.stage == "retention":
+            match = re.fullmatch(r"A set was counted once\. The last count was (\d+)\. Paint that many BLUE tiles\.",
+                                 task.prompt)
+            valid = (valid and match is not None and int(match[1]) == n and task.kind == "tiles"
+                     and (task.columns, task.rows) == (5, 4) and task.counts == (n,)
+                     and task.layout == "rectangle" and not task.dynamic_grid
+                     and not task.row_counts and not task.column_counts
+                     and not task.vertical_split and not task.blue_tens_rows)
+        else:
+            valid = (valid and task.kind == "entry"
+                     and task.prompt == "Count the dots once. What number tells how many are in the whole set?"
+                     and task.labels == ("dots in the set",) and task.answers == (str(n),)
+                     and task.answer_formats == ("numeral",) and not task.collection_groups
+                     and len(task.collection) == 4
+                     and all(len(row) == 5 and re.fullmatch(r"[x.]+", row) for row in task.collection)
+                     and sum(row.count("x") for row in task.collection) == n)
+        if task.kind == "entry":
+            valid = (valid and not task.one_to_one and task.decomposition_total is None and not task.row_equation
+                     and not task.answer_denominators and not task.answer_multiples)
         if not valid:
             raise ValueError(f"Independent mathematics check failed: {problem.lesson_id}/{problem.stage}")
         return

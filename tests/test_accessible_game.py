@@ -17,9 +17,11 @@ from accessibility import AccessibilitySettings
 from accessible_math import describe_visual, fraction_input, math_markup
 from classroom import LocalClassroom
 from classroom_security import ClassroomSecurity
+from course_progress import CourseProgress
 from curriculum.assessments import BINDINGS
 from curriculum.course import Response, TASK_STAGES
 from curriculum.quality import witness
+from diagnostics import ARRAY_LESSON, ARRAY_SIGNAL, ARRAY_SKILL
 from learning import CATALOG
 from manipulatives import BaseTenSpec, FractionStrip, FractionStripSpec
 import math_adventure as ma
@@ -109,6 +111,41 @@ class BrowserLearningTests(unittest.TestCase):
         for location, length in ((None, 6), ("0:1", 10)):
             self.game.story = ma.MathSession(grade=0, seed=2, location_id=location)
             self.assertIn(f"Chapter progress: 0 of {length}.", story(self.game))
+
+    def test_array_followup_is_accessible_persisted_and_retained_by_recommendation(self):
+        clock = [1000.0]
+        spec = CATALOG[ARRAY_SKILL]
+        for seed in range(100):
+            session = ma.MathSession(grade=2, seed=seed, learner=self.game.learner,
+                                     wall_clock=lambda: clock[0],
+                                     selector=lambda grade, rng, now, recent: ma.Selection(spec, "Array practice"))
+            if any(tag == ARRAY_SIGNAL for _, tag in session.question.misconceptions):
+                break
+        self.game.story = session
+        wrong = next(choice for choice, tag in session.question.misconceptions if tag == ARRAY_SIGNAL)
+        self.action("story_answer", question=session.question_id, answer=wrong)
+        clock[0] += 1
+        self.action("story_skip", question=session.question_id)
+        abandoned = session.question.mathematical_key
+        saved = SaveStore(self.path).load()
+        episode = ma.LearnerProfile.from_data(saved["learning"]).progress(ARRAY_SKILL).diagnostics[-1]
+        self.assertEqual(episode.active_key, abandoned)
+        wrong = next(choice for choice, tag in session.question.misconceptions if tag == ARRAY_SIGNAL)
+        self.action("story_answer", question=session.question_id, answer=wrong)
+        self.assertIn("Open recommended equal-row practice", story(self.game))
+        self.action("recommend", grade=2)
+        self.assertEqual((self.game.workspace.lesson.id, self.game.workspace.stage), (ARRAY_LESSON, "teaching"))
+        ws = self.game.open_course(ARRAY_LESSON, "guided")
+        self.game.action(dict(fields_for(ws.task, witness(ws.task)), action=["course_check"], workspace=[ws.token]))
+        self.action("recommend", grade=2)
+        self.assertEqual(self.game.story.diagnostic_phase, "retest")
+        q = self.game.story.question
+        self.assertNotEqual(q.mathematical_key, abandoned)
+        saved = SaveStore(self.path).load()
+        episode = ma.LearnerProfile.from_data(saved["learning"]).progress(ARRAY_SKILL).diagnostics[-1]
+        self.assertEqual(episode.active_key, q.mathematical_key)
+        self.action("story_answer", question=self.game.story.question_id, answer=q.answer)
+        self.assertEqual(self.game.learner.progress(ARRAY_SKILL).diagnostics[-1].status, "retest_correct")
 
     def test_three_digit_story_comparison_retry_records_possible_error(self):
         key = ma.skill_key(2, "Compare Three-Digit")
@@ -234,6 +271,19 @@ class BrowserLearningTests(unittest.TestCase):
         self.action("course_check",rank0="3",rank1="2",rank2="1")
         self.assertTrue(ws.solved)
         self.assertTrue(self.game.course.evidence(ws.lesson,ws.stage).first_unaided)
+
+    def test_fresh_kindergarten_sorting_works_across_browser_stages(self):
+        keys = set()
+        for stage in ("independent", "application", "retention"):
+            ws = self.game.open_course("K.MD.B.3", stage)
+            self.assertIsNotNone(ws.assessment)
+            self.assertNotIn(ws.assessment.mathematical_key, keys)
+            keys.add(ws.assessment.mathematical_key)
+            self.game.action(dict(fields_for(ws.task, witness(ws.task)), action=["course_check"], workspace=[ws.token]))
+            self.assertTrue(ws.solved)
+            self.assertEqual(self.game.course.evidence(ws.lesson, stage).fresh_unaided, 1)
+        restored = CourseProgress.from_data(SaveStore(self.path).load()["course"])
+        self.assertEqual(restored.to_data(), self.game.course.to_data())
 
     def test_one_to_one_counting_accepts_different_starting_objects(self):
         ws=self.game.open_course("K.CC.B.4a","independent",authored=True)
@@ -438,10 +488,25 @@ class BrowserLearningTests(unittest.TestCase):
             assert ws.assessment is not None
             self.assertNotIn(ws.assessment.mathematical_key, seen)
             seen.add(ws.assessment.mathematical_key)
-            self.assertIn("Your mathematical response", response_controls(ws))
+            html = response_controls(ws)
+            self.assertIn("Your mathematical response", html)
+            if stage == "application":
+                self.assertEqual(ws.task.kind, "tiles")
+                self.assertIn("Blue / pattern 1", html)
+                self.assertIn("Gold / pattern 2", html)
+                wrong = witness(ws.task)
+                if wrong.cells:
+                    wrong.cells.pop(next(iter(wrong.cells)))
+                else:
+                    wrong.cells[(0, 0)] = 1
+                self.game.action(dict(fields_for(ws.task, wrong),
+                                      action=["course_check"], workspace=[ws.token]))
+                self.assertFalse(ws.solved)
             self.game.action(dict(fields_for(ws.task, witness(ws.task)),
                                   action=["course_check"], workspace=[ws.token]))
             self.assertTrue(ws.solved)
+            if stage == "application":
+                self.assertFalse(self.game.course.evidence(ws.lesson, stage).first_unaided)
 
     def test_fresh_three_digit_comparisons_grade_in_browser(self):
         seen = set()

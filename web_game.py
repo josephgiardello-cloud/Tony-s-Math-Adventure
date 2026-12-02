@@ -24,6 +24,7 @@ from classroom_security import ClassroomSecurity, validate_pin
 from course_progress import CourseProgress
 from curriculum.assessments import Assessment, binding_for, PARAMETER_STAGES
 from curriculum.course import CourseLesson, Response, STAGES, TASK_STAGES, Task, check, incorrect_feedback, load_course
+from diagnostics import ARRAY_SKILL
 from expeditions import ExpeditionProgress, LOCATION_BY_KEY
 from learner_intelligence import LearnerIntelligence
 from learning import LearnerProfile
@@ -268,7 +269,9 @@ class BrowserGame:
                 return self.course_url()+"#main"
             self.start_story(grade)
             assert self.story is not None
-            self.story.practise_skill(plan.skill_key, plan.reason)
+            if not (self.story.diagnostic_phase
+                    or self.story.selection_reason.startswith("No fresh array follow-up")):
+                self.story.practise_skill(plan.skill_key, plan.reason)
             return "/story#main"
         if command == "story_start":
             self.start_story(number(fields, "grade", 0, 8), value(fields, "location") or None)
@@ -382,6 +385,10 @@ class BrowserGame:
                                    selector=self.intelligence().select_story)
         self.workspace, self.blocks, self.strips = None, None, None
         self.chapter_saved = False
+        progress = self.learner.skills.get(ARRAY_SKILL)
+        if (grade == 2 and progress is not None and progress.diagnostics
+                and progress.diagnostics[-1].status in ("probe", "retest")):
+            self.persist()
 
     def story_action(self, command: str, fields: Fields) -> str:
         story = self.story
@@ -402,6 +409,8 @@ class BrowserGame:
                 self.message, self.error = "Not yet. " + q.hint_for(answer) + " Try another choice when ready.", True
             else:
                 self.message, self.error = f"Let's learn from this. The answer is {q.answer}. {q.explanation} No story progress was lost.", True
+            if story.diagnostic_notice:
+                self.message += " " + story.diagnostic_notice
             if story.chapter_complete and not self.chapter_saved:
                 worlds = copy.deepcopy(self.saved["worlds"])
                 if not isinstance(worlds, dict):
@@ -419,18 +428,24 @@ class BrowserGame:
         elif command == "story_skip":
             if story.solved:
                 raise ValueError("Review this checked answer and use Continue story")
+            previous_phase = story.diagnostic_phase
             story.next_question()
+            if previous_phase or story.diagnostic_phase:
+                self.persist()
             self.blocks, self.strips = None, None
             self.message = "Different problem. Skipping adds no answer attempt, reward or story progress; your existing progress is unchanged."
             return "/story#feedback"
         elif command == "story_next":
             if not story.solved:
                 raise ValueError("Check this question first")
+            previous_phase = story.diagnostic_phase
             if story.chapter_complete:
                 story.start_next_chapter()
                 self.chapter_saved = False
             else:
                 story.next_question()
+            if previous_phase or story.diagnostic_phase:
+                self.persist()
             self.blocks, self.strips = None, None
             return "/story#main"
         elif command == "story_learn":

@@ -13,6 +13,7 @@ from .course import CourseLesson, TASK_STAGES, Task
 
 PARAMETER_STAGES = ("independent", "application", "retention")
 REVISION = 1
+FAMILY_STAGE_REVISIONS = {("kindergarten_story", "application"): 2}
 Parameters = tuple[int, ...]
 
 
@@ -29,6 +30,8 @@ BINDINGS = {
     "K.CC.A.2": Binding("count", "54e3f813f52d52bd790b75ea3b8f07de6952b9d8a95379df57913f68addbd2c8", ((43,), (37,), (91,), (48,), (79,), (67,))),
     "K.CC.B.4c": Binding("one_more", "840dd7107cf598fa9a622143a9a90205bfaff108eff3abad239a160749f6f0a1",
                          ((3,), (4,), (5,), (6,), (7,), (8,), (9,))),
+    "K.CC.B.4b": Binding("cardinality", "e06a69422fe916c3ea0ea1d4d93f57d5b65a6db46d45d4b1b4e706191f087b85",
+                         ((4,), (5,), (6,), (7,), (8,), (9,))),
     "K.CC.B.5": Binding("count_collection", "934603920b51be00976a98f42e48a6f4bad3949771c23be637651a52e92ecc9f",
                         ((5,),(6,),(9,),(13,),(17,))),
     "K.CC.C.6": Binding("compare_groups", "be5dcbb5bd30015d1581e0557651ceb6a817eaf9af12760996d650476fe66536",
@@ -39,6 +42,8 @@ BINDINGS = {
                         ((4,2),(5,3),(4,5),(6,3),(2,5),(6,4))),
     "K.OA.A.5": Binding("binary", "4eb98d8d0b78cf8e9510444374f18f584664830c8f4de008f425c16a99757e9c", ((0,4,1),(1,5,2),(0,2,1),(1,4,2),(0,3,2),(0,1,3),(1,5,1),(0,2,2))),
     "K.NBT.A.1": Binding("teen", "745179126e7a29d2575f69adb39ac36d470425e4780b5e7595ac7869aa61ac73", ((14,),(15,),(16,),(18,))),
+    "K.MD.B.3": Binding("sort_groups", "a546a821ec5fde75e40ed4bd5e02a531d4a681f282fd54679fc2f179bfea734b",
+                        ((1,2,3),(2,3,4),(2,2,3),(1,2,4),(0,1,4))),
     "1.OA.A.1": Binding("word_problem", "fd4a5da9d80163354dd0bc958ea1ffd10f45fa3e9725f5908762570ac7c5b31a",
                         ((0,8,3),(0,8,5),(1,5,7),(2,4,5),(3,8,6),(0,6,4))),
     "1.OA.B.3": Binding("make_ten_strategy", "952bd8299ad2b99fae71f05bbf29a8e50f22618e1e4f44fc1cf6b513376152d4",
@@ -99,10 +104,12 @@ SCOPES = {
     "count": "consecutive counting within 100",
     "one_more": "finding one more from visual groups, constructing a set and recalling a successor through seventeen",
     "count_collection": "counting organized sets through twenty and scattered sets through ten, and constructing requested sets",
+    "cardinality": "counting sets, interpreting the final count after rearrangement and constructing a matching set",
+    "sort_groups": "counting, ordering and comparing three categories in mixed lists of at most ten items",
     "compare_groups": "comparing two groups of zero through ten displayed dots or described objects as more, fewer or equal",
     "compare_numerals": "comparing written numbers from zero through ten using symbols, a marker story and true statements",
     "compare_three_digit": "comparing three-digit numerals and described hundreds, tens and ones, and identifying the decisive place",
-    "kindergarten_story": "joining and separating within ten with unknown starts, changes or results, using dots, stories and equations",
+    "kindergarten_story": "joining and separating within ten with unknown starts, changes or results, using dots, two-color story models and equations",
     "number_line_move": "whole-number start and landing points and distances within 100, with steps of 1 through 12",
     "word_problem": "joining, separating and comparing stories within 20 with selected unknown starts, changes and differences",
     "make_ten_strategy": "splitting or grouping addends to make ten, selecting total-preserving strategies and checking related facts",
@@ -196,12 +203,15 @@ def definition(lesson: CourseLesson, stage: str) -> str:
     binding = binding_for(lesson)
     if binding is None or stage not in PARAMETER_STAGES:
         raise ValueError("This lesson stage has no reviewed fresh-assessment binding")
-    return hashlib.sha256(repr((REVISION, binding, stage)).encode()).hexdigest()
+    signature: tuple[object, ...] = (REVISION, binding, stage)
+    if (revision := FAMILY_STAGE_REVISIONS.get((binding.family, stage))) is not None:
+        signature += (revision,)
+    return hashlib.sha256(repr(signature).encode()).hexdigest()
 
 
 def mathematical_key(family: str, values: Parameters) -> str:
     canonical: tuple[object, ...] = values
-    if family in ("multiply", "area", "rectangle", "volume", "make_ten_strategy"):
+    if family in ("multiply", "area", "rectangle", "volume", "make_ten_strategy", "sort_groups"):
         canonical = tuple(sorted(values))
     elif family == "balance_equations":
         a, b, c, d = values
@@ -264,6 +274,11 @@ def _raw_parameters(key: str) -> tuple[Parameters, ...]:
         return tuple((n,) for n in range(17))
     if family == "count_collection":
         return tuple((n,) for n in range(1, 21))
+    if family == "cardinality":
+        return tuple((n,) for n in range(1, 21))
+    if family == "sort_groups":
+        triples = (counts for counts in combinations(range(7), 3) if 3 <= sum(counts) <= 10)
+        return tuple(counts[(sum(counts) % 3):] + counts[:(sum(counts) % 3)] for counts in triples)
     if family in ("compare_groups", "compare_numerals"):
         return tuple((b, a) if (a * 7 + b * 11) % 5 < 2 else (a, b)
                      for a in range(11) for b in range(a, 11))
@@ -606,8 +621,15 @@ def _render(family: str, p: Parameters, stage: str, grade: int) -> Task:
                 f"Some birds are here. {a} more birds join until there are {whole}. How many birds were there at first?",
                 f"Tony gives away {a} shells and has {b} left. How many shells did he have at first?",
             )
-            prompt = prompts[variant]
-            label = "birds" if variant in (0, 1, 4) else "shells"
+            joining = variant in (0, 1, 4)
+            instruction = ("Paint BLUE for the starting birds and GOLD for the birds that joined."
+                           if joining else
+                           "Paint BLUE for the shells left and GOLD for the shells given away.")
+            counts = ((a, b), (a, b), (b, a), (a, b), (b, a), (b, a))[variant]
+            return Task.from_data({
+                "kind": "tiles", "prompt": f"{prompts[variant]} {instruction}",
+                "hint": hint, "explanation": explanation, "columns": 5, "rows": 2, "counts": list(counts),
+            })
         elif stage == "independent" and variant == 0:
             collection = [("x" * min(a, 5)).ljust(5, "."), ("x" * max(a - 5, 0)).ljust(5, "."),
                           ("x" * min(b, 5)).ljust(5, "."), ("x" * max(b - 5, 0)).ljust(5, ".")]
@@ -709,6 +731,58 @@ def _render(family: str, p: Parameters, stage: str, grade: int) -> Task:
             "hint": "Choose a path and count each dot once. The last number tells how many.",
             "explanation": f"Counting each dot once gives {n}.", "labels": ["objects"],
             "answers": [str(n)], "answer_formats": ["numeral"], "collection": collection,
+        })
+    if family == "cardinality":
+        n, = p
+        hint = "Count each object once. The last number counted tells how many are in the whole set."
+        explanation = f"The last count is {n}, so the set contains {n} objects."
+        if app:
+            return Task.from_data({
+                "kind": "entry",
+                "prompt": f"Tony counts each shell once and ends at {n}. He moves the same shells without adding or removing any. How many are there now?",
+                "hint": "Moving the same objects does not change how many there are.",
+                "explanation": explanation, "labels": ["shells now"], "answers": [str(n)],
+                "answer_formats": ["numeral"],
+            })
+        if stage == "retention":
+            return Task.from_data({
+                "kind": "tiles", "prompt": f"A set was counted once. The last count was {n}. Paint that many BLUE tiles.",
+                "hint": hint, "explanation": explanation, "columns": 5, "rows": 4, "counts": [n],
+            })
+        positions = [(x, y) for y in range(4) for x in range(5)]
+        chosen = set(positions[:n])
+        collection = ["".join("x" if (x, y) in chosen else "." for x in range(5)) for y in range(4)]
+        return Task.from_data({
+            "kind": "entry", "prompt": "Count the dots once. What number tells how many are in the whole set?",
+            "hint": hint, "explanation": explanation, "labels": ["dots in the set"],
+            "answers": [str(n)], "answer_formats": ["numeral"], "collection": collection,
+        })
+    if family == "sort_groups":
+        names = ("dog", "cat", "bird") if app else ("red", "blue", "green")
+        items = [name for index in range(max(p)) for name, count in zip(names, p) if index < count]
+        listing = ", ".join(items)
+        hint = "Look through the whole list and count each kind once."
+        explanation = "; ".join(f"{name}: {count}" for name, count in zip(names, p)) + "."
+        if app:
+            order = sorted(range(3), key=lambda index: p[index])
+            return Task.from_data({
+                "kind": "order",
+                "prompt": f"Animals: {listing}. Order dog, cat and bird groups from fewest to most.",
+                "hint": hint, "explanation": explanation, "cards": list(names), "answer": order,
+            })
+        if stage == "retention":
+            largest = max(range(3), key=lambda index: p[index])
+            return Task.from_data({
+                "kind": "entry",
+                "prompt": f"Tokens: {listing}. Which of red, blue and green has the most, and how many?",
+                "hint": hint, "explanation": explanation, "labels": ["color with most", "number of tokens"],
+                "answers": [names[largest], str(p[largest])], "answer_formats": ["any", "numeral"],
+            })
+        return Task.from_data({
+            "kind": "entry",
+            "prompt": f"Tokens: {listing}. Count red, blue and green tokens, even if a color has none.",
+            "hint": hint, "explanation": explanation, "labels": [f"{name} tokens" for name in names],
+            "answers": [str(count) for count in p], "answer_formats": ["numeral"] * 3,
         })
     if family == "compare_groups":
         a, b = p
