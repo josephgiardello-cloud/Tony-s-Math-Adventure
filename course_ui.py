@@ -11,7 +11,7 @@ import random
 import pygame
 
 from course_progress import CourseProgress
-from curriculum.course import CourseLesson, Response, STAGES, TASK_STAGES, Task, check, curve_coefficients
+from curriculum.course import CourseLesson, Response, STAGES, TASK_STAGES, Task, check, curve_coefficients, incorrect_feedback
 from curriculum.assessments import Assessment, PARAMETER_STAGES, binding_for
 from curriculum.extension_scope import ALGEBRA_I
 from interaction_ui import Point, ToolText
@@ -257,6 +257,19 @@ class CourseTool(ToolText):
         self.profile.record(self.lesson, stage, correct, self.response, instance=self.assessment)
         self.changed()
 
+    def _incorrect_feedback(self, task: Task) -> None:
+        if self.lesson is None:
+            return
+        try:
+            self.profile.help_used(self.lesson, STAGES[self.stage], self.assessment)
+            self.profile.studied(self.lesson)
+            self.changed()
+        except ValueError as error:
+            logging.error("Cannot record course feedback: %s", error)
+            self.message, self.error = str(error), True
+            return
+        self.message, self.error = incorrect_feedback(task, self.response), True
+
     def submit(self) -> None:
         task = self.task
         if task is None or self.solved:
@@ -275,7 +288,7 @@ class CourseTool(ToolText):
                     logging.error("Cannot record course attempt: %s", error)
                     self.message, self.error = str(error), True
                     return
-                self.message, self.error = "That does not follow the counting rule. Try this number again.", True
+                self._incorrect_feedback(task)
                 return
             self.response.attempted_term = None
             self.response.sequence.append(value)
@@ -298,7 +311,7 @@ class CourseTool(ToolText):
                 if record is not None and not record.delayed_at:
                     self.message += " This was practice, not a delayed check; return at least a day after independent and application success."
         else:
-            self.message, self.error = "Not yet. Check your entries or construction. You can revise it, or use a hint.", True
+            self._incorrect_feedback(task)
 
     def text_input(self, value: str) -> None:
         task = self.task
@@ -638,8 +651,10 @@ class CourseTool(ToolText):
               size: int = 28, color: tuple[int, int, int] = INK) -> None:
         self.text(surface, value, pygame.Rect(rect), size, color)
 
-    @staticmethod
-    def entry_rect(index: int) -> pygame.Rect:
+    def entry_rect(self, index: int) -> pygame.Rect:
+        task = self.board_task
+        if task is not None and task.collection:
+            return pygame.Rect(90, 780, 560, 82)
         return pygame.Rect(90 + index % 2 * 600, 450 + index // 2 * 150, 560, 82)
 
     @staticmethod
@@ -800,6 +815,16 @@ class CourseTool(ToolText):
     def draw_workspace(self, surface: pygame.Surface, task: Task) -> None:
         task = self.board_task or task
         if task.kind == "entry":
+            if task.collection:
+                self.label(surface, "Each dot is one object.", (90, 375, 1050, 50), 28)
+                columns, rows = len(task.collection[0]), len(task.collection)
+                for y, row in enumerate(task.collection):
+                    for x, cell in enumerate(row):
+                        if cell == "x":
+                            center = (round(140 + (x + .5) * 950 / columns),
+                                      round(430 + (y + .5) * 260 / rows))
+                            pygame.draw.circle(surface, BLUE, center, 24)
+                            pygame.draw.circle(surface, INK, center, 24, 2)
             for index, label in enumerate(task.labels):
                 rect = self.entry_rect(index)
                 self.label(surface, label, (rect.x, rect.y - 62, rect.w, 55), 28)

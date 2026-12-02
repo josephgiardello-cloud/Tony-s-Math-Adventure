@@ -191,6 +191,94 @@ class BrowserLearningTests(unittest.TestCase):
         self.assertTrue(ws.solved)
         self.assertFalse(self.game.course.evidence(ws.lesson,ws.stage).first_unaided)
 
+    def test_incorrect_feedback_marks_retry_assisted_across_reset(self):
+        ws=self.game.open_course("3.OA.A.1","independent")
+        self.assertIsNotNone(ws.assessment)
+        wrong=Response(entries=["wrong"] * len(ws.task.answers))
+        self.game.action(dict(fields_for(ws.task,wrong),action=["course_check"],workspace=[ws.token]))
+        self.assertIn(ws.task.hint,self.game.message)
+        self.assertIn(ws.task.labels[0],self.game.message)
+        self.assertTrue(self.game.course.evidence(ws.lesson,ws.stage).pending_help)
+        self.action("course_reset")
+        self.game.action(dict(fields_for(ws.task,witness(ws.task)),action=["course_check"],workspace=[ws.token]))
+        evidence=self.game.course.evidence(ws.lesson,ws.stage)
+        self.assertTrue(ws.solved)
+        self.assertEqual(evidence.assisted_attempts,1)
+        self.assertEqual(evidence.fresh_unaided,0)
+        self.assertEqual(evidence.unaided_at,0)
+
+    def test_revised_measurement_tasks_render_and_accept_correct_responses(self):
+        for key in ("1.MD.A.1","1.MD.A.2","2.MD.B.5"):
+            for stage in TASK_STAGES:
+                with self.subTest(key=key,stage=stage):
+                    ws=self.game.open_course(key,stage,authored=True)
+                    html=render_page(self.game,"/lesson",{"id":[key],"stage":[stage],"authored":["1"]})
+                    if key=="1.MD.A.2":
+                        self.assertIn("[unit]",html)
+                    self.game.action(dict(fields_for(ws.task,witness(ws.task)),action=["course_check"],workspace=[ws.token]))
+                    self.assertTrue(ws.solved)
+
+    def test_kindergarten_counting_and_positions_render_and_grade(self):
+        for key,stages in (("K.CC.A.1",("retention",)),("K.CC.A.2",("retention",)),
+                           ("K.CC.A.3",("independent","application","retention")),("K.G.A.1",TASK_STAGES)):
+            for stage in stages:
+                with self.subTest(key=key,stage=stage):
+                    ws=self.game.open_course(key,stage,authored=True)
+                    html=render_page(self.game,"/lesson",{"id":[key],"stage":[stage],"authored":["1"]})
+                    if key=="K.CC.A.3":
+                        self.assertIn("whole-number digits",html)
+                    self.game.action(dict(fields_for(ws.task,witness(ws.task)),action=["course_check"],workspace=[ws.token]))
+                    self.assertTrue(ws.solved)
+        ws=self.game.open_course("K.CC.A.3","independent",authored=True)
+        self.action("course_check",entry0="2+3",entry1="0")
+        self.assertFalse(ws.solved)
+
+    def test_kindergarten_shape_tasks_render_and_give_feedback(self):
+        for key in ("K.G.A.3","K.G.B.4"):
+            for stage in TASK_STAGES:
+                with self.subTest(key=key,stage=stage):
+                    ws=self.game.open_course(key,stage,authored=True)
+                    html=render_page(self.game,"/lesson",{"id":[key],"stage":[stage],"authored":["1"]})
+                    self.assertIn("Your mathematical response",html)
+                    if ws.task.kind=="entry":
+                        wrong=Response(entries=["wrong"]*len(ws.task.answers))
+                    else:
+                        wrong=Response(indices=list(range(len(ws.task.cards))))
+                    self.game.action(dict(fields_for(ws.task,wrong),action=["course_check"],workspace=[ws.token]))
+                    self.assertFalse(ws.solved)
+                    self.assertIn(ws.task.hint,self.game.message)
+                    self.game.action(dict(fields_for(ws.task,witness(ws.task)),action=["course_check"],workspace=[ws.token]))
+                    self.assertTrue(ws.solved)
+
+    def test_counting_collections_render_and_grade_in_browser(self):
+        for stage in ("independent","application","retention"):
+            with self.subTest(stage=stage):
+                ws=self.game.open_course("K.CC.B.5",stage,authored=True)
+                html=render_page(self.game,"/lesson",{"id":["K.CC.B.5"],"stage":[stage],"authored":["1"]})
+                self.assertEqual(html.count("&#9679;"),int(ws.task.answers[0]))
+                self.assertEqual(html.count('class="sr-only">object'),int(ws.task.answers[0]))
+                self.assertEqual(html.count('class="sr-only">empty'),
+                                 sum(row.count(".") for row in ws.task.collection))
+                self.action("course_check",entry0="0")
+                self.assertFalse(ws.solved)
+                self.assertIn(ws.task.hint,self.game.message)
+                self.action("course_check",entry0=ws.task.answers[0])
+                self.assertTrue(ws.solved)
+
+    def test_grade_one_and_two_revised_tasks_render_and_grade(self):
+        for key in ("K.OA.A.4","1.OA.B.4","1.OA.D.8","1.NBT.A.1","1.NBT.B.2b","2.OA.A.1","2.NBT.A.1a","2.NBT.B.5","2.MD.A.4","2.MD.D.9"):
+            for stage in TASK_STAGES:
+                with self.subTest(key=key,stage=stage):
+                    ws=self.game.open_course(key,stage,authored=True)
+                    html=render_page(self.game,"/lesson",{"id":[key],"stage":[stage],"authored":["1"]})
+                    self.assertIn("Your mathematical response",html)
+                    if ws.task.kind=="dot_plot":
+                        for position in witness(ws.task).positions:
+                            self.game.action(dict(fields_for(ws.task,ws.response),action=["course_add"],
+                                                  new_position=[str(position)],workspace=[ws.token]))
+                    self.game.action(dict(fields_for(ws.task,witness(ws.task)),action=["course_check"],workspace=[ws.token]))
+                    self.assertTrue(ws.solved)
+
     def test_expression_fields_accept_equivalent_grouped_symbolic_forms(self):
         ws=self.game.open_course("5.OA.A.2","guided",authored=True)
         self.action("course_check",entry0="2*9+4")

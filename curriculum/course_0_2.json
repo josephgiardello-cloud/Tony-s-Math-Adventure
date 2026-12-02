@@ -13,7 +13,7 @@
       "For a tens count, track complete groups of ten, so 20, 30, 40 are successive landings.",
       "Check a count by confirming every step follows the chosen increment and the endpoint is included."
     ],
-    "worked": "Starting at 38, count 39, 40, 41; each new count is one greater than the last.",
+    "worked": "Starting at 38, count 39, 40, 41; each new count is one greater. Counting tens from 40 gives 40, 50, 60: each step adds one ten.",
     "guided": {
       "kind": "sequence",
       "prompt": "Count from 91 up by 1 to 100, including both endpoints.",
@@ -47,18 +47,16 @@
       ]
     },
     "retention": {
-      "kind": "tiles",
-      "prompt": "Paint exactly 13 counters in the grid. Use BLUE for color 1.",
-      "hint": "Count each blue square once.",
-      "explanation": "Thirteen squares represent thirteen counters.",
-      "columns": 5,
-      "rows": 4,
-      "counts": [
-        13
-      ]
+      "kind": "sequence",
+      "prompt": "Count from 30 up by 10 to 100, including both endpoints.",
+      "hint": "Start with 30 and add one ten each time.",
+      "explanation": "The tens count is 30, 40, 50, 60, 70, 80, 90, 100.",
+      "start": 30,
+      "stop": 100,
+      "step": 10
     },
-    "misconception": "Counting a group twice, skipping an object, or restarting at one can change the recorded result; keep one-to-one count and use the final count.",
-    "support_note": "Written entry does not assess spoken counting or pronunciation."
+    "misconception": "When counting by tens, adding one instead of one ten gives the wrong next number.",
+    "support_note": "Written tasks sample portions of the count rather than requiring the full count by ones through 100. Spoken counting and pronunciation are not assessed."
   },
   {
     "id": "K.CC.A.2",
@@ -108,17 +106,15 @@
       ]
     },
     "retention": {
-      "kind": "tiles",
-      "prompt": "Paint exactly 13 counters in the grid. Use BLUE for color 1.",
-      "hint": "Count each blue square once.",
-      "explanation": "Thirteen squares represent thirteen counters.",
-      "columns": 5,
-      "rows": 4,
-      "counts": [
-        13
-      ]
+      "kind": "sequence",
+      "prompt": "Count from 67 up by 1 to 73, including both endpoints.",
+      "hint": "Begin at 67 and move forward one number at a time.",
+      "explanation": "The sequence is 67, 68, 69, 70, 71, 72, 73.",
+      "start": 67,
+      "stop": 73,
+      "step": 1
     },
-    "misconception": "Counting a group twice, skipping an object, or restarting at one can change the recorded result; keep one-to-one count and use the final count.",
+    "misconception": "Do not restart at one when a starting number is supplied. Continue with the next number.",
     "support_note": "This lesson assesses selected in-game examples only; finite exact-response interactions do not establish mastery of every context or subclause in the full grade-level expectation."
   },
   {
@@ -152,53 +148,39 @@
     },
     "independent": {
       "kind": "entry",
-      "prompt": "Record each collection size.",
-      "hint": "Arrangement does not change set size.",
-      "explanation": "The counts are eleven and eight.",
+      "prompt": "Count the objects in each tray. Write the numerals.",
+      "hint": "Count each object once. An empty tray has no objects.",
+      "explanation": "There are five apples and zero objects in the empty tray.",
       "labels": [
-        "10 objects with 1 more",
-        "8 objects after rearranging"
+        "[apple] [apple] [apple] [apple] [apple]",
+        "empty tray"
       ],
       "answers": [
-        "11",
-        "8"
-      ]
+        "5",
+        "0"
+      ],
+      "answer_formats": ["numeral", "numeral"]
     },
     "application": {
-      "kind": "select",
-      "prompt": "Select accurate counting statements.",
-      "hint": "Check matching and cardinality.",
-      "explanation": "The first, second, and fourth statements are valid.",
-      "cards": [
-        "One count word for each object",
-        "The final count names the total",
-        "Rearranging changes the total",
-        "One extra gives the next count"
-      ],
-      "answer": [
-        0,
-        1,
-        3
-      ]
+      "kind": "entry",
+      "prompt": "Count the seeds in this garden tray: [seed] [seed] [seed] [seed] [seed] [seed] [seed]. Write the number as a numeral.",
+      "hint": "Count each seed once, then write the last number you say.",
+      "explanation": "There are seven seeds, so write 7.",
+      "labels": ["numeral"],
+      "answers": ["7"],
+      "answer_formats": ["numeral"]
     },
     "retention": {
-      "kind": "order",
-      "prompt": "Order the steps for counting an object and moving it aside.",
-      "hint": "Match one new object to one count.",
-      "explanation": "Point, count, then avoid revisiting it.",
-      "cards": [
-        "Say the next count while pointing to it",
-        "Point to one new object",
-        "Move it aside after saying the count"
-      ],
-      "answer": [
-        1,
-        0,
-        2
-      ]
+      "kind": "entry",
+      "prompt": "Count the shells in this beach tray: [shell] [shell] [shell] [shell] [shell] [shell] [shell] [shell] [shell]. Write the number as a numeral.",
+      "hint": "Match one count to each shell and write the final count.",
+      "explanation": "There are nine shells, so write 9.",
+      "labels": ["numeral"],
+      "answers": ["9"],
+      "answer_formats": ["numeral"]
     },
     "misconception": "Counting a group twice, skipping an object, or restarting at one can change the recorded result; keep one-to-one count and use the final count.",
-    "support_note": "This lesson assesses selected in-game examples only; finite exact-response interactions do not establish mastery of every context or subclause in the full grade-level expectation."
+    "support_note": "Written object labels represent collections rather than pictures or physical objects. These examples do not assess handwriting or oral counting, and sample only some quantities from zero through twenty."
   },
   {
     "id": "K.CC.B.4a",
@@ -284,7 +266,7 @@
       "K.CC.B.4b"
     ],
     "title": "The final count names the set size",
-    "discover": "At the count-path stop, a puzzle asks you to the final count names the set size. Explore a small case first, then look for the rule that makes the next case work.",
+    "discover": "At the count-path stop, use the last count to tell how many objects are in a set.",
     "teaching": [
       "Count a set once and remember the last number said.",
       "Rearrange or recount in a new order; the final count remains the same total.",
@@ -292,65 +274,45 @@
     ],
     "worked": "Five tokens remain five after spreading them out. Recounting ends at 5, so the final count still names the total.",
     "guided": {
-      "kind": "tiles",
-      "prompt": "Build eleven objects with blue squares. Use BLUE for color 1.",
-      "hint": "Each tile is one object.",
-      "explanation": "There are eleven objects.",
-      "columns": 6,
-      "rows": 2,
-      "counts": [
-        11
-      ]
+      "kind": "entry",
+      "prompt": "A child counts every shell once and ends at 6. How many shells are in the set?",
+      "hint": "The last number counted tells how many shells there are.",
+      "explanation": "The count ends at six, so there are six shells.",
+      "labels": ["shells"],
+      "answers": ["6"]
     },
     "independent": {
       "kind": "entry",
-      "prompt": "Record each collection size.",
-      "hint": "Arrangement does not change set size.",
-      "explanation": "The counts are eleven and eight.",
+      "prompt": "Each set was counted once. Write how many objects are in each set.",
+      "hint": "Use the final count for each set.",
+      "explanation": "The last counts tell us the sets have eight and four objects.",
       "labels": [
-        "10 objects with 1 more",
-        "8 objects after rearranging"
+        "last count: 8",
+        "last count: 4"
       ],
       "answers": [
-        "11",
-        "8"
+        "8",
+        "4"
       ]
     },
     "application": {
-      "kind": "select",
-      "prompt": "Select accurate counting statements.",
-      "hint": "Check matching and cardinality.",
-      "explanation": "The first, second, and fourth statements are valid.",
-      "cards": [
-        "One count word for each object",
-        "The final count names the total",
-        "Rearranging changes the total",
-        "One extra gives the next count"
-      ],
-      "answer": [
-        0,
-        1,
-        3
-      ]
+      "kind": "entry",
+      "prompt": "A child counts every shell once and ends at 7. The shells are rearranged without adding or removing any. How many shells are there now?",
+      "hint": "Moving the same shells does not change how many there are.",
+      "explanation": "The last count was seven, and rearranging does not change the total.",
+      "labels": ["shells"],
+      "answers": ["7"]
     },
     "retention": {
-      "kind": "order",
-      "prompt": "Order the steps for counting an object and moving it aside.",
-      "hint": "Match one new object to one count.",
-      "explanation": "Point, count, then avoid revisiting it.",
-      "cards": [
-        "Say the next count while pointing to it",
-        "Point to one new object",
-        "Move it aside after saying the count"
-      ],
-      "answer": [
-        1,
-        0,
-        2
-      ]
+      "kind": "entry",
+      "prompt": "A child counts every button once and ends at 9. How many buttons are in the set?",
+      "hint": "Recall what the final count tells you.",
+      "explanation": "The last count is nine, so the set contains nine buttons.",
+      "labels": ["buttons"],
+      "answers": ["9"]
     },
-    "misconception": "Counting a group twice, skipping an object, or restarting at one can change the recorded result; keep one-to-one count and use the final count.",
-    "support_note": "This lesson assesses selected in-game examples only; finite exact-response interactions do not establish mastery of every context or subclause in the full grade-level expectation."
+    "misconception": "The last count names the whole set, not just the final object touched. Rearranging the same objects does not change the total.",
+    "support_note": "The tasks provide the last count in text; they do not observe oral counting or verify that the learner counts each object once."
   },
   {
     "id": "K.CC.B.4c",
@@ -360,7 +322,7 @@
       "K.CC.B.4c"
     ],
     "title": "One more means the next count",
-    "discover": "At the count-path stop, a puzzle asks you to one more means the next count. Explore a small case first, then look for the rule that makes the next case work.",
+    "discover": "At the count-path stop, see what happens to a set when one more object joins it.",
     "teaching": [
       "Start with a known set and its last count.",
       "Add exactly one object; the new total is the next number in the count sequence.",
@@ -369,64 +331,48 @@
     "worked": "Seven blocks become eight when one block is added; the next number word names the new set.",
     "guided": {
       "kind": "tiles",
-      "prompt": "Build eleven objects with blue squares. Use BLUE for color 1.",
-      "hint": "Each tile is one object.",
-      "explanation": "There are eleven objects.",
-      "columns": 6,
+      "prompt": "Show six objects joined by one more. Use BLUE for color 1, GOLD for color 2.",
+      "hint": "Paint six blue objects, then add one gold object and count them all.",
+      "explanation": "Six objects and one more make seven.",
+      "columns": 4,
       "rows": 2,
       "counts": [
-        11
+        6,
+        1
       ]
     },
     "independent": {
       "kind": "entry",
       "prompt": "Record each collection size.",
-      "hint": "Arrangement does not change set size.",
-      "explanation": "The counts are eleven and eight.",
+      "hint": "Add one object to each starting set.",
+      "explanation": "Four and one make five; eight and one make nine.",
       "labels": [
-        "10 objects with 1 more",
-        "8 objects after rearranging"
+        "4 objects with 1 more",
+        "8 objects with 1 more"
       ],
       "answers": [
-        "11",
-        "8"
+        "5",
+        "9"
       ]
     },
     "application": {
-      "kind": "select",
-      "prompt": "Select accurate counting statements.",
-      "hint": "Check matching and cardinality.",
-      "explanation": "The first, second, and fourth statements are valid.",
-      "cards": [
-        "One count word for each object",
-        "The final count names the total",
-        "Rearranging changes the total",
-        "One extra gives the next count"
-      ],
-      "answer": [
-        0,
-        1,
-        3
-      ]
+      "kind": "entry",
+      "prompt": "A bird has 3 eggs. 1 more egg joins the nest. How many eggs are there now?",
+      "hint": "Count on one from the starting set.",
+      "explanation": "Three eggs and one more make four eggs.",
+      "labels": ["eggs"],
+      "answers": ["4"]
     },
     "retention": {
-      "kind": "order",
-      "prompt": "Order the steps for counting an object and moving it aside.",
-      "hint": "Match one new object to one count.",
-      "explanation": "Point, count, then avoid revisiting it.",
-      "cards": [
-        "Say the next count while pointing to it",
-        "Point to one new object",
-        "Move it aside after saying the count"
-      ],
-      "answer": [
-        1,
-        0,
-        2
-      ]
+      "kind": "entry",
+      "prompt": "Write the successor numerals.",
+      "hint": "One more gives the next number in the count.",
+      "explanation": "One more than five is six; one more than nine is ten.",
+      "labels": ["after 5", "after 9"],
+      "answers": ["6", "10"]
     },
-    "misconception": "Counting a group twice, skipping an object, or restarting at one can change the recorded result; keep one-to-one count and use the final count.",
-    "support_note": "This lesson assesses selected in-game examples only; finite exact-response interactions do not establish mastery of every context or subclause in the full grade-level expectation."
+    "misconception": "Adding one changes the total by one; it does not change the total to one.",
+    "support_note": "The tile activity represents an added object, but the game does not observe an oral count or a physical addition to a preexisting set."
   },
   {
     "id": "K.CC.B.5",
@@ -436,73 +382,56 @@
       "K.CC.B.5"
     ],
     "title": "Count and build collections",
-    "discover": "At the count-path stop, a puzzle asks you to count and build collections. Explore a small case first, then look for the rule that makes the next case work.",
+    "discover": "At the count-path stop, make and count collections to help fill the supply shelves.",
     "teaching": [
       "For rows, arrays, or circles, move through objects in a fixed order and count each once.",
-      "For a scattered set, organize the count by mentally marking each object; keep the set at ten or fewer.",
+      "For a scattered set, mentally mark each object as you count so you do not count it twice.",
       "When asked to build an amount, stop after the requested number of objects, up to twenty."
     ],
-    "worked": "Three rows of four can be counted to 12; a scattered group of seven stays within the scattered-set limit of ten.",
+    "worked": "In two rows of three objects, count the first row 1, 2, 3 and the second 4, 5, 6. The last count tells us there are six.",
     "guided": {
       "kind": "tiles",
-      "prompt": "Build a full organized set of twenty objects. Use BLUE for color 1.",
+      "prompt": "Paint exactly 13 counters in the grid. Use BLUE for color 1.",
       "columns": 5,
       "rows": 4,
       "counts": [
-        20
+        13
       ],
-      "hint": "Paint one blue tile for each object.",
-      "explanation": "The grid holds twenty objects."
+      "hint": "Paint one blue tile for each number from one through thirteen.",
+      "explanation": "Thirteen blue tiles show thirteen objects."
     },
     "independent": {
       "kind": "entry",
-      "prompt": "Record each collection size.",
-      "hint": "Arrangement does not change set size.",
-      "explanation": "The counts are eleven and eight.",
-      "labels": [
-        "10 objects with 1 more",
-        "8 objects after rearranging"
-      ],
-      "answers": [
-        "11",
-        "8"
-      ]
+      "prompt": "Count the dots in the rows. Write the number as a numeral.",
+      "hint": "Count each dot once, moving along one row at a time.",
+      "explanation": "Counting all the dots gives seventeen.",
+      "labels": ["objects"],
+      "answers": ["17"],
+      "answer_formats": ["numeral"],
+      "collection": ["xxxxx", "xxxxx", "xxxxx", "xx..."]
     },
     "application": {
-      "kind": "select",
-      "prompt": "Select accurate counting statements.",
-      "hint": "Check matching and cardinality.",
-      "explanation": "The first, second, and fourth statements are valid.",
-      "cards": [
-        "One count word for each object",
-        "The final count names the total",
-        "Rearranging changes the total",
-        "One extra gives the next count"
-      ],
-      "answer": [
-        0,
-        1,
-        3
-      ]
+      "kind": "entry",
+      "prompt": "Each dot is a firefly in the clearing. Count them and write the number as a numeral.",
+      "hint": "Choose an order and remember each firefly you have counted.",
+      "explanation": "The clearing has eight fireflies.",
+      "labels": ["fireflies"],
+      "answers": ["8"],
+      "answer_formats": ["numeral"],
+      "collection": ["x..x..", "...x.x", ".x....", "x..x.x"]
     },
     "retention": {
-      "kind": "order",
-      "prompt": "Order the steps for counting an object and moving it aside.",
-      "hint": "Match one new object to one count.",
-      "explanation": "Point, count, then avoid revisiting it.",
-      "cards": [
-        "Say the next count while pointing to it",
-        "Point to one new object",
-        "Move it aside after saying the count"
-      ],
-      "answer": [
-        1,
-        0,
-        2
-      ]
+      "kind": "entry",
+      "prompt": "Count this different collection of dots. Write the number as a numeral.",
+      "hint": "Count each dot once and use the last count.",
+      "explanation": "There are eleven dots.",
+      "labels": ["objects"],
+      "answers": ["11"],
+      "answer_formats": ["numeral"],
+      "collection": ["xxxx", "xxxx", "xxx."]
     },
     "misconception": "Counting a group twice, skipping an object, or restarting at one can change the recorded result; keep one-to-one count and use the final count.",
-    "support_note": "The grid shows organized sets, not genuinely scattered objects."
+    "support_note": "Dots represent organized and scattered collections, but the game does not observe oral counting or one-to-one pointing. Circles of objects and physical objects are not assessed."
   },
   {
     "id": "K.CC.C.6",
@@ -906,48 +835,34 @@
     },
     "independent": {
       "kind": "tiles",
-      "prompt": "Fill ten cells with seven blue and three gold. Use BLUE for color 1, GOLD for color 2.",
-      "hint": "There are ten cells total.",
-      "explanation": "Seven and three complete ten.",
+      "prompt": "Fill a ten-cell tray. Paint 4 cells BLUE and the remaining cells GOLD.",
+      "hint": "After four blue cells, count the empty cells to make ten.",
+      "explanation": "Four blue and six gold make ten.",
       "columns": 5,
       "rows": 2,
       "counts": [
-        7,
-        3
+        4,
+        6
       ]
     },
     "application": {
       "kind": "entry",
-      "prompt": "Complete differences from ten.",
-      "hint": "Think of the part left.",
-      "explanation": "The answers are two and seven.",
-      "labels": [
-        "10 - 8",
-        "10 - 3"
-      ],
-      "answers": [
-        "2",
-        "7"
-      ]
+      "prompt": "A party needs 10 lanterns and has 8. How many more lanterns are needed?",
+      "hint": "Count on from 8 to 10.",
+      "explanation": "8 and 2 make 10, so 2 more lanterns are needed.",
+      "labels": ["lanterns"],
+      "answers": ["2"]
     },
     "retention": {
-      "kind": "select",
-      "prompt": "Select pairs that make ten.",
-      "hint": "Check each pair total.",
-      "explanation": "1+9 and 6+4 make ten.",
-      "cards": [
-        "1 and 9",
-        "4 and 5",
-        "6 and 4",
-        "7 and 2"
-      ],
-      "answer": [
-        0,
-        2
-      ]
+      "kind": "entry",
+      "prompt": "Find each missing number.",
+      "hint": "Count how many more are needed to make ten.",
+      "explanation": "1 + 9 = 10 and 9 + 1 = 10.",
+      "labels": ["1 + __ = 10", "9 + __ = 10"],
+      "answers": ["9", "1"]
     },
-    "misconception": "A missing part may occur before, inside, or after an operation; identify which amount is unknown instead of assuming it is always the total.",
-    "support_note": "This lesson assesses selected in-game examples only; finite exact-response interactions do not establish mastery of every context or subclause in the full grade-level expectation."
+    "misconception": "The missing part is the number needed to reach ten, not the number already present.",
+    "support_note": "The tasks sample complements to ten; they do not assess every starting number or physical objects."
   },
   {
     "id": "K.OA.A.5",
@@ -1264,9 +1179,9 @@
     "title": "Sort, count, and rank groups",
     "discover": "At the measuring station, a puzzle asks you to sort, count, and rank groups. Explore a small case first, then look for the rule that makes the next case work.",
     "teaching": [
-      "Name the attribute being considered before comparing: length, weight, or another measurable feature.",
-      "Use the same attribute and a shared starting point when describing which object has more or less.",
-      "An object may have several measurable features; do not use a length comparison to answer a weight question."
+      "Choose one attribute, such as color, and put objects with the same attribute in the same group.",
+      "Count each group once, saying one number for each object.",
+      "Compare or order the groups by their counts, not by the size of the objects."
     ],
     "worked": "Sort five blue tiles and one gold tile: blue has the larger count and there are six in all.",
     "guided": {
@@ -1290,7 +1205,7 @@
       "kind": "entry",
       "prompt": "Category counts are 2, 4, 3. Find the total and the category difference.",
       "hint": "Add for a total; subtract to compare.",
-      "explanation": "The values follow from the listed counts.",
+      "explanation": "The counts total 13, and the difference between 5 and 1 is 4.",
       "labels": [
         "sum of category counts",
         "largest minus smallest count"
@@ -1334,7 +1249,7 @@
       ],
       "maximum": 4
     },
-    "misconception": "Mixing units or comparing different measurable attributes can make a correct-looking number answer the wrong question.",
+    "misconception": "Sort by one attribute at a time and count objects, not groups or object sizes.",
     "support_note": "This lesson assesses selected in-game examples only; finite exact-response interactions do not establish mastery of every context or subclause in the full grade-level expectation."
   },
   {
@@ -1347,82 +1262,77 @@
     "title": "Name shapes and positions",
     "discover": "At the shape studio, a puzzle asks you to name shapes and positions. Explore a small case first, then look for the rule that makes the next case work.",
     "teaching": [
-      "Look for defining shape parts such as sides, corners, or whether the object is flat or solid.",
-      "Ignore color, size, and orientation when those changes leave the defining parts unchanged.",
-      "Use a familiar object as a model, or join simple pieces along matching boundaries when the task asks for composition."
+      "Name the shape of an object you can see, such as a circle or a sphere.",
+      "Choose another object as a reference and describe where the shape is: above, below, beside, in front of, behind, or next to it.",
+      "The same shape can have a different position when it moves; name both the shape and its place."
     ],
     "worked": "A ball is a sphere beside a box; 'sphere' names the object's shape and 'beside' tells its position.",
     "guided": {
       "kind": "select",
-      "prompt": "Select accurate shape statements.",
-      "hint": "Check defining features, not color or pose.",
-      "explanation": "The triangle and cube statements are correct.",
+      "prompt": "Shapes on a shelf, from top to bottom: triangle, circle, square. Select all true descriptions.",
+      "hint": "Find the named reference shape, then look for the other shape above or below it.",
+      "explanation": "The triangle is above the circle, and the circle is below the triangle.",
       "cards": [
-        "A triangle has three sides",
-        "A cube is solid",
-        "A circle has three straight sides",
-        "Color changes side count"
+        "triangle above circle",
+        "square above circle",
+        "circle below triangle",
+        "circle above triangle"
       ],
       "answer": [
         0,
-        1
+        2
       ]
     },
     "independent": {
-      "kind": "order",
-      "prompt": "Order shapes by number of sides.",
-      "hint": "Count sides.",
-      "explanation": "Three, four, then five.",
+      "kind": "select",
+      "prompt": "Shapes on a shelf, from top to bottom: square, triangle, circle. Select all true descriptions.",
+      "hint": "Use the top-to-bottom order to compare each pair of shapes.",
+      "explanation": "The circle is below the square, and the triangle is above the circle.",
       "cards": [
-        "pentagon",
-        "triangle",
-        "quadrilateral"
+        "circle below square",
+        "triangle above square",
+        "square below triangle",
+        "triangle above circle"
       ],
       "answer": [
-        1,
-        2,
-        0
+        0,
+        3
       ]
     },
     "application": {
-      "kind": "tiles",
-      "prompt": "Build a rectangle with two rows and three columns. Use BLUE for color 1.",
-      "hint": "Fill each cell once.",
-      "explanation": "The rectangle has six cells.",
-      "columns": 3,
-      "rows": 2,
-      "counts": [
-        6
+      "kind": "select",
+      "prompt": "Shapes on a shelf, from left to right: circle, square, triangle. Select all true descriptions.",
+      "hint": "Find the reference shape and check which side the other shape is on.",
+      "explanation": "The circle is left of the square, and the square is right of the circle.",
+      "cards": [
+        "circle left of square",
+        "triangle left of square",
+        "square right of circle",
+        "circle right of triangle"
       ],
-      "row_counts": [
-        3,
-        3
-      ],
-      "column_counts": [
-        2,
-        2,
+      "answer": [
+        0,
         2
       ]
     },
     "retention": {
       "kind": "select",
-      "prompt": "Select valid flat or solid examples.",
-      "hint": "Use shape names and dimensions.",
-      "explanation": "A rectangle is flat; sphere and cube are solid.",
+      "prompt": "Shapes in a parade, from front to back: cube, sphere, cone. Select all true descriptions.",
+      "hint": "Use the front-to-back order and compare the shape with the reference shape.",
+      "explanation": "The sphere is behind the cube and in front of the cone.",
       "cards": [
-        "A rectangle is flat",
-        "A sphere is solid",
-        "A triangle has four sides",
-        "A cube is solid"
+        "sphere behind cube",
+        "cone in front of sphere",
+        "cube behind cone",
+        "sphere in front of cone"
       ],
       "answer": [
         0,
-        1,
         3
       ]
     },
-    "misconception": "Color, size, pose, or unequal-looking partition boundaries may distract from the defining shape attribute or equal-share requirement.",
-    "support_note": "Text does not assess oral description of a real environment."
+    "misconception": "A shape name describes the object; a position word describes where it is compared with a reference object.",
+    "support_note": "Positions are inferred from supplied text; beside and next to are not assessed. The lesson does not assess visual shape identification or independently describing a real environment."
   },
   {
     "id": "K.G.A.2",
@@ -1519,23 +1429,23 @@
       "K.G.A.3"
     ],
     "title": "Distinguish flat and solid forms",
-    "discover": "At the shape studio, a puzzle asks you to distinguish flat and solid forms. Explore a small case first, then look for the rule that makes the next case work.",
+    "discover": "At the shape studio, sort flat shapes from solid shapes to prepare a display.",
     "teaching": [
-      "Look for defining shape parts such as sides, corners, or whether the object is flat or solid.",
-      "Ignore color, size, and orientation when those changes leave the defining parts unchanged.",
-      "Use a familiar object as a model, or join simple pieces along matching boundaries when the task asks for composition."
+      "A flat, two-dimensional shape has length and width but no depth.",
+      "A solid, three-dimensional shape has depth as well as length and width.",
+      "A picture on a screen is flat, but it can represent a solid shape like a cube."
     ],
-    "worked": "A drawn rectangle is flat (2D); a box is solid (3D) and has depth.",
+    "worked": "A rectangle drawn on a page is flat: it has length and width. A box shaped like a cube is solid: it has depth too.",
     "guided": {
       "kind": "select",
-      "prompt": "Select accurate shape statements.",
-      "hint": "Check defining features, not color or pose.",
-      "explanation": "The triangle and cube statements are correct.",
+      "prompt": "Select the correct descriptions of flat and solid shapes.",
+      "hint": "A flat shape has no depth; a solid has depth.",
+      "explanation": "A square is flat and a cube is solid; the other two descriptions reverse them.",
       "cards": [
-        "A triangle has three sides",
+        "A square is flat",
         "A cube is solid",
-        "A circle has three straight sides",
-        "Color changes side count"
+        "A square is solid",
+        "A cube is flat"
       ],
       "answer": [
         0,
@@ -1543,60 +1453,57 @@
       ]
     },
     "independent": {
-      "kind": "order",
-      "prompt": "Order shapes by number of sides.",
-      "hint": "Count sides.",
-      "explanation": "Three, four, then five.",
-      "cards": [
-        "pentagon",
+      "kind": "entry",
+      "prompt": "Classify each shape. Type flat or solid.",
+      "hint": "Think about whether the shape has depth.",
+      "explanation": "A circle and triangle are flat; a cone and cylinder are solid.",
+      "labels": [
+        "circle",
+        "cone",
         "triangle",
-        "quadrilateral"
+        "cylinder"
       ],
-      "answer": [
-        1,
-        2,
-        0
+      "answers": [
+        "flat",
+        "solid",
+        "flat",
+        "solid"
       ]
     },
     "application": {
-      "kind": "tiles",
-      "prompt": "Build a rectangle with two rows and three columns. Use BLUE for color 1.",
-      "hint": "Fill each cell once.",
-      "explanation": "The rectangle has six cells.",
-      "columns": 3,
-      "rows": 2,
-      "counts": [
-        6
+      "kind": "entry",
+      "prompt": "A museum display has a triangle drawn on a poster and a sphere-shaped ball. Classify each shape. Type flat or solid.",
+      "hint": "The drawing has no depth; think about whether the ball has depth.",
+      "explanation": "The drawn triangle is flat; the sphere-shaped ball is solid.",
+      "labels": [
+        "triangle on the poster",
+        "sphere-shaped ball"
       ],
-      "row_counts": [
-        3,
-        3
-      ],
-      "column_counts": [
-        2,
-        2,
-        2
+      "answers": [
+        "flat",
+        "solid"
       ]
     },
     "retention": {
-      "kind": "select",
-      "prompt": "Select valid flat or solid examples.",
-      "hint": "Use shape names and dimensions.",
-      "explanation": "A rectangle is flat; sphere and cube are solid.",
-      "cards": [
-        "A rectangle is flat",
-        "A sphere is solid",
-        "A triangle has four sides",
-        "A cube is solid"
+      "kind": "entry",
+      "prompt": "For each new shape, type flat or solid.",
+      "hint": "Remember what depth means.",
+      "explanation": "A hexagon and rectangle are flat; a cube and sphere are solid.",
+      "labels": [
+        "hexagon",
+        "cube",
+        "rectangle",
+        "sphere"
       ],
-      "answer": [
-        0,
-        1,
-        3
+      "answers": [
+        "flat",
+        "solid",
+        "flat",
+        "solid"
       ]
     },
-    "misconception": "Color, size, pose, or unequal-looking partition boundaries may distract from the defining shape attribute or equal-share requirement.",
-    "support_note": "This lesson assesses selected in-game examples only; finite exact-response interactions do not establish mastery of every context or subclause in the full grade-level expectation."
+    "misconception": "A drawing of a cube is flat, but it represents a solid cube. Classify the shape, not the screen or paper showing it.",
+    "support_note": "The activities use named shapes and text descriptions, not visual or physical shapes. They cannot assess classification of unfamiliar shapes by sight or touch."
   },
   {
     "id": "K.G.B.4",
@@ -1606,84 +1513,82 @@
       "K.G.B.4"
     ],
     "title": "Compare shape parts",
-    "discover": "At the shape studio, a puzzle asks you to compare shape parts. Explore a small case first, then look for the rule that makes the next case work.",
+    "discover": "At the shape studio, compare shape parts to choose pieces for a display.",
     "teaching": [
-      "Look for defining shape parts such as sides, corners, or whether the object is flat or solid.",
-      "Ignore color, size, and orientation when those changes leave the defining parts unchanged.",
-      "Use a familiar object as a model, or join simple pieces along matching boundaries when the task asks for composition."
+      "To compare flat shapes, count their straight sides and the corners where sides meet.",
+      "A solid can have flat faces, edges where faces meet, and corners; a cube has six square faces.",
+      "Tell how the shapes are alike or different using their parts, not just their color or size."
     ],
-    "worked": "A rectangle and a cube differ: one is flat with four sides; the other is a solid with faces.",
+    "worked": "A triangle and a square both have straight sides. A triangle has three sides and three corners; a square has four of each.",
     "guided": {
       "kind": "select",
-      "prompt": "Select accurate shape statements.",
-      "hint": "Check defining features, not color or pose.",
-      "explanation": "The triangle and cube statements are correct.",
+      "prompt": "Select the correct descriptions of shape parts.",
+      "hint": "Count straight sides or corners; a cube has six square faces.",
+      "explanation": "A triangle has three sides, a square has four corners, and a cube has six square faces.",
       "cards": [
-        "A triangle has three sides",
-        "A cube is solid",
-        "A circle has three straight sides",
-        "Color changes side count"
+        "A triangle has 3 sides",
+        "A square has 4 corners",
+        "A cube has 6 square faces",
+        "A triangle has 4 corners"
       ],
       "answer": [
         0,
-        1
+        1,
+        2
       ]
     },
     "independent": {
-      "kind": "order",
-      "prompt": "Order shapes by number of sides.",
-      "hint": "Count sides.",
-      "explanation": "Three, four, then five.",
-      "cards": [
-        "pentagon",
-        "triangle",
-        "quadrilateral"
+      "kind": "entry",
+      "prompt": "Write the number of each shape part.",
+      "hint": "A corner is where sides or edges meet; a face is a flat surface.",
+      "explanation": "The rectangle has four sides and four corners; the cube has six square faces and eight corners.",
+      "labels": [
+        "rectangle sides",
+        "rectangle corners",
+        "cube square faces",
+        "cube corners"
       ],
-      "answer": [
-        1,
-        2,
-        0
+      "answers": [
+        "4",
+        "4",
+        "6",
+        "8"
       ]
     },
     "application": {
-      "kind": "tiles",
-      "prompt": "Build a rectangle with two rows and three columns. Use BLUE for color 1.",
-      "hint": "Fill each cell once.",
-      "explanation": "The rectangle has six cells.",
-      "columns": 3,
-      "rows": 2,
-      "counts": [
-        6
+      "kind": "select",
+      "prompt": "A display uses a triangle and a hexagon cutout. Select the true comparisons of their shapes.",
+      "hint": "Compare the number of sides and corners in each shape.",
+      "explanation": "Both have straight sides; a triangle has fewer sides and corners than a hexagon.",
+      "cards": [
+        "A triangle has fewer sides than a hexagon",
+        "A triangle has more corners than a hexagon",
+        "Both shapes have straight sides",
+        "A triangle and a hexagon have the same number of corners"
       ],
-      "row_counts": [
-        3,
-        3
-      ],
-      "column_counts": [
-        2,
-        2,
+      "answer": [
+        0,
         2
       ]
     },
     "retention": {
-      "kind": "select",
-      "prompt": "Select valid flat or solid examples.",
-      "hint": "Use shape names and dimensions.",
-      "explanation": "A rectangle is flat; sphere and cube are solid.",
-      "cards": [
-        "A rectangle is flat",
-        "A sphere is solid",
-        "A triangle has four sides",
-        "A cube is solid"
+      "kind": "entry",
+      "prompt": "Recall the number of each shape part.",
+      "hint": "Think about the sides, corners, and square faces.",
+      "explanation": "A hexagon has six sides, a triangle has three corners, and a cube has six square faces.",
+      "labels": [
+        "hexagon sides",
+        "triangle corners",
+        "cube square faces"
       ],
-      "answer": [
-        0,
-        1,
-        3
+      "answers": [
+        "6",
+        "3",
+        "6"
       ]
     },
-    "misconception": "Color, size, pose, or unequal-looking partition boundaries may distract from the defining shape attribute or equal-share requirement.",
-    "support_note": "Shape comparisons use fixed text descriptions and constrained outlines; rotated visual exemplars, physical objects, and freeform solids are unavailable."
+    "misconception": "A side of a flat shape is not the same part as a face of a solid. Compare the same kind of part when deciding which has more.",
+    "support_note": "The game names the shapes rather than showing varied sizes or orientations. Physical objects, learner-generated descriptions, and freeform solids are unavailable."
   },
   {
     "id": "K.G.B.5",
@@ -1963,11 +1868,11 @@
     "title": "Add three story amounts",
     "discover": "At the adventure supply station, a puzzle asks you to add three story amounts. Explore a small case first, then look for the rule that makes the next case work.",
     "teaching": [
-      "Represent the story or equation with quantities, leaving a visible blank for the unknown when needed.",
-      "Choose count-on, make-ten, grouping, or an inverse fact to find the unknown or total.",
-      "Check both sides of any equation as values; the equal sign says the amounts balance."
+      "Represent all three groups with addends and add them to find the total.",
+      "Choose any two addends to combine first. Making ten can make the final addition easier.",
+      "Add the remaining third group and check that every group was counted once."
     ],
-    "worked": "Three baskets hold 5, 6, and 4 apples; 5+6+4=15, a total no greater than twenty.",
+    "worked": "Three baskets hold 5, 6, and 4 apples. Group 6 and 4 to make 10, then add 5: 5+(6+4)=15 apples.",
     "guided": {
       "kind": "entry",
       "prompt": "Combine three amounts.",
@@ -2024,7 +1929,7 @@
         "15"
       ]
     },
-    "misconception": "A missing part may occur before, inside, or after an operation; identify which amount is unknown instead of assuming it is always the total.",
+    "misconception": "A total of three groups needs all three addends; grouping two first does not mean leaving the third out.",
     "support_note": "This lesson assesses selected in-game examples only; finite exact-response interactions do not establish mastery of every context or subclause in the full grade-level expectation."
   },
   {
@@ -2116,69 +2021,63 @@
     "title": "Treat subtraction as a missing addend",
     "discover": "At the adventure supply station, a puzzle asks you to treat subtraction as a missing addend. Explore a small case first, then look for the rule that makes the next case work.",
     "teaching": [
-      "Represent the story or equation with quantities, leaving a visible blank for the unknown when needed.",
-      "Choose count-on, make-ten, grouping, or an inverse fact to find the unknown or total.",
-      "Check both sides of any equation as values; the equal sign says the amounts balance."
+      "Subtraction asks how much is left or how far apart two quantities are.",
+      "For a difference such as 14 - 9, think of the related addition equation 9 + ? = 14.",
+      "Find the missing addend by counting on or using a known fact, then check it in the addition equation."
     ],
     "worked": "For 14-9, ask what joins 9 to 14. Five more reaches fourteen, so the difference is 5.",
     "guided": {
       "kind": "entry",
-      "prompt": "Solve these expressions.",
-      "hint": "Track the operation sign and choose a strategy.",
-      "explanation": "Check with an inverse fact.",
+      "prompt": "Use addition to find each subtraction result.",
+      "hint": "Count on from the subtracted number to the starting number.",
+      "explanation": "8 + 5 = 13 and 6 + 6 = 12, so the differences are 5 and 6.",
       "labels": [
-        "14 - 4",
-        "19 - 5"
+        "13 - 8: 8 + __ = 13",
+        "12 - 6: 6 + __ = 12"
       ],
       "answers": [
-        "10",
-        "14"
+        "5",
+        "6"
       ]
     },
     "independent": {
       "kind": "entry",
-      "prompt": "Find the unknown in each equation.",
-      "hint": "Use the related operation.",
-      "explanation": "The missing values balance the equations.",
+      "prompt": "Find each difference using its related addition.",
+      "hint": "Find what must be added to the smaller number to make the larger number.",
+      "explanation": "8 + 7 = 15 and 9 + 8 = 17.",
       "labels": [
-        "15 + __ = 19",
-        "19 - __ = 14"
-      ],
-      "answers": [
-        "4",
-        "5"
-      ]
-    },
-    "application": {
-      "kind": "entry",
-      "prompt": "Solve a new pair of facts.",
-      "hint": "Use place-value parts or count on/back.",
-      "explanation": "Check with the inverse.",
-      "labels": [
-        "10 + 4",
-        "14 + 5"
-      ],
-      "answers": [
-        "14",
-        "19"
-      ]
-    },
-    "retention": {
-      "kind": "entry",
-      "prompt": "Find each missing addend.",
-      "labels": [
-        "8 + __ = 15",
-        "__ + 6 = 14"
+        "15 - 8: 8 + __ = 15",
+        "17 - 9: 9 + __ = 17"
       ],
       "answers": [
         "7",
         "8"
+      ]
+    },
+    "application": {
+      "kind": "entry",
+      "prompt": "A library had 16 books and 7 remain on the shelf. How many books were borrowed? Use 7 + __ = 16.",
+      "hint": "Count on from the books remaining until you reach the number the library had.",
+      "explanation": "7 + 9 = 16, so 9 books were borrowed.",
+      "labels": ["borrowed books"],
+      "answers": ["9"]
+    },
+    "retention": {
+      "kind": "entry",
+      "prompt": "Connect each subtraction to a missing addend.",
+      "labels": [
+        "18 - 8: 8 + __ = 18",
+        "11 - 5: 5 + __ = 11"
+      ],
+      "answers": [
+        "10",
+        "6"
       ],
       "hint": "Ask what amount joins the known part to the whole.",
-      "explanation": "The missing addends are seven and eight."
+      "explanation": "8 + 10 = 18 and 5 + 6 = 11."
     },
-    "misconception": "A missing part may occur before, inside, or after an operation; identify which amount is unknown instead of assuming it is always the total.",
-    "support_note": "This lesson assesses selected in-game examples only; finite exact-response interactions do not establish mastery of every context or subclause in the full grade-level expectation."
+    "misconception": "The starting number in subtraction is the whole, not the number to add to the subtracted part.",
+    "support_note": "The related addition equations are supplied; independently writing or explaining that relationship is not assessed."
   },
   {
     "id": "1.OA.C.5",
@@ -2413,22 +2312,22 @@
     "title": "Find a missing number in an equation",
     "discover": "At the adventure supply station, a puzzle asks you to find a missing number in an equation. Explore a small case first, then look for the rule that makes the next case work.",
     "teaching": [
-      "Represent the story or equation with quantities, leaving a visible blank for the unknown when needed.",
-      "Choose count-on, make-ten, grouping, or an inverse fact to find the unknown or total.",
-      "Check both sides of any equation as values; the equal sign says the amounts balance."
+      "A blank may stand for the first number, the second number, or the result in an addition or subtraction equation.",
+      "Use a related addition or subtraction fact to find a number that makes both sides equal.",
+      "Put your answer back into the original equation and check that both sides have the same value."
     ],
     "worked": "In 6+?=14, the unknown is 8 because 6+8=14; the unknown may occupy any position.",
     "guided": {
       "kind": "entry",
-      "prompt": "Solve these expressions.",
-      "hint": "Track the operation sign and choose a strategy.",
-      "explanation": "Check with an inverse fact.",
+      "prompt": "Find each missing number.",
+      "hint": "For the first equation, ask what joins 4 to make 11. For the second, find the starting amount.",
+      "explanation": "4 + 7 = 11, and 12 - 5 = 7.",
       "labels": [
-        "11 - 3",
-        "17 - 5"
+        "4 + __ = 11",
+        "__ - 5 = 7"
       ],
       "answers": [
-        "8",
+        "7",
         "12"
       ]
     },
@@ -2448,16 +2347,16 @@
     },
     "application": {
       "kind": "entry",
-      "prompt": "Solve a new pair of facts.",
-      "hint": "Use place-value parts or count on/back.",
-      "explanation": "Check with the inverse.",
+      "prompt": "Find the missing amount in each story.",
+      "hint": "Find the amount added in the first story and removed in the second.",
+      "explanation": "6 + 8 = 14; 17 - 9 = 8.",
       "labels": [
-        "8 + 3",
-        "12 + 5"
+        "6 marbles plus __ makes 14",
+        "17 apples, __ eaten, leaves 8"
       ],
       "answers": [
-        "11",
-        "17"
+        "8",
+        "9"
       ]
     },
     "retention": {
@@ -2525,18 +2424,16 @@
       "explanation": "The successors are 120 and 100."
     },
     "retention": {
-      "kind": "tiles",
-      "prompt": "Represent 16 objects with one tile per object. Use BLUE for color 1.",
-      "columns": 5,
-      "rows": 4,
-      "counts": [
-        16
-      ],
-      "hint": "Count every blue square.",
-      "explanation": "Sixteen squares represent sixteen objects."
+      "kind": "sequence",
+      "prompt": "Count from 114 up by 1 to 120, including both endpoints.",
+      "start": 114,
+      "stop": 120,
+      "step": 1,
+      "hint": "Keep counting by ones and include 120.",
+      "explanation": "The count continues through 119 to 120."
     },
-    "misconception": "A digit's value depends on its place; do not treat a tens or hundreds digit as a count of single ones.",
-    "support_note": "This lesson assesses selected in-game examples only; finite exact-response interactions do not establish mastery of every context or subclause in the full grade-level expectation."
+    "misconception": "After 99, the next number is 100; do not restart at one when the count enters a new hundred.",
+    "support_note": "Written tasks sample portions of the count rather than requiring a full count through 120; spoken counting and handwriting are not assessed."
   },
   {
     "id": "1.NBT.B.2a",
@@ -2627,11 +2524,12 @@
     "worked": "Nineteen is one ten and nine ones: 19=10+9.",
     "guided": {
       "kind": "tiles",
-      "prompt": "Show ten blue counters and six gold extra ones. Use BLUE for color 1, GOLD for color 2.",
-      "hint": "Keep the ten together and count extras.",
-      "explanation": "Sixteen is ten and six.",
+      "prompt": "Show 10 plus 6 as tens and ones. Paint each ten as a full BLUE row and each extra one GOLD.",
+      "hint": "Make one complete row of ten, then count the extra ones.",
+      "explanation": "Sixteen is one ten and six extra ones.",
       "columns": 10,
       "rows": 2,
+      "blue_tens_rows": true,
       "counts": [
         10,
         6
@@ -2641,46 +2539,34 @@
       "kind": "entry",
       "prompt": "Write a place-value total.",
       "hint": "Keep the named unit fixed.",
-      "explanation": "The answers show extra ones and total value.",
+      "explanation": "Fourteen is ten and four; seventeen is ten and seven.",
       "labels": [
         "14 = 10 + __",
-        "6 tens"
+        "17 = 10 + __"
       ],
       "answers": [
         "4",
-        "60"
+        "7"
       ]
     },
     "application": {
-      "kind": "select",
-      "prompt": "Choose equivalent place-value descriptions.",
-      "hint": "Check groups of ten.",
-      "explanation": "The first, third, and fourth statements are true.",
-      "cards": [
-        "10 ones = 1 ten",
-        "12 ones = 1 ten",
-        "20 ones = 2 tens",
-        "10 tens = 1 hundred"
-      ],
-      "answer": [
-        0,
-        2,
-        3
-      ]
+      "kind": "entry",
+      "prompt": "A gardener packs 15 seeds into one full ten and extra ones. How many extra ones are there?",
+      "hint": "After the group of ten, count how many of the 15 seeds remain.",
+      "explanation": "15 = 10 + 5, so there are 5 extra ones.",
+      "labels": ["extra ones"],
+      "answers": ["5"]
     },
     "retention": {
-      "kind": "tiles",
-      "prompt": "Show ten rows of ten as one hundred. Use BLUE for color 1.",
-      "hint": "Each full row has ten cells.",
-      "explanation": "Ten groups of ten make one hundred.",
-      "columns": 10,
-      "rows": 10,
-      "counts": [
-        100
-      ]
+      "kind": "entry",
+      "prompt": "Find each missing number.",
+      "hint": "Take away one full ten to find the extra ones.",
+      "explanation": "Thirteen has three extra ones and eighteen has eight.",
+      "labels": ["13 = 10 + __", "18 = 10 + __"],
+      "answers": ["3", "8"]
     },
-    "misconception": "A digit's value depends on its place; do not treat a tens or hundreds digit as a count of single ones.",
-    "support_note": "This lesson assesses selected in-game examples only; finite exact-response interactions do not establish mastery of every context or subclause in the full grade-level expectation."
+    "misconception": "In a teen number, the first digit names one ten; the second digit names the extra ones, not another group of ten.",
+    "support_note": "The construction models one teen total and the entry tasks sample others. Physical bundling and an unrestricted explanation are not assessed."
   },
   {
     "id": "1.NBT.B.2c",
@@ -3064,64 +2950,20 @@
     "title": "Order lengths through a comparison bridge",
     "discover": "At the measuring station, a puzzle asks you to order lengths through a comparison bridge. Explore a small case first, then look for the rule that makes the next case work.",
     "teaching": [
-      "Use one shared length unit or clock reference so the comparison is meaningful.",
-      "For repeated units, place equal units end-to-end with neither gaps nor overlaps; for time, align the minute hand with the stated interval.",
-      "Check the result against the unit size or the clock position rather than guessing from appearance."
+      "Compare each object with the same third object, lining up their ends when you can.",
+      "If one object is shorter than the third object and another is longer than it, the first is shorter than the second.",
+      "Use the shared object as a bridge to order all three lengths."
     ],
     "worked": "If ribbon A is shorter than a shared strip and ribbon B is longer than that strip, A is shorter than B.",
     "guided": {
-      "kind": "entry",
-      "prompt": "Solve using matching length units.",
-      "hint": "Keep the unit the same.",
-      "explanation": "Add joined lengths; subtract to compare.",
-      "labels": [
-        "7 units + 4 units",
-        "12 units - 5 units"
-      ],
-      "answers": [
-        "11",
-        "7"
-      ]
-    },
-    "independent": {
-      "kind": "select",
-      "prompt": "Select each tool long enough to span the stated length in one placement.",
-      "hint": "Compare the tool length with the object length.",
-      "explanation": "The first two tools are at least as long as the stated lengths.",
-      "cards": [
-        "30 cm ruler: 20 cm book",
-        "1 m meter stick: 1 m wall section",
-        "10 cm ruler: 20 cm pencil",
-        "1 ft ruler: 3 ft board"
-      ],
-      "answer": [
-        0,
-        1
-      ]
-    },
-    "application": {
-      "kind": "entry",
-      "prompt": "Find combined or compared lengths.",
-      "hint": "Add joined lengths; subtract to compare.",
-      "explanation": "The results are 9 cm and 6 inches.",
-      "labels": [
-        "6 cm + 3 cm",
-        "14 inches - 8 inches"
-      ],
-      "answers": [
-        "9",
-        "6"
-      ]
-    },
-    "retention": {
       "kind": "order",
-      "prompt": "Order lengths from shortest to longest.",
-      "hint": "All use centimeters.",
-      "explanation": "Nine, thirteen, then eighteen.",
+      "prompt": "A ribbon is shorter than a strip. A straw is longer than the strip. Order the objects from shortest to longest.",
+      "hint": "Find the object shorter than the shared strip, then the strip, then the longer object.",
+      "explanation": "The ribbon is shorter than the strip, and the strip is shorter than the straw.",
       "cards": [
-        "18 cm",
-        "9 cm",
-        "13 cm"
+        "straw",
+        "ribbon",
+        "strip"
       ],
       "answer": [
         1,
@@ -3129,8 +2971,56 @@
         0
       ]
     },
-    "misconception": "Mixing units or comparing different measurable attributes can make a correct-looking number answer the wrong question.",
-    "support_note": "Supplied lengths support ordering, but the game cannot physically compare objects by using a third object as a bridge."
+    "independent": {
+      "kind": "order",
+      "prompt": "A crayon is shorter than a pencil. A brush is longer than the pencil. Order the objects from shortest to longest.",
+      "hint": "Use the object mentioned in both comparisons as a bridge.",
+      "explanation": "Crayon, pencil, brush: the pencil is between the other two lengths.",
+      "cards": [
+        "pencil",
+        "brush",
+        "crayon"
+      ],
+      "answer": [
+        2,
+        0,
+        1
+      ]
+    },
+    "application": {
+      "kind": "order",
+      "prompt": "A rope is shorter than a pole. A ladder is longer than the pole. Order the objects from shortest to longest.",
+      "hint": "Compare each object to the pole before ordering them.",
+      "explanation": "Rope, pole, ladder: both comparisons use the pole.",
+      "cards": [
+        "ladder",
+        "pole",
+        "rope"
+      ],
+      "answer": [
+        2,
+        1,
+        0
+      ]
+    },
+    "retention": {
+      "kind": "order",
+      "prompt": "A stick is shorter than a spoon. A fork is longer than the spoon. Order the objects from shortest to longest.",
+      "hint": "Use the shared object to link the two comparisons.",
+      "explanation": "Stick, spoon, fork.",
+      "cards": [
+        "spoon",
+        "fork",
+        "stick"
+      ],
+      "answer": [
+        2,
+        0,
+        1
+      ]
+    },
+    "misconception": "Both comparisons must use the same bridge object; the object shorter than the bridge cannot be longer than the object beyond it.",
+    "support_note": "Text describes the comparisons; the game does not physically align objects or assess the learner's own explanation."
   },
   {
     "id": "1.MD.A.2",
@@ -3142,73 +3032,61 @@
     "title": "Measure by repeating equal units",
     "discover": "At the measuring station, a puzzle asks you to measure by repeating equal units. Explore a small case first, then look for the rule that makes the next case work.",
     "teaching": [
-      "Use one shared length unit or clock reference so the comparison is meaningful.",
-      "For repeated units, place equal units end-to-end with neither gaps nor overlaps; for time, align the minute hand with the stated interval.",
-      "Check the result against the unit size or the clock position rather than guessing from appearance."
+      "Choose one length unit and place copies of that same unit end-to-end along the object.",
+      "Line up the ends without gaps or overlaps and count each unit once.",
+      "The length is the number of equal units that span the object."
     ],
-    "worked": "Six identical units placed end-to-end span six units with no gaps or overlaps.",
+    "worked": "A strip spans [unit][unit][unit]: the three equal units touch end-to-end without gaps, so the strip is 3 units long.",
     "guided": {
       "kind": "entry",
-      "prompt": "Solve using matching length units.",
-      "hint": "Keep the unit the same.",
-      "explanation": "Add joined lengths; subtract to compare.",
+      "prompt": "A ribbon is covered end-to-end by equal tiles with no gaps or overlaps: [unit][unit][unit][unit]. How many tiles long is it?",
+      "hint": "Point to each tile once as you count from one end.",
+      "explanation": "Four equal tiles span the ribbon, so its length is 4 tiles.",
       "labels": [
-        "7 units + 4 units",
-        "12 units - 5 units"
+        "tiles"
       ],
       "answers": [
-        "11",
-        "7"
+        "4"
       ]
     },
     "independent": {
-      "kind": "select",
-      "prompt": "Select each tool long enough to span the stated length in one placement.",
-      "hint": "Compare the tool length with the object length.",
-      "explanation": "The first two tools are at least as long as the stated lengths.",
-      "cards": [
-        "30 cm ruler: 20 cm book",
-        "1 m meter stick: 1 m wall section",
-        "10 cm ruler: 20 cm pencil",
-        "1 ft ruler: 3 ft board"
+      "kind": "entry",
+      "prompt": "A pencil is covered end-to-end by equal tiles with no gaps or overlaps: [unit][unit][unit][unit][unit][unit]. How many tiles long is it?",
+      "hint": "Count the equal tiles that span the pencil.",
+      "explanation": "Six equal tiles span the pencil, so its length is 6 tiles.",
+      "labels": [
+        "tiles"
       ],
-      "answer": [
-        0,
-        1
+      "answers": [
+        "6"
       ]
     },
     "application": {
       "kind": "entry",
-      "prompt": "Find combined or compared lengths.",
-      "hint": "Add joined lengths; subtract to compare.",
-      "explanation": "The results are 9 cm and 6 inches.",
+      "prompt": "A path is covered end-to-end by equal tiles with no gaps or overlaps: [unit][unit][unit][unit][unit][unit][unit]. How many tiles long is it?",
+      "hint": "Measure the path by counting the equal tiles from end to end.",
+      "explanation": "Seven equal tiles span the path, so its length is 7 tiles.",
       "labels": [
-        "6 cm + 3 cm",
-        "14 inches - 8 inches"
+        "tiles"
       ],
       "answers": [
-        "9",
-        "6"
+        "7"
       ]
     },
     "retention": {
-      "kind": "order",
-      "prompt": "Order lengths from shortest to longest.",
-      "hint": "All use centimeters.",
-      "explanation": "Nine, thirteen, then eighteen.",
-      "cards": [
-        "18 cm",
-        "9 cm",
-        "13 cm"
+      "kind": "entry",
+      "prompt": "A book is covered end-to-end by equal tiles with no gaps or overlaps: [unit][unit][unit][unit][unit]. How many tiles long is it?",
+      "hint": "Count each equal tile covering the length once.",
+      "explanation": "Five equal tiles span the book, so its length is 5 tiles.",
+      "labels": [
+        "tiles"
       ],
-      "answer": [
-        1,
-        2,
-        0
+      "answers": [
+        "5"
       ]
     },
-    "misconception": "Mixing units or comparing different measurable attributes can make a correct-looking number answer the wrong question.",
-    "support_note": "The interaction uses supplied unit conversions; no physical unit can be iterated against a real object or checked for gaps/overlaps."
+    "misconception": "Gaps, overlaps, or units of different lengths make a count unreliable as a measurement.",
+    "support_note": "The tasks show supplied equal-unit arrangements; learners cannot physically place units along an object or inspect an incorrectly spaced arrangement."
   },
   {
     "id": "1.MD.B.3",
@@ -3297,14 +3175,14 @@
     "title": "Represent and compare category data",
     "discover": "At the measuring station, a puzzle asks you to represent and compare category data. Explore a small case first, then look for the rule that makes the next case work.",
     "teaching": [
-      "Use one shared length unit or clock reference so the comparison is meaningful.",
-      "For repeated units, place equal units end-to-end with neither gaps nor overlaps; for time, align the minute hand with the stated interval.",
-      "Check the result against the unit size or the clock position rather than guessing from appearance."
+      "Sort the observations into categories and count how many belong to each.",
+      "Show each category's count with a bar whose height matches the number of observations.",
+      "Add the counts to find the total, or subtract to find how many more are in one category than another."
     ],
     "worked": "Two red, four blue, and three green votes total nine; blue has two more than red.",
     "guided": {
       "kind": "bars",
-      "prompt": "Build a bar graph from these counts: red=2, blue=4, green=3.",
+      "prompt": "Build a bar graph from these counts: red=2, blue=3, green=1.",
       "hint": "Use one bar unit per object.",
       "explanation": "Each bar ends at its category count.",
       "labels": [
@@ -3314,35 +3192,35 @@
       ],
       "values": [
         2,
-        4,
-        3
+        3,
+        1
       ],
       "maximum": 4
     },
     "independent": {
       "kind": "entry",
-      "prompt": "Category counts are 2, 4, 3. Find the total and the category difference.",
+      "prompt": "Category counts are 5, 1, 2. Find the total and the category difference.",
       "hint": "Add for a total; subtract to compare.",
-      "explanation": "The values follow from the listed counts.",
+      "explanation": "5+1+2=8; the largest count exceeds the smallest by 5−1=4.",
       "labels": [
         "sum of category counts",
         "largest minus smallest count"
       ],
       "answers": [
-        "9",
-        "2"
+        "8",
+        "4"
       ]
     },
     "application": {
       "kind": "select",
-      "prompt": "Category counts are 4, 2, 6, 3. Select true statements about category counts.",
+      "prompt": "Category counts are 4, 2, 6. Select true statements about category counts.",
       "hint": "Compare counts and check claimed totals.",
-      "explanation": "The total is 15, six is largest, and four exceeds two by two.",
+      "explanation": "The total is 12, six is largest, and four exceeds two by two.",
       "cards": [
-        "The total is 15",
+        "The total is 12",
         "The largest category has 6",
         "4 is two more than 2",
-        "3 is greater than 6"
+        "2 is greater than 6"
       ],
       "answer": [
         0,
@@ -3352,22 +3230,22 @@
     },
     "retention": {
       "kind": "bars",
-      "prompt": "Build a bar graph from these counts: cats=2, dogs=4, birds=3.",
+      "prompt": "Build a bar graph from these counts: cats=4, dogs=1, birds=3.",
       "hint": "Keep one unit per item.",
-      "explanation": "Bars encode 2, 4, and 3.",
+      "explanation": "Bars encode 4, 1, and 3.",
       "labels": [
         "cats",
         "dogs",
         "birds"
       ],
       "values": [
-        2,
         4,
+        1,
         3
       ],
       "maximum": 4
     },
-    "misconception": "Mixing units or comparing different measurable attributes can make a correct-looking number answer the wrong question.",
+    "misconception": "The total counts all observations; a difference compares two category counts rather than adding them.",
     "support_note": "The bar task represents supplied data in up to three categories; picture-graph icons and learner-generated measurements/class data are unavailable."
   },
   {
@@ -3646,38 +3524,38 @@
     "title": "Solve one- and two-step stories",
     "discover": "At the adventure supply station, a puzzle asks you to solve one- and two-step stories. Explore a small case first, then look for the rule that makes the next case work.",
     "teaching": [
-      "Represent the story or array before calculating; keep each step or row visible.",
-      "Use equal groups, inverse operations, or a mental strategy appropriate to the numbers.",
-      "Check the result by rebuilding the total or verifying that no object is left unpaired when testing evenness."
+      "Identify the starting amount, each change, and the unknown in the story.",
+      "For two changes, find the amount after the first change before using the second change.",
+      "Choose addition or subtraction for each change and check that all amounts remain sensible."
     ],
     "worked": "A team has 38 players, 16 arrive, then 9 leave: 38+16-9=45. The two changes follow the story order.",
     "guided": {
       "kind": "entry",
-      "prompt": "Solve each one- or two-step story.",
+      "prompt": "A museum has 26 shells, finds 12 more, then lends 9. Find the count after each change.",
       "labels": [
-        "32 stickers, 14 more, total",
-        "58 marbles, 16 given away, left"
+        "after finding",
+        "after lending"
       ],
       "answers": [
-        "46",
-        "42"
+        "38",
+        "29"
       ],
-      "hint": "Represent the change with addition or subtraction.",
-      "explanation": "The totals are 46 stickers and 42 marbles."
+      "hint": "First add the shells found; then subtract the shells lent.",
+      "explanation": "26 + 12 = 38; 38 - 9 = 29."
     },
     "independent": {
       "kind": "entry",
-      "prompt": "Find the missing start or change.",
+      "prompt": "Solve a new two-step situation.",
       "labels": [
-        "__ + 27 = 63",
-        "74 - __ = 29"
+        "28 tickets, 9 sold, then 15 added",
+        "26 shells, 18 found, then 7 used"
       ],
       "answers": [
-        "36",
-        "45"
+        "34",
+        "37"
       ],
-      "hint": "Use an inverse operation.",
-      "explanation": "The missing values are 36 and 45."
+      "hint": "Work out the first change before the second.",
+      "explanation": "28 - 9 + 15 = 34; 26 + 18 - 7 = 37."
     },
     "application": {
       "kind": "entry",
@@ -3960,61 +3838,45 @@
     ],
     "worked": "Ten groups of ten make one hundred: 10 tens=100 ones=1 hundred.",
     "guided": {
-      "kind": "tiles",
-      "prompt": "Show ten blue counters and six gold extra ones. Use BLUE for color 1, GOLD for color 2.",
-      "hint": "Keep the ten together and count extras.",
-      "explanation": "Sixteen is ten and six.",
-      "columns": 10,
-      "rows": 2,
-      "counts": [
-        10,
-        6
-      ]
+      "kind": "entry",
+      "prompt": "Complete the ten-and-hundred trades.",
+      "hint": "Each ten has ten ones. Ten tens make one hundred.",
+      "explanation": "Ten tens are 100 ones, and 100 ones make 10 tens.",
+      "labels": ["10 tens = __ ones", "100 ones = __ tens"],
+      "answers": ["100", "10"]
     },
     "independent": {
       "kind": "entry",
-      "prompt": "Write a place-value total.",
-      "hint": "Keep the named unit fixed.",
-      "explanation": "The answers show extra ones and total value.",
+      "prompt": "Complete the hundred-unit trades.",
+      "hint": "One hundred is the same amount as ten tens or one hundred ones.",
+      "explanation": "One hundred is 10 tens or 100 ones.",
       "labels": [
-        "14 = 10 + __",
-        "6 tens"
+        "__ tens = 1 hundred",
+        "1 hundred = __ ones"
       ],
       "answers": [
-        "4",
-        "60"
+        "10",
+        "100"
       ]
     },
     "application": {
-      "kind": "select",
-      "prompt": "Choose equivalent place-value descriptions.",
-      "hint": "Check groups of ten.",
-      "explanation": "The first, third, and fourth statements are true.",
-      "cards": [
-        "10 ones = 1 ten",
-        "12 ones = 1 ten",
-        "20 ones = 2 tens",
-        "10 tens = 1 hundred"
-      ],
-      "answer": [
-        0,
-        2,
-        3
-      ]
+      "kind": "entry",
+      "prompt": "A shop packs 10 bags of 10 seeds into one bundle. How many seeds are in the bundle?",
+      "hint": "Count ten groups of ten.",
+      "explanation": "Ten groups of ten are 100 seeds, or one hundred.",
+      "labels": ["seeds"],
+      "answers": ["100"]
     },
     "retention": {
-      "kind": "tiles",
-      "prompt": "Show ten rows of ten as one hundred. Use BLUE for color 1.",
-      "hint": "Each full row has ten cells.",
-      "explanation": "Ten groups of ten make one hundred.",
-      "columns": 10,
-      "rows": 10,
-      "counts": [
-        100
-      ]
+      "kind": "entry",
+      "prompt": "Complete the place-value trades.",
+      "hint": "Recall the number of ones and tens in one hundred.",
+      "explanation": "One hundred equals 100 ones and 10 tens.",
+      "labels": ["__ ones = 1 hundred", "1 hundred = __ tens"],
+      "answers": ["100", "10"]
     },
-    "misconception": "A digit's value depends on its place; do not treat a tens or hundreds digit as a count of single ones.",
-    "support_note": "This lesson assesses selected in-game examples only; finite exact-response interactions do not establish mastery of every context or subclause in the full grade-level expectation."
+    "misconception": "One hundred is not ten ones: it is ten groups of ten ones.",
+    "support_note": "Tasks check numerical trades and a grouping story; physical bundling and an unrestricted explanation are not assessed."
   },
   {
     "id": "2.NBT.A.1b",
@@ -4312,51 +4174,51 @@
     "title": "Add and subtract within one hundred",
     "discover": "At the number-bundling station, a puzzle asks you to add and subtract within one hundred. Explore a small case first, then look for the rule that makes the next case work.",
     "teaching": [
-      "Separate hundreds, tens, and ones before applying the operation.",
-      "Regroup a place only by exchanging equal value, such as ten ones for one ten.",
-      "Check the written result with the inverse operation or a place-value estimate."
+      "Separate tens and ones to add or subtract within 100.",
+      "When the ones make ten or more, trade ten ones for a ten; when there are not enough ones to subtract, trade a ten for ten ones.",
+      "Choose a place-value or mental strategy and check your result with the inverse operation."
     ],
     "worked": "For 63-28, subtract 20 to get 43, then 8 to get 35; check with 35+28=63.",
     "guided": {
       "kind": "entry",
       "prompt": "Solve these expressions.",
-      "hint": "Track the operation sign and choose a strategy.",
-      "explanation": "Check with an inverse fact.",
+      "hint": "For addition, combine tens and ones; trade ten ones for a ten. For subtraction, trade a ten when needed.",
+      "explanation": "52 + 29 = 81; 61 - 27 = 34. Regroup ten ones as one ten, or trade one ten for ten ones.",
       "labels": [
-        "63 - 23",
-        "86 - 22"
+        "52 + 29",
+        "61 - 27"
       ],
       "answers": [
-        "40",
-        "64"
+        "81",
+        "34"
       ]
     },
     "independent": {
       "kind": "entry",
-      "prompt": "Find the unknown in each equation.",
-      "hint": "Use the related operation.",
-      "explanation": "The missing values balance the equations.",
+      "prompt": "Solve a new pair of facts.",
+      "hint": "Keep track of tens and ones, and trade one ten when needed.",
+      "explanation": "38 + 45 = 83 and 72 - 36 = 36.",
       "labels": [
-        "12 + __ = 16",
-        "18 - __ = 13"
+        "38 + 45",
+        "72 - 36"
       ],
       "answers": [
-        "4",
-        "5"
+        "83",
+        "36"
       ]
     },
     "application": {
       "kind": "entry",
-      "prompt": "Solve a new pair of facts.",
-      "hint": "Use place-value parts or count on/back.",
-      "explanation": "Check with the inverse.",
+      "prompt": "Solve each one- or two-step story.",
+      "hint": "Add the new stickers; subtract the marbles given away.",
+      "explanation": "48 + 27 = 75 stickers, and 63 - 26 = 37 marbles.",
       "labels": [
-        "40 + 23",
-        "64 + 22"
+        "48 stickers, 27 more, total",
+        "63 marbles, 26 given away, left"
       ],
       "answers": [
-        "63",
-        "86"
+        "75",
+        "37"
       ]
     },
     "retention": {
@@ -4373,8 +4235,8 @@
       "hint": "Split tens and ones, then check with the inverse.",
       "explanation": "The difference is 38 and the sum is 73."
     },
-    "misconception": "A digit's value depends on its place; do not treat a tens or hundreds digit as a count of single ones.",
-    "support_note": "This lesson assesses selected in-game examples only; finite exact-response interactions do not establish mastery of every context or subclause in the full grade-level expectation."
+    "misconception": "Trading a ten for ten ones does not change the amount; subtracting the ones without the trade can give the wrong difference.",
+    "support_note": "The tasks sample calculations within 100 but do not establish fluency across all facts or assess a learner's chosen mental strategy."
   },
   {
     "id": "2.NBT.B.6",
@@ -4552,7 +4414,7 @@
         "448",
         "338"
       ],
-      "hint": "Change only the named place.",
+      "hint": "Add or subtract the named unit; regroup if the change crosses a hundred.",
       "explanation": "The hundreds digit changes in the first; tens in the second."
     },
     "independent": {
@@ -4594,7 +4456,7 @@
         "712",
         "471"
       ],
-      "hint": "Keep all other places unchanged.",
+      "hint": "Add or subtract the named unit, and regroup if needed.",
       "explanation": "The results are 712 and 471."
     },
     "misconception": "A digit's value depends on its place; do not treat a tens or hundreds digit as a count of single ones.",
@@ -4771,9 +4633,9 @@
     "title": "Compare measurements in different units",
     "discover": "At the measuring station, a puzzle asks you to compare measurements in different units. Explore a small case first, then look for the rule that makes the next case work.",
     "teaching": [
-      "Choose a unit and tool whose scale matches the object or question.",
-      "Keep units consistent when combining or comparing lengths; represent distances from zero when using a number line.",
-      "For data or money, preserve each observation or coin value and check totals against the context."
+      "Measure the same object with equal units placed end to end without gaps or overlaps.",
+      "A larger unit covers more of the object, so fewer units are needed for the same length.",
+      "Compare both counts for the same object; changing the unit does not change the object's length."
     ],
     "worked": "A 15 cm strip spans fifteen 1-cm units or five 3-cm units; the larger unit gives the smaller count.",
     "guided": {
@@ -4787,7 +4649,7 @@
         "12",
         "4"
       ],
-      "hint": "Divide the fixed length by each unit size.",
+      "hint": "Count how many equal units fit end to end along the same strip.",
       "explanation": "The shorter unit gives 12 units; the larger gives 4."
     },
     "independent": {
@@ -4806,34 +4668,34 @@
     },
     "application": {
       "kind": "entry",
-      "prompt": "Find how many units span each strip.",
+      "prompt": "A banner is 20 cm long. Find how many units span the same banner.",
       "labels": [
         "20 cm in 5 cm units",
-        "16 cm in 4 cm units"
+        "20 cm in 2 cm units"
       ],
       "answers": [
         "4",
-        "4"
+        "10"
       ],
-      "hint": "Use the same object length and divide by the chosen unit.",
-      "explanation": "Each strip spans four selected units."
+      "hint": "Count how many of each unit fit along the same banner.",
+      "explanation": "The same strip spans four 5-cm units or ten 2-cm units."
     },
     "retention": {
       "kind": "entry",
       "prompt": "Find unit counts for a different length.",
       "labels": [
-        "15 cm in 1 cm units",
-        "15 cm in 3 cm units"
+        "24 cm in 3 cm units",
+        "24 cm in 6 cm units"
       ],
       "answers": [
-        "15",
-        "5"
+        "8",
+        "4"
       ],
       "hint": "Compare the counts for a small and larger unit.",
       "explanation": "The smaller unit gives the larger count."
     },
-    "misconception": "Mixing units or comparing different measurable attributes can make a correct-looking number answer the wrong question.",
-    "support_note": "Both measurements are supplied; physically repeating two unit sizes against an object is unavailable. Tasks assess the unit-size relationship through equal whole-number conversions."
+    "misconception": "The same object does not get longer when the count increases: smaller units require more repetitions.",
+    "support_note": "The object's length and unit sizes are supplied; physically repeating two unit sizes against an object is unavailable. Tasks assess the unit-size relationship through equal whole-number conversions."
   },
   {
     "id": "2.MD.A.3",
@@ -4927,73 +4789,45 @@
     "title": "Find a length difference",
     "discover": "At the measuring station, a puzzle asks you to find a length difference. Explore a small case first, then look for the rule that makes the next case work.",
     "teaching": [
-      "Choose a unit and tool whose scale matches the object or question.",
-      "Keep units consistent when combining or comparing lengths; represent distances from zero when using a number line.",
-      "For data or money, preserve each observation or coin value and check totals against the context."
+      "Measure both objects using the same length unit, such as centimeters or inches.",
+      "To find how much longer one object is, subtract the shorter measurement from the longer measurement.",
+      "The difference uses the same unit as the two measurements. Check by adding it to the shorter length."
     ],
     "worked": "A 17 cm stick is 5 cm longer than a 12 cm stick because 17-12=5.",
     "guided": {
       "kind": "entry",
-      "prompt": "Solve using matching length units.",
-      "hint": "Keep the unit the same.",
-      "explanation": "Add joined lengths; subtract to compare.",
-      "labels": [
-        "7 units + 4 units",
-        "12 units - 5 units"
-      ],
-      "answers": [
-        "11",
-        "7"
-      ]
+      "prompt": "A pencil is 15 cm long. A crayon is 9 cm long. How many cm longer is the pencil?",
+      "hint": "Subtract the shorter length, 9 cm, from 15 cm.",
+      "explanation": "15 - 9 = 6, so the pencil is 6 cm longer.",
+      "labels": ["cm"],
+      "answers": ["6"]
     },
     "independent": {
-      "kind": "select",
-      "prompt": "Select each tool long enough to span the stated length in one placement.",
-      "hint": "Compare the tool length with the object length.",
-      "explanation": "The first two tools are at least as long as the stated lengths.",
-      "cards": [
-        "30 cm ruler: 20 cm book",
-        "1 m meter stick: 1 m wall section",
-        "10 cm ruler: 20 cm pencil",
-        "1 ft ruler: 3 ft board"
-      ],
-      "answer": [
-        0,
-        1
-      ]
+      "kind": "entry",
+      "prompt": "A stick is 24 cm long. A straw is 16 cm long. How many cm longer is the stick?",
+      "hint": "Compare the lengths in centimeters by subtracting.",
+      "explanation": "24 - 16 = 8, so the stick is 8 cm longer.",
+      "labels": ["cm"],
+      "answers": ["8"]
     },
     "application": {
       "kind": "entry",
-      "prompt": "Find combined or compared lengths.",
-      "hint": "Add joined lengths; subtract to compare.",
-      "explanation": "The results are 9 cm and 6 inches.",
-      "labels": [
-        "6 cm + 3 cm",
-        "14 inches - 8 inches"
-      ],
-      "answers": [
-        "9",
-        "6"
-      ]
+      "prompt": "A red ribbon is 34 inches long. A blue ribbon is 18 inches long. How many inches longer is the red ribbon?",
+      "hint": "Find the extra length of the red ribbon compared with the blue ribbon.",
+      "explanation": "34 - 18 = 16, so the red ribbon is 16 inches longer.",
+      "labels": ["inches"],
+      "answers": ["16"]
     },
     "retention": {
-      "kind": "order",
-      "prompt": "Order lengths from shortest to longest.",
-      "hint": "All use centimeters.",
-      "explanation": "Nine, thirteen, then eighteen.",
-      "cards": [
-        "18 cm",
-        "9 cm",
-        "13 cm"
-      ],
-      "answer": [
-        1,
-        2,
-        0
-      ]
+      "kind": "entry",
+      "prompt": "A rope is 12 feet long. A cord is 5 feet long. How many feet longer is the rope?",
+      "hint": "Subtract the shorter length from the longer length.",
+      "explanation": "12 - 5 = 7, so the rope is 7 feet longer.",
+      "labels": ["feet"],
+      "answers": ["7"]
     },
-    "misconception": "Mixing units or comparing different measurable attributes can make a correct-looking number answer the wrong question.",
-    "support_note": "This lesson assesses selected in-game examples only; finite exact-response interactions do not establish mastery of every context or subclause in the full grade-level expectation."
+    "misconception": "The difference is not the longer length itself: it is the extra length left after comparing the shorter length.",
+    "support_note": "Learners compare supplied measurements; the game does not assess physically measuring the objects or an unrestricted explanation."
   },
   {
     "id": "2.MD.B.5",
@@ -5005,73 +4839,61 @@
     "title": "Solve length stories in one unit",
     "discover": "At the measuring station, a puzzle asks you to solve length stories in one unit. Explore a small case first, then look for the rule that makes the next case work.",
     "teaching": [
-      "Choose a unit and tool whose scale matches the object or question.",
-      "Keep units consistent when combining or comparing lengths; represent distances from zero when using a number line.",
-      "For data or money, preserve each observation or coin value and check totals against the context."
+      "Identify the lengths in the story and make sure they use the same unit.",
+      "Add lengths that are joined, or subtract a length that is removed or compared.",
+      "Check that the result makes sense and name its length unit."
     ],
     "worked": "A 24 cm ribbon joined to a 15 cm ribbon is 39 cm; matching units let us add directly.",
     "guided": {
       "kind": "entry",
-      "prompt": "Solve using matching length units.",
-      "hint": "Keep the unit the same.",
-      "explanation": "Add joined lengths; subtract to compare.",
+      "prompt": "A 14 cm ribbon is joined to a 6 cm ribbon. What is the combined length in cm?",
+      "hint": "Joined lengths are added; both are measured in centimeters.",
+      "explanation": "14+6=20 cm.",
       "labels": [
-        "7 units + 4 units",
-        "12 units - 5 units"
+        "centimeters"
       ],
       "answers": [
-        "11",
-        "7"
+        "20"
       ]
     },
     "independent": {
-      "kind": "select",
-      "prompt": "Select each tool long enough to span the stated length in one placement.",
-      "hint": "Compare the tool length with the object length.",
-      "explanation": "The first two tools are at least as long as the stated lengths.",
-      "cards": [
-        "30 cm ruler: 20 cm book",
-        "1 m meter stick: 1 m wall section",
-        "10 cm ruler: 20 cm pencil",
-        "1 ft ruler: 3 ft board"
+      "kind": "entry",
+      "prompt": "A 35 cm ribbon has 12 cm cut off. How much ribbon remains in cm?",
+      "hint": "The removed length is part of the starting length.",
+      "explanation": "35−12=23 cm.",
+      "labels": [
+        "centimeters"
       ],
-      "answer": [
-        0,
-        1
+      "answers": [
+        "23"
       ]
     },
     "application": {
       "kind": "entry",
-      "prompt": "Find combined or compared lengths.",
-      "hint": "Add joined lengths; subtract to compare.",
-      "explanation": "The results are 9 cm and 6 inches.",
+      "prompt": "A path is 28 m long and an extra 17 m is added. How long is the path in m?",
+      "hint": "Combine the old and added path lengths in meters.",
+      "explanation": "28+17=45 m.",
       "labels": [
-        "6 cm + 3 cm",
-        "14 inches - 8 inches"
+        "meters"
       ],
       "answers": [
-        "9",
-        "6"
+        "45"
       ]
     },
     "retention": {
-      "kind": "order",
-      "prompt": "Order lengths from shortest to longest.",
-      "hint": "All use centimeters.",
-      "explanation": "Nine, thirteen, then eighteen.",
-      "cards": [
-        "18 cm",
-        "9 cm",
-        "13 cm"
+      "kind": "entry",
+      "prompt": "A 43 cm rope is shortened by 16 cm. How long is the rope now in cm?",
+      "hint": "Decide whether the rope has grown or lost length.",
+      "explanation": "43−16=27 cm.",
+      "labels": [
+        "centimeters"
       ],
-      "answer": [
-        1,
-        2,
-        0
+      "answers": [
+        "27"
       ]
     },
-    "misconception": "Mixing units or comparing different measurable attributes can make a correct-looking number answer the wrong question.",
-    "support_note": "This lesson assesses selected in-game examples only; finite exact-response interactions do not establish mastery of every context or subclause in the full grade-level expectation."
+    "misconception": "Do not add a removed length to the original length; identify whether lengths are joined or taken away.",
+    "support_note": "The fixed tasks use supplied same-unit lengths; learners do not draw their own measurement models or equations."
   },
   {
     "id": "2.MD.B.6",
@@ -5309,9 +5131,9 @@
     "title": "Plot whole-unit measurements",
     "discover": "At the measuring station, a puzzle asks you to plot whole-unit measurements. Explore a small case first, then look for the rule that makes the next case work.",
     "teaching": [
-      "Choose a unit and tool whose scale matches the object or question.",
-      "Keep units consistent when combining or comparing lengths; represent distances from zero when using a number line.",
-      "For data or money, preserve each observation or coin value and check totals against the context."
+      "Measure lengths in the same whole unit and label a number line with that unit.",
+      "Place one mark above the value for each measured object. Stack marks when several objects have the same length.",
+      "Check that the number of marks equals the number of measurements."
     ],
     "worked": "Measurements 1, 3, 3, 6 make four observations; stack two distinct marks at x=3.",
     "guided": {
@@ -5331,51 +5153,36 @@
       ]
     },
     "independent": {
-      "kind": "entry",
-      "prompt": "The measured lengths are 2, 4, 4, 7, and 9 units. Count the objects and find how much longer the longest is than the shortest.",
-      "hint": "Count points, then subtract endpoints.",
-      "explanation": "Five measurements span seven units.",
-      "labels": [
-        "number of measurements",
-        "longest minus shortest units"
-      ],
-      "answers": [
-        "5",
-        "7"
-      ]
+      "kind": "dot_plot",
+      "prompt": "Make a line plot for lengths 1, 3, 3, 5, 8, and 8 units. Add one mark for each object.",
+      "hint": "Add one mark for every measurement, including repeats.",
+      "explanation": "There are six marks; two go at 3 and two at 8.",
+      "minimum": 0,
+      "maximum": 10,
+      "denominator": 1,
+      "values": ["1", "3", "3", "5", "8", "8"]
     },
     "application": {
-      "kind": "bars",
-      "prompt": "Build a bar graph from these counts: 2 units=1, 4 units=2, 7 units=1.",
-      "hint": "Bar height records repeated measurements.",
-      "explanation": "The counts are one, two, and one.",
-      "labels": [
-        "2 units",
-        "4 units",
-        "7 units"
-      ],
-      "values": [
-        1,
-        2,
-        1
-      ],
-      "maximum": 2
+      "kind": "dot_plot",
+      "prompt": "Make a line plot for ribbon lengths 3, 5, 5, 6, and 10 units. Add one mark for each object.",
+      "hint": "Use a separate mark for each ribbon, including both ribbons of length 5.",
+      "explanation": "The five ribbons need five marks, with two marks at 5.",
+      "minimum": 0,
+      "maximum": 10,
+      "denominator": 1,
+      "values": ["3", "5", "5", "6", "10"]
     },
     "retention": {
-      "kind": "entry",
-      "prompt": "The measured lengths are 2, 4, 4, and 7 units. Count objects of the requested lengths.",
-      "hint": "Count marks above each value.",
-      "explanation": "Two objects have length four; one has length two.",
-      "labels": [
-        "objects of length 4 units",
-        "objects of length 2 units"
-      ],
-      "answers": [
-        "2",
-        "1"
-      ]
+      "kind": "dot_plot",
+      "prompt": "Make a line plot for lengths 2, 2, 6, and 9 units. Add one mark for each object.",
+      "hint": "One object makes one mark; place repeated lengths at the same value.",
+      "explanation": "Four measurements make four marks, including two at 2.",
+      "minimum": 0,
+      "maximum": 10,
+      "denominator": 1,
+      "values": ["2", "2", "6", "9"]
     },
-    "misconception": "Mixing units or comparing different measurable attributes can make a correct-looking number answer the wrong question.",
+    "misconception": "Repeated lengths need repeated marks; one mark at a value does not represent every object with that length.",
     "support_note": "Children construct a line plot with repeated observations and interpret supplied length data. Measuring objects with an in-game ruler and arbitrary-scale plots are not yet assessed."
   },
   {
@@ -5388,9 +5195,9 @@
     "title": "Build and interpret category graphs",
     "discover": "At the measuring station, a puzzle asks you to build and interpret category graphs. Explore a small case first, then look for the rule that makes the next case work.",
     "teaching": [
-      "Choose a unit and tool whose scale matches the object or question.",
-      "Keep units consistent when combining or comparing lengths; represent distances from zero when using a number line.",
-      "For data or money, preserve each observation or coin value and check totals against the context."
+      "Give each category a label and draw one bar unit for each object counted in that category.",
+      "Read the end of each bar to find its category count; add category counts to find a total.",
+      "Compare category counts by subtracting to find how many more or fewer."
     ],
     "worked": "Counts 1, 5, and 3 total 9; the bar for five exceeds the bar for one by four.",
     "guided": {
@@ -5414,7 +5221,7 @@
     },
     "independent": {
       "kind": "entry",
-      "prompt": "Category counts are 4, 2, 6, 3. Find the total and the category difference.",
+      "prompt": "Category counts are 3, 5, 1, 4. Find the total and the category difference.",
       "hint": "Add for a total; subtract to compare.",
       "explanation": "The values follow from the listed counts.",
       "labels": [
@@ -5422,20 +5229,20 @@
         "largest minus smallest count"
       ],
       "answers": [
-        "15",
+        "13",
         "4"
       ]
     },
     "application": {
       "kind": "select",
-      "prompt": "Category counts are 4, 2, 6, 3. Select true statements about category counts.",
+      "prompt": "A garden club counts flowers in four colors. Category counts are 2, 7, 3, 5. Select true statements about category counts.",
       "hint": "Compare counts and check claimed totals.",
-      "explanation": "The total is 15, six is largest, and four exceeds two by two.",
+      "explanation": "The total is 17, seven is largest, and five exceeds three by two.",
       "cards": [
-        "The total is 15",
-        "The largest category has 6",
-        "4 is two more than 2",
-        "3 is greater than 6"
+        "The total is 17",
+        "The largest category has 7",
+        "5 is two more than 3",
+        "3 is greater than 7"
       ],
       "answer": [
         0,
@@ -5460,7 +5267,7 @@
       ],
       "maximum": 4
     },
-    "misconception": "Mixing units or comparing different measurable attributes can make a correct-looking number answer the wrong question.",
+    "misconception": "A bar's height shows one category's count, not the total of all categories.",
     "support_note": "Single-unit bar graphs and comparisons are supported. Picture-graph icons, learner-generated data collection, and free-response questions are not supported."
   },
   {

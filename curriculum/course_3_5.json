@@ -542,7 +542,7 @@
       "Compare consecutive terms to identify the repeated change or shape-building rule.",
       "Extend the rule one step at a time, then test any claimed feature against the rule itself."
     ],
-    "worked": "Starting at 5 and adding 4 gives 5, 9, 13, 17. The terms alternate odd/even because adding an even number preserves parity.",
+    "worked": "Starting at 5 and adding 4 gives 5, 9, 13, 17. Every term is odd because adding an even number preserves parity.",
     "guided": {
       "kind": "sequence",
       "prompt": "Start at 3 and add 5 through 28.",
@@ -1027,26 +1027,26 @@
     },
     "application": {
       "kind": "entry",
-      "prompt": "Are 4/8 and 1/2 equivalent? Enter yes or no.",
-      "hint": "Four eighths is half of eight eighths.",
-      "explanation": "Both name one half.",
+      "prompt": "Are 2/8 and 1/2 equivalent? Enter yes or no.",
+      "hint": "Compare both amounts on the same-sized whole.",
+      "explanation": "Two eighths is one fourth, which is less than one half.",
       "labels": [
         "answer"
       ],
       "answers": [
-        "yes"
+        "no"
       ]
     },
     "retention": {
       "kind": "entry",
-      "prompt": "Do 4/8 and 1/2 locate at the same point on the same whole? Enter yes or no.",
-      "hint": "Compare the fractions on one shared whole.",
-      "explanation": "Both name one half.",
+      "prompt": "Complete 2/6 = ?/3.",
+      "hint": "Group sixths in pairs on the same-sized whole.",
+      "explanation": "Two sixths equal one third.",
       "labels": [
-        "answer"
+        "numerator"
       ],
       "answers": [
-        "yes"
+        "1"
       ]
     },
     "misconception": "Do not change the whole or compare denominator size alone; equal partitions must represent equal-sized pieces.",
@@ -1080,14 +1080,14 @@
     },
     "independent": {
       "kind": "entry",
-      "prompt": "Complete 2/3 = ?/6.",
-      "hint": "Each third is two sixths.",
-      "explanation": "Two thirds is four sixths.",
+      "prompt": "Complete 1/3 = ?/6.",
+      "hint": "Split each third into two equal pieces.",
+      "explanation": "One third is two sixths.",
       "labels": [
         "numerator"
       ],
       "answers": [
-        "4"
+        "2"
       ]
     },
     "application": {
@@ -2234,10 +2234,10 @@
     "title": "Partition shapes into equal-area parts and name each part's area as a",
     "discover": "Partition shapes into equal-area parts and name each part's area as a. Begin with a concrete case, name the quantities and their relationship, then connect that reasoning to a second representation.",
     "teaching": [
-      "List side and angle attributes, then test which figure categories they satisfy.",
-      "A narrower category keeps the attributes of its broader categories; check proposed symmetry by matching reflected parts."
+      "Partition the whole into equal-area parts; parts can have different shapes and still have equal area.",
+      "If a whole is divided into n equal-area parts, each part has area 1/n of the whole."
     ],
-    "worked": "A square has four equal sides and four right angles, so it is a rectangle and a quadrilateral. Its narrower class keeps broader attributes.",
+    "worked": "Divide a rectangle into three equal-area strips. Each strip covers one of the three equal parts, so its area is 1/3 of the whole.",
     "guided": {
       "kind": "entry",
       "prompt": "A whole shape is split into 4 equal-area pieces. What fraction names one piece?",
@@ -2286,7 +2286,7 @@
         "1/6"
       ]
     },
-    "misconception": "A shape may belong to a smaller category and every category above it.",
+    "misconception": "The number of parts gives the denominator only when those parts have equal area.",
     "support_note": "The game checks finite supplied-response cases; it cannot fully assess freehand partitioning or drawing, physical measurement, or an open-ended geometric proof."
   },
   {
@@ -2316,15 +2316,19 @@
       ]
     },
     "independent": {
-      "kind": "entry",
-      "prompt": "A ribbon is 8 cm long; a second is 5 cm longer. Second length?",
-      "hint": "More than describes an added difference.",
-      "explanation": "8+5=13.",
-      "labels": [
-        "centimeters"
+      "kind": "select",
+      "prompt": "For the equation 4 * 6 = 24, select every matching comparison.",
+      "hint": "Read the product as a number of times one factor; do not confuse times as much with more than.",
+      "explanation": "24 is 4 times 6 and 6 times 4; 4 more than 6 is 10, and 6 is not 4 times 24.",
+      "cards": [
+        "24 is 4 times as much as 6",
+        "24 is 4 more than 6",
+        "24 is 6 times as much as 4",
+        "6 is 4 times as much as 24"
       ],
-      "answers": [
-        "13"
+      "answer": [
+        0,
+        2
       ]
     },
     "application": {
@@ -2361,63 +2365,64 @@
     "standards": [
       "4.OA.A.2"
     ],
-    "title": "Solve multiplicative-comparison word problems by multiplication or div",
-    "discover": "Solve multiplicative-comparison word problems by multiplication or div. Begin with a concrete case, name the quantities and their relationship, then connect that reasoning to a second representation.",
+    "title": "Solve multiplicative-comparison word problems",
+    "discover": "Compare quantities by how many times as much, then decide which quantity is unknown.",
     "teaching": [
-      "Identify what is known, what is asked, and which relation connects them before calculating.",
-      "Solve in story order; check the result with estimation, an inverse operation, or the meaning of any remainder."
+      "A multiplicative comparison relates two quantities by a factor: larger amount = factor × smaller amount.",
+      "Multiply to find the larger amount. Divide the larger amount by the factor to find the smaller amount, or divide by the smaller amount to find the factor.",
+      "Times as many describes multiplication; more than describes addition of a difference. Check the relationship in the story."
     ],
-    "worked": "A team has 4 packs of 9 tokens and spends 6: first 4×9=36, then 36−6=30 tokens remain. Each step matches the story.",
+    "worked": "A small box holds 5 pencils; a large box holds 3 times as many. The equation 3×5=15 gives 15 pencils. If it held 3 more instead, it would hold 5+3=8 pencils.",
     "guided": {
       "kind": "entry",
-      "prompt": "A club buys 5 packs of 8 markers and gives away 7. How many remain?",
-      "hint": "Find the starting total, then subtract.",
-      "explanation": "5×8−7=33.",
+      "prompt": "A banner is 4 times as long as a 6 cm strip. How long is the banner?",
+      "hint": "Use larger length = factor × smaller length.",
+      "explanation": "4×6=24 cm.",
       "labels": [
-        "markers"
+        "centimeters"
       ],
       "answers": [
-        "33"
+        "24"
       ]
     },
     "independent": {
       "kind": "entry",
-      "prompt": "A library has 6 shelves of 14 books, then receives 18. Total?",
-      "hint": "Multiply shelves, then add new books.",
-      "explanation": "6×14+18=102.",
+      "prompt": "A 35 cm ribbon is 5 times as long as a shorter ribbon. How long is the shorter ribbon?",
+      "hint": "The longer length is the factor times the shorter length.",
+      "explanation": "35÷5=7 cm; 5×7=35 cm.",
       "labels": [
-        "books"
+        "centimeters"
       ],
       "answers": [
-        "102"
+        "7"
       ]
     },
     "application": {
       "kind": "entry",
-      "prompt": "Cut 50 m of rope into 6 m lengths. Enter full lengths and remainder as “q r R”.",
-      "hint": "Divide, then interpret the remainder.",
-      "explanation": "50=6×8+2.",
+      "prompt": "A sapling is 3 meters tall and a tree is 21 meters tall. How many times as tall is the tree as the sapling?",
+      "hint": "Find the factor that multiplies the sapling's height to get the tree's height.",
+      "explanation": "21÷3=7, so the tree is 7 times as tall.",
       "labels": [
-        "lengths and remainder"
+        "factor"
       ],
       "answers": [
-        "8 r 2"
+        "7"
       ]
     },
     "retention": {
       "kind": "entry",
-      "prompt": "Pack 4 boxes of 15 oranges and sell 23. Remaining oranges?",
-      "hint": "Find packed amount before subtracting sales.",
-      "explanation": "4×15−23=37.",
+      "prompt": "A rope is 9 m long. Another rope is 4 times as long. How long is the other rope?",
+      "hint": "Compare the lengths using a multiplication relationship.",
+      "explanation": "9×4=36 m.",
       "labels": [
-        "oranges"
+        "meters"
       ],
       "answers": [
-        "37"
+        "36"
       ]
     },
-    "misconception": "Do not choose an operation from a keyword alone; identify the quantities and how they relate.",
-    "support_note": "The game assesses finite in-game responses; it cannot fully assess unrestricted written explanations, learner-generated models, or open-ended proof."
+    "misconception": "A factor compares quantities by multiplication; it is not the number to add for a more-than comparison.",
+    "support_note": "The fixed tasks sample whole-number comparisons and numeric answers; learners cannot submit their own comparison diagram or unknown-number equation here."
   },
   {
     "id": "4.OA.A.3",
@@ -2563,7 +2568,7 @@
       "Compare consecutive terms to identify the repeated change or shape-building rule.",
       "Extend the rule one step at a time, then test any claimed feature against the rule itself."
     ],
-    "worked": "Starting at 5 and adding 4 gives 5, 9, 13, 17. The terms alternate odd/even because adding an even number preserves parity.",
+    "worked": "Starting at 5 and adding 4 gives 5, 9, 13, 17. Every term is odd because adding an even number preserves parity.",
     "guided": {
       "kind": "sequence",
       "prompt": "Start at 3 and add 5 through 28.",
@@ -3572,14 +3577,14 @@
     },
     "independent": {
       "kind": "entry",
-      "prompt": "Each serving uses 2/5 cup. Amount for 3 servings?",
-      "hint": "Count three groups of two fifths.",
-      "explanation": "3×2/5=6/5.",
+      "prompt": "Each serving uses 2/5 cup. Amount for 4 servings?",
+      "hint": "Count four groups of two fifths.",
+      "explanation": "4×2/5=8/5.",
       "labels": [
         "cups"
       ],
       "answers": [
-        "6/5"
+        "8/5"
       ]
     },
     "application": {
@@ -4553,10 +4558,11 @@
     "title": "Recognize symmetry as matching halves across a line",
     "discover": "Recognize symmetry as matching halves across a line. Begin with a concrete case, name the quantities and their relationship, then connect that reasoning to a second representation.",
     "teaching": [
-      "List side and angle attributes, then test which figure categories they satisfy.",
-      "A narrower category keeps the attributes of its broader categories; check proposed symmetry by matching reflected parts."
+      "A line of symmetry divides a figure into two parts that match when reflected across that line.",
+      "Imagine folding the figure on the line: every point on one side must meet its partner on the other side.",
+      "Test different possible lines; some shapes have more than one line of symmetry."
     ],
-    "worked": "A square has four equal sides and four right angles, so it is a rectangle and a quadrilateral. Its narrower class keeps broader attributes.",
+    "worked": "A non-equilateral isosceles triangle has one symmetry line from the top vertex to the midpoint of its base; folding there matches its two halves.",
     "guided": {
       "kind": "entry",
       "prompt": "A square has how many lines of symmetry?",
@@ -4605,7 +4611,7 @@
         "3"
       ]
     },
-    "misconception": "A shape may belong to a smaller category and every category above it.",
+    "misconception": "A line that crosses a figure is not necessarily a symmetry line; both sides must match when reflected.",
     "support_note": "The game checks finite supplied-response cases; it cannot fully assess freehand partitioning or drawing, physical measurement, or an open-ended geometric proof."
   },
   {
@@ -4970,11 +4976,11 @@
       "5.NBT.A.3a"
     ],
     "title": "Read and write decimals through thousandths as numerals",
-    "discover": "Read and write decimals through thousandths as numerals. Begin with a concrete case, name the quantities and their relationship, then connect that reasoning to a second representation.",
+    "discover": "A trail sign gives a distance in words. How can place value help you write the same distance as a decimal?",
     "teaching": [
-      "Name each digit’s place before writing or comparing; zeros can preserve a place.",
-      "Compare or operate from aligned place values, using zeros as placeholders only.",
-      "Read and write decimal place values through thousandths."
+      "The first three places to the right of the decimal point are tenths, hundredths, and thousandths.",
+      "A number name gives the whole-number part and the fractional part: 'six and twenty-five thousandths' means 6 plus 25/1000.",
+      "Use zero placeholders so every digit is in its named place: 25 thousandths is 0.025."
     ],
     "worked": "The decimal 4.263 is 4 ones + 2 tenths + 6 hundredths + 3 thousandths, or 4+0.2+0.06+0.003.",
     "guided": {
@@ -4993,7 +4999,7 @@
       "kind": "entry",
       "prompt": "Write “six and twenty-five thousandths” as a decimal.",
       "answer_formats": ["decimal"],
-      "hint": "Twenty-five thousandths is 0.025.",
+      "hint": "Locate the thousandths place and use zeros as placeholders where needed.",
       "explanation": "6+0.025=6.025.",
       "labels": [
         "decimal"
@@ -5004,30 +5010,32 @@
     },
     "application": {
       "kind": "entry",
-      "prompt": "Compare 0.318 and 0.32 using <, >, or =.",
-      "hint": "Write 0.32 as 0.320.",
-      "explanation": "318 thousandths is less than 320.",
-      "labels": [
-        "symbol"
-      ],
-      "answers": [
-        "<"
-      ]
-    },
-    "retention": {
-      "kind": "entry",
-      "prompt": "Round 4.375 to the nearest hundredth.",
-      "hint": "Use thousandths digit to decide.",
-      "explanation": "Seven thousandths raises 4.37 to 4.38.",
+      "prompt": "A trail sign lists the distance as “two and eight hundredths” kilometers. Write this distance as a decimal.",
+      "answer_formats": ["decimal"],
+      "hint": "Write 2 ones and 8 hundredths; use a placeholder in the tenths place.",
+      "explanation": "Eight hundredths is 0.08, so the distance is 2.08 kilometers.",
       "labels": [
         "decimal"
       ],
       "answers": [
-        "4.38"
+        "2.08"
       ]
     },
-    "misconception": "Compare equal place values; a longer decimal is not automatically larger.",
-    "support_note": "The game assesses finite in-game responses; it cannot fully assess unrestricted written explanations, learner-generated models, or open-ended proof."
+    "retention": {
+      "kind": "entry",
+      "prompt": "Write “three and forty-seven thousandths” as a decimal.",
+      "answer_formats": ["decimal"],
+      "hint": "Place 47 in the thousandths part, using a zero where needed.",
+      "explanation": "Three plus 47/1000 is 3.047.",
+      "labels": [
+        "decimal"
+      ],
+      "answers": [
+        "3.047"
+      ]
+    },
+    "misconception": "Forty-seven thousandths is 0.047, not 0.47: the last digit must be in the thousandths place.",
+    "support_note": "The guided expanded-form response is checked for numerical equivalence, not the required structure. Number-name writing and independently constructed expanded forms are not fully assessed."
   },
   {
     "id": "5.NBT.A.3b",

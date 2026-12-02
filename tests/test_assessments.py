@@ -13,7 +13,7 @@ from curriculum.assessments import (
     BINDINGS, PARAMETER_STAGES, binding_for, build, choose, mathematical_key, parameter_pool, source_fingerprint,
 )
 from curriculum.assessment_validation import validate
-from curriculum.course import Response, check, load_course
+from curriculum.course import Response, Task, check, load_course
 from curriculum.quality import validate_generated, witness, witness_is_constructible
 from learner_intelligence import LearnerIntelligence
 from learning import LearnerProfile
@@ -192,12 +192,23 @@ class FreshAssessmentTests(unittest.TestCase):
 
     def test_counting_prompt_revision_invalidates_fresh_evidence_and_retains_exposure(self):
         lesson = self.lessons["K.CC.A.2"]
-        legacy = replace(lesson,
-                         guided=replace(lesson.guided, prompt="Continue counting from the displayed start."),
-                         independent=replace(lesson.independent, prompt="Continue by ones from a different start."))
-        original = replace(BINDINGS[lesson.id], source=source_fingerprint(legacy))
+        old_retention = Task.from_data({
+            "kind": "tiles", "prompt": "Paint exactly 13 counters in the grid. Use BLUE for color 1.",
+            "hint": "Count each blue square once.", "explanation": "Thirteen squares represent thirteen counters.",
+            "columns": 5, "rows": 4, "counts": [13],
+        })
+        previous = replace(lesson, retention=old_retention,
+                           misconception="Counting a group twice, skipping an object, or restarting at one can change the recorded result; keep one-to-one count and use the final count.")
+        legacy = replace(previous,
+                         guided=replace(previous.guided, prompt="Continue counting from the displayed start."),
+                         independent=replace(previous.independent, prompt="Continue by ones from a different start."))
+        original = replace(BINDINGS[lesson.id], source=source_fingerprint(legacy),
+                           excluded=((43,), (37,), (91,), (48,), (79,)))
         self.assertEqual(original.source, "35405ee8fb9fc998686999802f11fd95d06e9c6f150a960ac5f3798903d173a3")
+        self.assertEqual(source_fingerprint(previous), "7c6a8fc1e69864f78c16f691255d0ce6ed57141cf2203e26ef322343e01e691c")
         self.assertIsNone(binding_for(legacy))
+        self.assertIsNone(binding_for(previous))
+        self.assertNotIn((67,), parameter_pool(lesson.id))
         progress = CourseProgress()
         with patch.dict(BINDINGS, {lesson.id: original}):
             old_form = progress.offer(legacy, "independent", now=1000, rng=random.Random(3))
@@ -209,6 +220,43 @@ class FreshAssessmentTests(unittest.TestCase):
         self.assertIsNotNone(new_form)
         assert new_form is not None
         self.assertNotEqual(old_form.mathematical_key, new_form.mathematical_key)
+
+    def test_grade_two_regrouping_revision_invalidates_old_fresh_evidence(self):
+        lesson = self.lessons["2.NBT.B.5"]
+        previous = replace(
+            lesson,
+            teaching=("Separate hundreds, tens, and ones before applying the operation.",
+                      "Regroup a place only by exchanging equal value, such as ten ones for one ten.",
+                      "Check the written result with the inverse operation or a place-value estimate."),
+            guided=replace(lesson.guided, hint="Track the operation sign and choose a strategy.",
+                           explanation="Check with an inverse fact.", labels=("63 - 23", "86 - 22"),
+                           answers=("40", "64")),
+            independent=replace(lesson.independent, prompt="Find the unknown in each equation.",
+                                hint="Use the related operation.", explanation="The missing values balance the equations.",
+                                labels=("12 + __ = 16", "18 - __ = 13"), answers=("4", "5")),
+            application=replace(lesson.application, prompt="Solve a new pair of facts.",
+                                hint="Use place-value parts or count on/back.", explanation="Check with the inverse.",
+                                labels=("40 + 23", "64 + 22"), answers=("63", "86")),
+            misconception="A digit's value depends on its place; do not treat a tens or hundreds digit as a count of single ones.",
+            support_note="This lesson assesses selected in-game examples only; finite exact-response interactions do not establish mastery of every context or subclause in the full grade-level expectation.")
+        old_excluded = ((1,63,28),(1,63,23),(1,86,22),(0,12,4),(1,18,5),(0,40,23),(0,64,22),(1,76,38),(0,47,26))
+        original = replace(BINDINGS[lesson.id], source=source_fingerprint(previous), excluded=old_excluded)
+        self.assertEqual(original.source, "b6ba958c5efd933e4a797561f2a47b3221ace2d8137716a24f5758afedfaa522")
+        self.assertIsNone(binding_for(previous))
+        progress = CourseProgress()
+        with patch.dict(BINDINGS, {lesson.id: original}):
+            old_form = progress.offer(previous, "independent", now=1000, rng=random.Random(3))
+            self.assertIsNotNone(old_form)
+            assert old_form is not None
+            progress.record(previous, "independent", True, witness(old_form.task), now=1001, instance=old_form)
+        self.assertIsNone(progress.evidence(lesson, "independent"))
+        new_form = progress.offer(lesson, "independent", now=1002, rng=random.Random(3))
+        self.assertIsNotNone(new_form)
+        assert new_form is not None
+        self.assertNotEqual(old_form.mathematical_key, new_form.mathematical_key)
+        pool = {mathematical_key("binary", p) for p in parameter_pool(lesson.id)}
+        for example in ((0,52,29),(1,61,27),(0,38,45),(1,72,36),(0,48,27),(1,63,26)):
+            self.assertNotIn(mathematical_key("binary", example), pool)
 
     def test_tens_row_revisions_invalidate_fresh_evidence_and_retain_exposure(self):
         cases = (

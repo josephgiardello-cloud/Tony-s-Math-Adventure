@@ -2261,13 +2261,15 @@ def _validate_bar_counts(task: Task) -> Check | None:
 def _validate_category_questions(task: Task) -> Check | None:
     prompt = task.prompt
     entry = re.fullmatch(rf"Category counts are ({_LIST})\. Find the total and the category difference\.", prompt)
-    selection = re.fullmatch(rf"Category counts are ({_LIST})\. Select true statements about category counts\.", prompt)
+    selection = re.fullmatch(rf"(?:A garden club counts flowers in four colors\. )?Category counts are ({_LIST})\. Select true statements about category counts\.", prompt)
     match = entry or selection
     if not match:
         return None
     try:
         values = _numbers(match[1])
         if len(values) > 40 or any(value < 0 or value.denominator != 1 for value in values):
+            return None
+        if prompt.startswith("A garden club counts flowers in four colors.") and len(values) != 4:
             return None
         if entry:
             if task.labels != ("sum of category counts", "largest minus smallest count"):
@@ -2354,6 +2356,304 @@ def _validate_place_value_strategy_selection(task: Task) -> Check | None:
             expected.add(index)
     return Check("place_value_strategy_selection", len(task.answer) == len(expected) and set(task.answer) == expected,
                  f"Independent evaluation selects card indices {sorted(expected)}.")
+
+
+def _validate_make_ten_story(task: Task) -> Check | None:
+    match = re.fullmatch(
+        r"A party needs 10 lanterns and has (\d+)\. How many more lanterns are needed\?", task.prompt)
+    if not match:
+        return None
+    known = int(match[1])
+    if not 1 <= known <= 9:
+        return None
+    if task.labels != ("lanterns",):
+        return Check("make_ten_story", False, "The field must request the number of lanterns.")
+    return _numeric_answers(task, (Fraction(10 - known),), "make_ten_story")
+
+
+def _validate_two_step_scaffold(task: Task) -> Check | None:
+    match = re.fullmatch(
+        r"A museum has (\d+) shells, finds (\d+) more, then lends (\d+)\. Find the count after each change\.",
+        task.prompt)
+    if not match:
+        return None
+    start, found, lent = map(int, match.groups())
+    after_finding = start + found
+    if after_finding > 100 or lent > after_finding:
+        return None
+    if task.labels != ("after finding", "after lending"):
+        return Check("two_step_scaffold", False, "The fields must request both intermediate and final counts.")
+    return _numeric_answers(task, (Fraction(after_finding), Fraction(after_finding - lent)), "two_step_scaffold")
+
+
+def _validate_subtraction_as_addition(task: Task) -> Check | None:
+    prompts = {"Use addition to find each subtraction result.", "Find each difference using its related addition.",
+               "Connect each subtraction to a missing addend."}
+    if task.prompt in prompts:
+        results: list[Fraction] = []
+        for label in task.labels:
+            match = re.fullmatch(r"(\d+) - (\d+): (\d+) \+ __ = (\d+)", label)
+            if not match:
+                return None
+            whole, part, addend, total = map(int, match.groups())
+            if part != addend or whole != total or not 0 <= part <= whole <= 20:
+                return None
+            results.append(Fraction(whole - part))
+        return _numeric_answers(task, tuple(results), "subtraction_as_addition")
+    story = re.fullmatch(
+        r"A library had (\d+) books and (\d+) remain on the shelf\. How many books were borrowed\? "
+        r"Use (\d+) \+ __ = (\d+)\.", task.prompt)
+    if story:
+        whole, remaining, addend, total = map(int, story.groups())
+        if remaining != addend or whole != total or not 0 <= remaining <= whole <= 20:
+            return None
+        if task.labels != ("borrowed books",):
+            return Check("subtraction_as_addition", False, "The field must request the borrowed books.")
+        return _numeric_answers(task, (Fraction(whole - remaining),), "subtraction_as_addition")
+    return None
+
+
+def _validate_place_value_trades(task: Task) -> Check | None:
+    prompts = {"Complete the ten-and-hundred trades.", "Complete the hundred-unit trades.",
+               "Complete the place-value trades."}
+    if task.prompt in prompts:
+        results: list[Fraction] = []
+        units = {"ones": 1, "ten": 10, "tens": 10, "hundred": 100, "hundreds": 100}
+        for label in task.labels:
+            match = re.fullmatch(r"(\d+|__) (ones|tens?|hundreds?) = (\d+|__) (ones|tens?|hundreds?)", label)
+            if not match or (match[1] == "__") == (match[3] == "__"):
+                return None
+            known = int(match[3] if match[1] == "__" else match[1])
+            known_unit = units[match[4] if match[1] == "__" else match[2]]
+            target_unit = units[match[2] if match[1] == "__" else match[4]]
+            result = Fraction(known * known_unit, target_unit)
+            if known > 1000 or result.denominator != 1 or result > 1000:
+                return None
+            results.append(result)
+        return _numeric_answers(task, tuple(results), "place_value_trades")
+    gardener = re.fullmatch(
+        r"A gardener packs (\d+) seeds into one full ten and extra ones\. How many extra ones are there\?",
+        task.prompt)
+    if gardener:
+        total = int(gardener[1])
+        if not 11 <= total <= 19:
+            return None
+        if task.labels != ("extra ones",):
+            return Check("teen_extra_ones", False, "The field must request the extra ones.")
+        return _numeric_answers(task, (Fraction(total - 10),), "teen_extra_ones")
+    shop = re.fullmatch(
+        r"A shop packs (\d+) bags of (\d+) seeds into one bundle\. How many seeds are in the bundle\?",
+        task.prompt)
+    if shop:
+        bags, per_bag = map(int, shop.groups())
+        if not 1 <= bags <= 10 or not 1 <= per_bag <= 10:
+            return None
+        if task.labels != ("seeds",):
+            return Check("bundled_tens_story", False, "The field must request the number of seeds.")
+        return _numeric_answers(task, (Fraction(bags * per_bag),), "bundled_tens_story")
+    return None
+
+
+def _validate_length_difference_story(task: Task) -> Check | None:
+    match = re.fullmatch(
+        r"A ([a-z ]+) is (\d+) (cm|inches|feet|meters) long\. "
+        r"A ([a-z ]+) is (\d+) (cm|inches|feet|meters) long\. "
+        r"How many (cm|inches|feet|meters) longer is the ([a-z ]+)\?", task.prompt)
+    if not match:
+        return None
+    first, first_length, first_unit, second, second_length, second_unit, unit, named = match.groups()
+    long_length, short_length = int(first_length), int(second_length)
+    if (first == second or named != first or first_unit != second_unit or first_unit != unit
+            or not 0 < short_length < long_length <= 100):
+        return None
+    if task.labels != (unit,):
+        return Check("length_difference_story", False, "The response field must identify the stated length unit.")
+    return _numeric_answers(task, (Fraction(long_length - short_length),), "length_difference_story")
+
+
+def _validate_counting_collections(task: Task) -> Check | None:
+    labels = {
+        "Count the dots in the rows. Write the number as a numeral.": "objects",
+        "Each dot is a firefly in the clearing. Count them and write the number as a numeral.": "fireflies",
+        "Count this different collection of dots. Write the number as a numeral.": "objects",
+    }
+    if task.prompt not in labels:
+        return None
+    collection = task.collection
+    if (not collection or len(collection) > 5 or not 1 <= len(collection[0]) <= 8
+            or any(len(row) != len(collection[0]) or not re.fullmatch(r"[x.]+", row)
+                   for row in collection)):
+        return None
+    count = sum(row.count("x") for row in collection)
+    if not 1 <= count <= (10 if labels[task.prompt] == "fireflies" else 20):
+        return None
+    if task.labels != (labels[task.prompt],) or task.answer_formats != ("numeral",):
+        return Check("counting_collection", False, "The field must request the named objects as a numeral.")
+    return _numeric_answers(task, (Fraction(count),), "counting_collection")
+
+
+def _validate_final_count(task: Task) -> Check | None:
+    prompt = task.prompt
+    if prompt == "Each set was counted once. Write how many objects are in each set.":
+        counts = []
+        for label in task.labels:
+            match = re.fullmatch(r"last count: (\d+)", label)
+            if not match or not 1 <= int(match[1]) <= 20:
+                return None
+            counts.append(Fraction(int(match[1])))
+        return _numeric_answers(task, tuple(counts), "final_count")
+    match = re.fullmatch(
+        r"A child counts every (shell|button) once and ends at (\d+)\. "
+        r"(?:How many (shells|buttons) are in the set\?|"
+        r"The shells are rearranged without adding or removing any\. How many shells are there now\?)", prompt)
+    if not match or not 1 <= int(match[2]) <= 20:
+        return None
+    plural = {"shell": "shells", "button": "buttons"}[match[1]]
+    if (match[3] is not None and match[3] != plural) or (match[3] is None and match[1] != "shell"):
+        return None
+    if task.labels != (plural,):
+        return Check("final_count", False, "The response field must name the objects counted.")
+    return _numeric_answers(task, (Fraction(int(match[2])),), "final_count")
+
+
+def _validate_collection_numerals(task: Task) -> Check | None:
+    if task.prompt == "Count the objects in each tray. Write the numerals.":
+        counts = []
+        for label in task.labels:
+            if label == "empty tray":
+                counts.append(0)
+                continue
+            match = re.fullmatch(r"\[([a-z]+)\](?: \[\1\]){0,19}", label)
+            if match is None:
+                return None
+            counts.append(len(label.split()))
+    else:
+        match = re.fullmatch(
+            r"Count the (seeds|shells) in this (?:garden|beach) tray: "
+            r"((?:\[(?:seed|shell)\](?: |(?=\.)))+)\. Write the number as a numeral\.", task.prompt)
+        if match is None:
+            return None
+        token = {"seeds": "[seed]", "shells": "[shell]"}[match[1]]
+        items = match[2].split()
+        if not 1 <= len(items) <= 20 or any(item != token for item in items):
+            return None
+        if task.labels != ("numeral",):
+            return Check("collection_numerals", False, "The field must request a numeral.")
+        counts = [len(items)]
+    if task.answer_formats != ("numeral",) * len(counts):
+        return Check("collection_numerals", False, "Each field must require whole-number numeral notation.")
+    return _numeric_answers(task, tuple(Fraction(count) for count in counts), "collection_numerals")
+
+
+def _validate_shape_positions(task: Task) -> Check | None:
+    prompt = re.fullmatch(
+        r"Shapes (?:on a shelf|in a parade), from (top to bottom|left to right|front to back): "
+        r"([a-z]+), ([a-z]+), ([a-z]+)\. Select all true descriptions\.", task.prompt)
+    if not prompt:
+        return None
+    axis, *shapes = prompt.groups()
+    if len(set(shapes)) != 3 or not set(shapes) <= {"triangle", "circle", "square", "cube", "sphere", "cone"}:
+        return None
+    relations = {
+        "top to bottom": ("above", "below"),
+        "left to right": ("left of", "right of"),
+        "front to back": ("in front of", "behind"),
+    }
+    expected: set[int] = set()
+    for index, card in enumerate(task.cards):
+        match = re.fullmatch(r"([a-z]+) (above|below|left of|right of|in front of|behind) ([a-z]+)", card)
+        if not match or match[1] not in shapes or match[3] not in shapes or match[1] == match[3]:
+            return None
+        if match[2] not in relations[axis]:
+            return None
+        earlier = shapes.index(match[1]) < shapes.index(match[3])
+        if earlier == (match[2] == relations[axis][0]):
+            expected.add(index)
+    return Check("shape_positions", len(task.answer) == len(expected) and set(task.answer) == expected,
+                 f"The relative positions select card indices {sorted(expected)}.")
+
+
+def _validate_shape_dimensions(task: Task) -> Check | None:
+    dimensions = {
+        "circle": "flat", "triangle": "flat", "square": "flat", "rectangle": "flat", "hexagon": "flat",
+        "cube": "solid", "sphere": "solid", "cone": "solid", "cylinder": "solid",
+    }
+    if task.kind == "select" and task.prompt == "Select the correct descriptions of flat and solid shapes.":
+        expected: set[int] = set()
+        for index, card in enumerate(task.cards):
+            match = re.fullmatch(r"A ([a-z]+) is (flat|solid)", card)
+            if not match or match[1] not in dimensions:
+                return None
+            if dimensions[match[1]] == match[2]:
+                expected.add(index)
+        return Check("shape_dimension_statements", len(task.answer) == len(expected) and set(task.answer) == expected,
+                     f"The correct shape descriptions are at indices {sorted(expected)}.")
+    if task.kind != "entry":
+        return None
+    if task.prompt in ("Classify each shape. Type flat or solid.",
+                       "For each new shape, type flat or solid."):
+        if any(label not in dimensions for label in task.labels):
+            return None
+        expected_answers = tuple(dimensions[label] for label in task.labels)
+    elif task.prompt == ("A museum display has a triangle drawn on a poster and a sphere-shaped ball. "
+                         "Classify each shape. Type flat or solid."):
+        if task.labels != ("triangle on the poster", "sphere-shaped ball"):
+            return Check("shape_dimensions", False, "The fields must match the two shapes in the display.")
+        expected_answers = ("flat", "solid")
+    else:
+        return None
+    actual = tuple(answer.strip().lower() for answer in task.answers)
+    return Check("shape_dimensions", actual == expected_answers,
+                 f"The described shapes are classified as {expected_answers}.")
+
+
+def _validate_shape_parts(task: Task) -> Check | None:
+    parts = {
+        "triangle": {"sides": 3, "corners": 3},
+        "square": {"sides": 4, "corners": 4},
+        "rectangle": {"sides": 4, "corners": 4},
+        "hexagon": {"sides": 6, "corners": 6},
+        "cube": {"square faces": 6, "corners": 8},
+    }
+    if task.kind == "entry" and task.prompt in ("Write the number of each shape part.",
+                                                "Recall the number of each shape part."):
+        expected = []
+        for label in task.labels:
+            match = re.fullmatch(r"([a-z]+) (sides|corners|square faces)", label)
+            if not match or match[1] not in parts or match[2] not in parts[match[1]]:
+                return None
+            expected.append(Fraction(parts[match[1]][match[2]]))
+        return _numeric_answers(task, tuple(expected), "shape_parts")
+    if task.kind != "select":
+        return None
+    descriptions = task.prompt == "Select the correct descriptions of shape parts."
+    comparisons = task.prompt == ("A display uses a triangle and a hexagon cutout. "
+                                  "Select the true comparisons of their shapes.")
+    if not (descriptions or comparisons):
+        return None
+    expected_indices: set[int] = set()
+    for index, card in enumerate(task.cards):
+        description = re.fullmatch(r"A ([a-z]+) has (\d+) (sides|corners|square faces)", card)
+        comparison = re.fullmatch(r"A (triangle|hexagon) has (fewer|more) (sides|corners) than a (triangle|hexagon)", card)
+        same = re.fullmatch(r"A (triangle|hexagon) and a (triangle|hexagon) have the same number of (sides|corners)", card)
+        if descriptions and description:
+            shape, count, part = description.groups()
+            if shape not in parts or part not in parts[shape]:
+                return None
+            truth = parts[shape][part] == int(count)
+        elif comparisons and comparison and {comparison[1], comparison[4]} == {"triangle", "hexagon"}:
+            left, right = parts[comparison[1]][comparison[3]], parts[comparison[4]][comparison[3]]
+            truth = left < right if comparison[2] == "fewer" else left > right
+        elif comparisons and same and {same[1], same[2]} == {"triangle", "hexagon"}:
+            truth = parts[same[1]][same[3]] == parts[same[2]][same[3]]
+        elif comparisons and card == "Both shapes have straight sides":
+            truth = True
+        else:
+            return None
+        if truth:
+            expected_indices.add(index)
+    return Check("shape_part_selection", len(task.answer) == len(expected_indices) and set(task.answer) == expected_indices,
+                 f"The correct comparisons or descriptions are at indices {sorted(expected_indices)}.")
 
 
 def _validate_elementary_selection(task: Task) -> Check | None:
@@ -3167,6 +3467,26 @@ def _validate_tool_span_selection(task: Task) -> Check | None:
                  f"Direct length comparison selects card indices {sorted(expected)}.")
 
 
+def _validate_multiplicative_comparison(task: Task) -> Check | None:
+    prompt = re.fullmatch(r"For the equation (\d+) \* (\d+) = (\d+), select every matching comparison\.", task.prompt)
+    if prompt is None:
+        return None
+    a, b, product = map(int, prompt.groups())
+    if not a or not b or a * b != product:
+        return None
+    expected: set[int] = set()
+    for index, card in enumerate(task.cards):
+        match = re.fullmatch(r"(\d+) is (\d+) (times as much as|more than) (\d+)", card)
+        if match is None:
+            return None
+        result, factor, base = int(match[1]), int(match[2]), int(match[4])
+        if match[3] == "times as much as" and (result, factor, base) in (
+                (product, a, b), (product, b, a)):
+            expected.add(index)
+    return Check("multiplicative_comparison", len(task.answer) == len(expected) and set(task.answer) == expected,
+                 f"The product and factors select comparison cards {sorted(expected)}.")
+
+
 def _validate_length_comparisons(task: Task) -> Check | None:
     if task.prompt != "Each object's length is given in units. Select every comparison that follows from those lengths.":
         return None
@@ -3183,6 +3503,20 @@ def _validate_length_comparisons(task: Task) -> Check | None:
             expected.add(index)
     return Check("length_comparisons", len(task.answer) == len(expected) and set(task.answer) == expected,
                  f"The supplied lengths support card indices {sorted(expected)}.")
+
+
+def _validate_length_bridge_order(task: Task) -> Check | None:
+    match = re.fullmatch(
+        r"A ([a-z]+) is shorter than a ([a-z]+)\. A ([a-z]+) is longer than the \2\. "
+        r"Order the objects from shortest to longest\.", task.prompt)
+    if match is None:
+        return None
+    shortest, bridge, longest = match.groups()
+    if len({shortest, bridge, longest}) != 3 or len(task.cards) != 3 or set(task.cards) != {shortest, bridge, longest}:
+        return None
+    expected = tuple(task.cards.index(name) for name in (shortest, bridge, longest))
+    return Check("length_bridge_order", task.answer == expected,
+                 f"The shared comparison implies shortest-to-longest indices {expected}.")
 
 
 def _validate_ten_neighbor_order(task: Task) -> Check | None:
@@ -3564,7 +3898,7 @@ def _validate_elementary_stories(task: Task) -> Check | None:
             else:
                 return None
         return _numeric_answers(task, tuple(results), "elementary_story_labels")
-    if prompt == "Solve a two-step situation.":
+    if prompt in ("Solve a two-step situation.", "Solve a new two-step situation."):
         results = []
         for label in task.labels:
             match = re.fullmatch(r"(\d+) (?:tickets|shells), (\d+) (sold|found), then (\d+) (added|used)", label)
@@ -3643,6 +3977,15 @@ def _validate_early_tiles(task: Task) -> Check | None:
              "nineteen": 19, "twenty": 20, "eighty": 80}
     word = "(" + "|".join(words) + ")"
     prompt = task.prompt
+    complement = re.fullmatch(r"Fill a ten-cell tray\. Paint (\d+) cells BLUE and the remaining cells GOLD\.", prompt)
+    if complement:
+        blue = int(complement[1])
+        if not 1 <= blue <= 9:
+            return None
+        valid = (task.layout == "rectangle" and not task.dynamic_grid and not task.vertical_split
+                 and not task.blue_tens_rows and task.columns * task.rows == 10
+                 and not task.row_counts and not task.column_counts and task.counts == (blue, 10 - blue))
+        return Check("ten_complement_tiles", valid, f"Ten cells require {blue} blue and {10 - blue} gold.")
     single = re.fullmatch(rf"Build {word} objects with blue squares\. Use BLUE for color 1\.", prompt)
     colors = (re.fullmatch(rf"Show {word} blue counters and {word} gold extra ones\. "
                            r"Use BLUE for color 1, GOLD for color 2\.", prompt)
@@ -4077,7 +4420,8 @@ def _validate_place_value_notation(task: Task) -> Check | None:
     expanded = re.fullmatch(rf"Write ({_NUMBER}) (?:in expanded form|as an expanded sum)\.", prompt)
     to_words = re.fullmatch(rf"Write ({_NUMBER}) in words\.", prompt)
     to_numerals = re.fullmatch(r"Write “([a-z -]+)” in numerals\.", prompt)
-    decimal = re.fullmatch(r"Write “([a-z -]+) and ([a-z -]+) (tenths|hundredths|thousandths)” as a decimal\.", prompt)
+    decimal = (re.fullmatch(r"Write “([a-z -]+) and ([a-z -]+) (tenths|hundredths|thousandths)” as a decimal\.", prompt)
+               or re.fullmatch(r"A trail sign lists the distance as “([a-z -]+) and ([a-z -]+) (tenths|hundredths|thousandths)” kilometers\. Write this distance as a decimal\.", prompt))
     selection = re.fullmatch(r"Choose the number name for (\d+)\.", prompt)
     try:
         if expanded:
@@ -5192,6 +5536,17 @@ def _validate_numeric_contexts(task: Task) -> Check | None:
     return _numeric_answers(task, (value,), "numeric_context")
 
 
+def _validate_repeated_unit_count(task: Task) -> Check | None:
+    match = re.fullmatch(
+        r"A [a-z]+ is covered end-to-end by equal tiles with no gaps or overlaps: "
+        r"((?:\[unit\])+)\. How many tiles long is it\?", task.prompt)
+    if match is None:
+        return None
+    if task.labels != ("tiles",):
+        return Check("repeated_unit_count", False, "The field must request the number of tiles.")
+    return _numeric_answers(task, (Fraction(match[1].count("[unit]")),), "repeated_unit_count")
+
+
 def _validate_arithmetic_stories(task: Task) -> Check | None:
     number = r"(\d+(?:\.\d+|/\d+)?)"
     integer = r"(\d+)"
@@ -5204,12 +5559,20 @@ def _validate_arithmetic_stories(task: Task) -> Check | None:
         (rf"{integer} objects are arranged in rows of {integer}\. How many rows\?", "rows", "divide_whole"),
         (rf"How many rows of {integer} are in {integer} objects\?", "rows", "whole_groups"),
         (rf"A {number} cm ribbon is cut into {integer} equal pieces\. Length each\?", "centimeters", "divide"),
+        (rf"A {integer} cm ribbon is joined to a {integer} cm ribbon\. What is the combined length in cm\?", "centimeters", "add"),
+        (rf"A {integer} cm ribbon has {integer} cm cut off\. How much ribbon remains in cm\?", "centimeters", "subtract"),
+        (rf"A path is {integer} m long and an extra {integer} m is added\. How long is the path in m\?", "meters", "add"),
+        (rf"A {integer} cm rope is shortened by {integer} cm\. How long is the rope now in cm\?", "centimeters", "subtract"),
         (rf"A {number} cm strip is repeated {integer} times\. Total length\?", "centimeters", "multiply"),
         (rf"A class has {integer} pencils and buys {integer} packs of {integer}\. New total\?", "pencils", "add_product"),
         (rf"Estimate then calculate: {integer} tickets plus {integer} tickets, split equally into {integer} prizes\. Tickets each\?", "tickets", "divide_sum_whole"),
         (rf"A ribbon is {number} cm long; a second is {number} cm longer\. Second length\?", "centimeters", "add"),
         (rf"A plant is {number} cm tall\. Another is {number} times as tall\. Height\?", "centimeters", "multiply"),
         (rf"A {number} cm rope is {number} times a short rope\. Find short length\.", "centimeters", "divide"),
+        (rf"A banner is {integer} times as long as a {integer} cm strip\. How long is the banner\?", "centimeters", "multiply"),
+        (rf"A {integer} cm ribbon is {integer} times as long as a shorter ribbon\. How long is the shorter ribbon\?", "centimeters", "divide_whole"),
+        (rf"A sapling is {integer} meters tall and a tree is {integer} meters tall\. How many times as tall is the tree as the sapling\?", "factor", "whole_groups"),
+        (rf"A rope is {integer} m long\. Another rope is {integer} times as long\. How long is the other rope\?", "meters", "multiply"),
         (rf"A club buys {integer} packs of {integer} markers and gives away {integer}\. How many remain\?", "markers", "subtract_product"),
         (rf"A library has {integer} shelves of {integer} books, then receives {integer}\. Total\?", "books", "add_to_product"),
         (rf"Pack {integer} boxes of {integer} oranges and sell {integer}\. Remaining oranges\?", "oranges", "subtract_product"),
@@ -5218,6 +5581,7 @@ def _validate_arithmetic_stories(task: Task) -> Check | None:
         (rf"A bar has {integer} marks, each worth {integer} tickets\. Find the total\.", "tickets", "multiply"),
         (rf"Red shows {integer} votes and green shows {integer}\. How many more red votes\?", "votes", "subtract"),
         (rf"A chart shows {integer} books Monday and {integer} Tuesday\. How many total\?", "books", "add"),
+        (rf"A bird has {integer} eggs\. {integer} more egg joins the nest\. How many eggs are there now\?", "eggs", "add"),
         (rf"A jug holds {number} L and another {number} L\. Total\?", "liters", "add"),
         (rf"A {number} g bag loses {number} g\. Remaining mass\?", "grams", "subtract"),
         (rf"Four bottles each hold {number} L\. Total capacity\?", "liters", "quadruple"),
@@ -5622,7 +5986,7 @@ def validate_authored(task: Task) -> Check | None:
     if len(prompt) > 1000:
         return None
     if task.kind == "entry" and len(task.answers) == len(task.labels) and task.labels:
-        for validator in (_validate_simple_unit_models, _validate_measurement_precision, _validate_power_estimate, _validate_measurement_lists,
+        for validator in (_validate_final_count, _validate_counting_collections, _validate_shape_parts, _validate_shape_dimensions, _validate_make_ten_story, _validate_two_step_scaffold, _validate_subtraction_as_addition, _validate_place_value_trades, _validate_length_difference_story, _validate_collection_numerals, _validate_simple_unit_models, _validate_measurement_precision, _validate_power_estimate, _validate_measurement_lists,
                            _validate_elementary_stories, _validate_prompt_arithmetic,
                            _validate_roots_and_triangles, _validate_rate_and_division, _validate_simple_expression_structure,
                            _validate_written_expression,
@@ -5635,7 +5999,8 @@ def validate_authored(task: Task) -> Check | None:
                            _validate_polynomial_prompt,
                            _validate_linear_choices,
                            _validate_linear_prompt,
-                           _validate_signed_contexts, _validate_numeric_contexts, _validate_arithmetic_stories, _validate_remainder_stories,
+                           _validate_signed_contexts, _validate_numeric_contexts, _validate_repeated_unit_count,
+                           _validate_arithmetic_stories, _validate_remainder_stories,
                            _validate_fraction_contexts, _validate_scaling_classification, _validate_early_entries,
                           _validate_function_contexts, _validate_function_questions, _validate_context_domain, _validate_linear_intersections, _validate_sequence_and_inverse,
                           _validate_clock_labels, _validate_elapsed_time, _validate_two_distributions, _validate_category_questions,
@@ -5654,16 +6019,21 @@ def validate_authored(task: Task) -> Check | None:
             result = validator(task)
             if result is not None:
                 return result
-        if prompt in ("Measure the same length with two unit sizes.",
+        banner = re.fullmatch(r"A banner is (\d+) cm long\. Find how many units span the same banner\.", prompt)
+        if banner or prompt in ("Measure the same length with two unit sizes.",
                       "Compare unit sizes for one fixed length.",
                       "Find how many units span each strip.",
                       "Find unit counts for a different length."):
             results: list[Fraction] = []
+            lengths: set[int] = set()
             for label in task.labels:
                 measure = re.fullmatch(r"(\d+) cm (?:strip )?in (\d+) cm units", label)
                 if measure is None or int(measure[2]) == 0:
                     return None
+                lengths.add(int(measure[1]))
                 results.append(Fraction(int(measure[1]), int(measure[2])))
+            if banner and lengths != {int(banner[1])}:
+                return Check("length_unit_counts", False, "Both measurements must use the banner's length.")
             return _numeric_answers(task, tuple(results), "length_unit_counts")
         if prompt in ("Find each landing point or distance.", "Find each distance.",
                       "Count equal square rows.", "Combine a different booth set and compare two counts."):
@@ -6382,7 +6752,7 @@ def validate_authored(task: Task) -> Check | None:
                 return Check("filled_rectangle", valid, f"The grid must be a filled {rows}-by-{columns} rectangle.")
 
     if task.kind == "select":
-        for validator in (_validate_place_value_notation, _validate_elementary_selection,
+        for validator in (_validate_shape_parts, _validate_shape_dimensions, _validate_shape_positions, _validate_place_value_notation, _validate_elementary_selection,
                           _validate_place_value_strategy_selection,
                           _validate_ratio_total_selection, _validate_category_questions, _validate_coin_selection,
                           _validate_point_selection, _validate_point_pattern_selection, _validate_scatter_interpretation,
@@ -6391,7 +6761,8 @@ def validate_authored(task: Task) -> Check | None:
                           _validate_travel_time_selection,
                           _validate_fair_coin_model_selection,
                           _validate_pythagorean_selection, _validate_object_comparisons, _validate_length_comparisons,
-                          _validate_tool_span_selection, _validate_expression_interpretation, _validate_measurable_features,
+                          _validate_tool_span_selection, _validate_multiplicative_comparison,
+                          _validate_expression_interpretation, _validate_measurable_features,
                           _validate_measurement_benchmarks):
             result = validator(task)
             if result is not None:
@@ -6486,6 +6857,9 @@ def validate_authored(task: Task) -> Check | None:
                          f"Independent evaluation selects card indices {sorted(expected)}.")
 
     if task.kind == "order":
+        bridge_order = _validate_length_bridge_order(task)
+        if bridge_order is not None:
+            return bridge_order
         neighbor_order = _validate_ten_neighbor_order(task)
         if neighbor_order is not None:
             return neighbor_order

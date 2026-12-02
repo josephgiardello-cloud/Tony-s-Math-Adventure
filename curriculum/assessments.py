@@ -24,7 +24,7 @@ class Binding:
 # Source fingerprints make content changes require explicit re-review, rather
 # than silently attaching an old generator to a revised lesson.
 BINDINGS = {
-    "K.CC.A.2": Binding("count", "7c6a8fc1e69864f78c16f691255d0ce6ed57141cf2203e26ef322343e01e691c", ((43,), (37,), (91,), (48,), (79,))),
+    "K.CC.A.2": Binding("count", "54e3f813f52d52bd790b75ea3b8f07de6952b9d8a95379df57913f68addbd2c8", ((43,), (37,), (91,), (48,), (79,), (67,))),
     "K.OA.A.5": Binding("binary", "4eb98d8d0b78cf8e9510444374f18f584664830c8f4de008f425c16a99757e9c", ((0,4,1),(1,5,2),(0,2,1),(1,4,2),(0,3,2),(0,1,3),(1,5,1),(0,2,2))),
     "K.NBT.A.1": Binding("teen", "6dee3d3c7d499bc52dcc59a2af8c9b585290f757ac0030ab651102b539cbfc1a", ((15,),(16,),(14,),(18,),(19,),(17,))),
     "1.OA.C.6": Binding("binary", "b7ce09a3cb563e85693c2a4f1f3ebe213765ccfd72df9533ed3b7291304ea298", ((1,13,5),(1,18,6),(1,19,3),(0,13,4),(1,19,5),(0,12,6),(0,16,3),(0,9,8),(1,16,7))),
@@ -32,7 +32,7 @@ BINDINGS = {
     "1.NBT.C.5": Binding("binary", "2a403661961189bfe2fe1ab97f7f98a48f843d5304d942d28bf9cbbe0846ed0b", ((0,36,10),(1,36,10),(0,47,10),(1,62,10),(0,35,10),(1,89,10),(0,48,10),(0,58,10),(1,58,10),(1,68,10),(0,62,10),(1,64,10))),
     "1.NBT.C.6": Binding("binary", "e3e4dbc57a66abc877b88a36f92bd78739b4d0edec24779c823cb026230a0912", ((1,90,60),(1,70,30),(1,80,50),(1,90,20),(1,60,60),(1,50,20),(1,40,10),(1,80,70))),
     "2.OA.B.2": Binding("binary", "7ab4abadc136fd74dc2f823c297c33c8f952fef9beaeb516e6e14ee9c2fed354", ((0,9,8),(0,8,7),(0,6,9),(0,7,6),(0,9,7),(0,5,8),(0,4,9),(0,6,6))),
-    "2.NBT.B.5": Binding("binary", "b6ba958c5efd933e4a797561f2a47b3221ace2d8137716a24f5758afedfaa522", ((1,63,28),(1,63,23),(1,86,22),(0,12,4),(1,18,5),(0,40,23),(0,64,22),(1,76,38),(0,47,26))),
+    "2.NBT.B.5": Binding("binary", "05e3919b989be665afff2f73a868589581bd9d82862a417bc26c1a9e3bdc5145", ((1,63,28),(1,63,23),(1,86,22),(0,12,4),(1,18,5),(0,40,23),(0,64,22),(1,76,38),(0,47,26),(0,52,29),(1,61,27),(0,38,45),(1,72,36),(0,48,27),(1,63,26))),
     "2.NBT.B.7": Binding("binary", "654970393c4cabc8630b9867c4bbf68c57cb4cec86a5efa2522ffaa9cc87529c", ((0,326,158),(0,368,457),(0,584,239),(1,603,275),(1,742,368),(0,475,268),(0,519,386),(1,900,456),(1,731,285))),
     "3.OA.A.1": Binding("multiply", "6e347530a99dd22e36f315663737787aa02b1a08a74cc2de4982300344061e27", ((4,6),(3,4),(5,5),(7,2))),
     "3.OA.A.2": Binding("divide", "a277b0e8a5485e5a734cd3aa3dd8b2a2332aef46e7b7b425f3256ae564b6d25b", ((35,5),(56,7),(77,7),(60,6),(56,8))),
@@ -97,6 +97,10 @@ def source_fingerprint(lesson: CourseLesson) -> str:
                       for stage in TASK_STAGES if lesson.task(stage).answer_multiples)
     if multiples:
         signature += repr(("answer_multiples", multiples))
+    collections = tuple((stage, lesson.task(stage).collection)
+                        for stage in TASK_STAGES if lesson.task(stage).collection)
+    if collections:
+        signature += repr(("collection", collections))
     order_dependencies = tuple((stage, lesson.task(stage).order_dependencies)
                                for stage in TASK_STAGES if lesson.task(stage).order_dependencies)
     if order_dependencies:

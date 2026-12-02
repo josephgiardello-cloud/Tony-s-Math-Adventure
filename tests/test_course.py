@@ -42,6 +42,25 @@ class CourseContentTests(unittest.TestCase):
     def setUpClass(cls):
         cls.lessons = load_course()
 
+    def test_collection_schema_and_fingerprints_preserve_older_tasks(self):
+        question = next(item for item in self.lessons if item.id == "K.CC.B.5").independent
+        current = next(item for item in self.lessons if item.id == "K.CC.B.5")
+        altered = replace(question, collection=("xxxxx", "xxxxx", "xxxxx", "x...."))
+        changed = replace(current, independent=altered)
+        self.assertNotEqual(task_fingerprint(current, "independent"), task_fingerprint(changed, "independent"))
+        self.assertNotEqual(source_fingerprint(current), source_fingerprint(changed))
+        invalid = (
+            ["xx", "x"],
+            ["..."],
+            ["x?"],
+            ["xxxxxxxx", "xxxxxxxx", "xxxxxxxx"],
+        )
+        for collection in invalid:
+            with self.subTest(collection=collection), self.assertRaises(ValueError):
+                task(labels=["objects"], answers=["2"], collection=collection)
+        with self.assertRaises(ValueError):
+            task(labels=["first", "second"], answers=["1", "1"], collection=["xx"])
+
     def test_inventory_contains_each_leaf_enrichment_grade_and_algebra_target_once(self):
         self.assertEqual({l.id for l in self.lessons if l.track == "core"}, {s.id for s in LEAF_STANDARDS})
         self.assertEqual({l.grade for l in self.lessons if l.track == "enrichment"}, set(range(9)))
@@ -112,6 +131,36 @@ class CourseContentTests(unittest.TestCase):
                                     *question.labels, *question.cards))
                 self.assertNotRegex(content, r"\d\?\d|\?\?|\d\?\(")
 
+    def test_revised_fraction_tasks_accept_new_results_and_reject_worked_results(self):
+        from curriculum.authored_validation import validate_authored
+        lessons = {current.id: current for current in self.lessons}
+        cases = (("3.NF.A.3a", "application", "no", "yes"),
+                 ("3.NF.A.3a", "retention", "1", "2"),
+                 ("3.NF.A.3b", "independent", "2", "4"),
+                 ("4.NF.B.4c", "independent", "8/5", "6/5"))
+        for key, stage, answer, wrong in cases:
+            question = lessons[key].task(stage)
+            with self.subTest(key=key, stage=stage):
+                self.assertTrue(check(question, Response(entries=[answer])))
+                self.assertFalse(check(question, Response(entries=[wrong])))
+                result = validate_authored(question)
+                self.assertIsNotNone(result)
+                self.assertTrue(result.valid)
+
+    def test_grade_one_category_tasks_use_at_most_three_categories_and_new_counts(self):
+        lesson = next(item for item in self.lessons if item.id == "1.MD.C.4")
+        for stage in TASK_STAGES:
+            question = lesson.task(stage)
+            with self.subTest(stage=stage):
+                if question.kind == "bars":
+                    self.assertLessEqual(len(question.labels), 3)
+                else:
+                    counts = re.search(r"Category counts are ([\d, ]+)\.", question.prompt)
+                    self.assertIsNotNone(counts)
+                    self.assertLessEqual(len(counts[1].split(",")), 3)
+        self.assertNotEqual(lesson.guided.heights, lesson.retention.heights)
+        self.assertNotIn("2, 4, 3", lesson.independent.prompt)
+
     def test_advanced_ids_cannot_be_mapped_to_a_different_grade_or_standard(self):
         directory = Path(__file__).resolve().parent.parent / "curriculum"
         enrichment = next(row for row in json.loads((directory / "course_0_2.json").read_text(encoding="utf-8"))
@@ -169,6 +218,8 @@ class TaskAssessmentTests(unittest.TestCase):
             ("4.NF.C.6", "guided", "0.62", "62/100"),
             ("4.NF.C.6", "independent", ".7", "7/10"),
             ("5.NBT.A.3a", "independent", "6.025", "241/40"),
+            ("5.NBT.A.3a", "application", "2.08", "2.8"),
+            ("5.NBT.A.3a", "retention", "3.047", "3.47"),
             ("5.NF.B.3", "independent", "2 1/3", "2.333333333"),
             ("8.NS.A.1", "application", "1/2", "0.5"),
             ("8.EE.A.4", "retention", "0.05", "1/20"),
@@ -201,6 +252,14 @@ class TaskAssessmentTests(unittest.TestCase):
         decimal = task("entry", labels=["value"], answers=["0.75"], answer_formats=["decimal"])
         self.assertTrue(check(decimal, Response(entries=[".75"])))
         self.assertFalse(check(decimal, Response(entries=["3/4"])))
+        numeral = task("entry", labels=["count"], answers=["5"], answer_formats=["numeral"])
+        self.assertTrue(check(numeral, Response(entries=["5"])))
+        for answer in ("2+3", "5.0", "5/1", "-5"):
+            self.assertFalse(check(numeral, Response(entries=[answer])))
+        with self.assertRaises(ValueError):
+            task("entry", labels=["count"], answers=["5.0"], answer_formats=["numeral"])
+        with self.assertRaises(ValueError):
+            task("entry", labels=["count"], answers=["5"], answer_formats=["numeral"], answer_denominators=[1])
 
     def test_expression_fields_preserve_grouping_and_accept_symbolic_answers(self):
         lesson = next(item for item in load_course() if item.id == "5.OA.A.2")
@@ -634,6 +693,22 @@ class CourseWorkspaceTests(unittest.TestCase):
         self.assertTrue(self.tool.solved)
         self.assertTrue(self.profile.evidence(current, "independent").first_unaided)
 
+    def test_counting_collection_draws_dots_and_accepts_input(self):
+        from course_ui import BLUE, WHITE
+        question = next(item for item in load_course() if item.id == "K.CC.B.5").application
+        current = self.show(question)
+        columns, rows = len(question.collection[0]), len(question.collection)
+        for y, row in enumerate(question.collection):
+            for x, cell in enumerate(row):
+                center = (round(140 + (x + .5) * 950 / columns),
+                          round(430 + (y + .5) * 260 / rows))
+                self.assertEqual(self.surface.get_at(center)[:3], BLUE if cell == "x" else WHITE)
+        self.tool.pointer_down(self.tool.entry_rect(0).center)
+        self.tool.text_input("8")
+        self.tool.submit()
+        self.assertTrue(self.tool.solved)
+        self.assertTrue(self.profile.evidence(current, "independent").first_unaided)
+
     def test_grid_plot_and_line_respond_to_dragged_positions(self):
         plotted = task("plot", bounds=[-3, 3, -3, 3], points=[[2, 1]], ordered=False, closed=False)
         self.show(plotted)
@@ -696,6 +771,36 @@ class CourseWorkspaceTests(unittest.TestCase):
         self.tool.text_input("0.75")
         self.tool.submit()
         self.assertFalse(self.profile.evidence(current, "independent").first_unaided)
+        self.assertEqual(self.profile.evidence(current, "independent").assisted_attempts, 1)
+
+    def test_incorrect_entry_feedback_identifies_field_and_marks_retry_assisted(self):
+        question = task("entry", labels=["First", "Second"], answers=["3/4", "5"],
+                        hint="Compare the quantities.")
+        current = self.show(question)
+        self.tool.response.entries = ["0.75", "4"]
+        self.tool.submit()
+        self.assertIn("Review: Second.", self.tool.message)
+        self.assertNotIn("Review: First", self.tool.message)
+        self.assertIn(question.hint, self.tool.message)
+        self.tool.perform("reset")
+        self.tool.response.entries = ["3/4", "5"]
+        self.tool.submit()
+        evidence = self.profile.evidence(current, "independent")
+        self.assertEqual(evidence.assisted_attempts, 1)
+        self.assertEqual(evidence.unaided_at, 0)
+
+    def test_incorrect_sequence_feedback_marks_next_attempt_assisted(self):
+        question = task("sequence", start=5, stop=10, step=5, hint="Add five.")
+        current = self.show(question)
+        self.tool.input = "4"
+        self.tool.submit()
+        self.assertIn("does not follow the counting rule", self.tool.message)
+        self.assertIn(question.hint, self.tool.message)
+        self.tool.input = "5"
+        self.tool.submit()
+        self.tool.input = "10"
+        self.tool.submit()
+        self.assertTrue(self.tool.solved)
         self.assertEqual(self.profile.evidence(current, "independent").assisted_attempts, 1)
 
     def test_fresh_reset_restart_and_keyboard_controls_preserve_form_identity_and_help(self):

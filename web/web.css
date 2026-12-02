@@ -67,6 +67,7 @@ svg text { fill: currentColor; font: 12px Arial, sans-serif; }
 .spatial { position: relative; overflow: auto; max-width: 100%; margin: 1rem 0; }
 table { border-collapse: collapse; }
 th, td { border: 1px solid var(--line); padding: .5rem; text-align: left; }
+.collection td { border: 0; min-width: 2rem; height: 2.5rem; padding: .15rem; text-align: center; font-size: 1.8rem; }
 caption { text-align: left; font-weight: bold; margin-bottom: .5rem; }
 td select { min-width: 9rem; margin: 0; }
 summary { min-height: 2.75rem; padding: .5rem; cursor: pointer; font-weight: bold; }

@@ -23,7 +23,7 @@ from classroom import LocalClassroom
 from classroom_security import ClassroomSecurity, validate_pin
 from course_progress import CourseProgress
 from curriculum.assessments import Assessment, binding_for, PARAMETER_STAGES
-from curriculum.course import CourseLesson, Response, STAGES, TASK_STAGES, Task, check, load_course
+from curriculum.course import CourseLesson, Response, STAGES, TASK_STAGES, Task, check, incorrect_feedback, load_course
 from expeditions import ExpeditionProgress, LOCATION_BY_KEY
 from learner_intelligence import LearnerIntelligence
 from learning import LearnerProfile
@@ -303,7 +303,12 @@ class BrowserGame:
                 correct = check(ws.task, ws.response)
                 record = self.course.record(ws.lesson, ws.stage, correct, ws.response, instance=ws.assessment)
                 ws.solved = correct
-                self.message = "Correct. " + ws.task.explanation if correct else "Not yet. Review your response, revise it, or use a hint. There is no time limit."
+                if correct:
+                    self.message = "Correct. " + ws.task.explanation
+                else:
+                    self.course.help_used(ws.lesson, ws.stage, ws.assessment)
+                    self.course.studied(ws.lesson)
+                    self.message = incorrect_feedback(ws.task, ws.response)
                 self.error = not correct
                 if correct and ws.stage == "retention" and record.delayed_at != record.last_at:
                     self.message += " This was practice, not a delayed-retention check."

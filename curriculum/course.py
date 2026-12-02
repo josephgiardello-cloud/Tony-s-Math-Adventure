@@ -6,7 +6,7 @@ recognition. A lesson's support note must retain those distinctions.
 from __future__ import annotations
 
 import ast
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from collections import Counter
 from fractions import Fraction
 import json
@@ -209,6 +209,7 @@ class Task:
     answer_denominators: tuple[int, ...] = field(default=(), repr=False)
     answer_formats: tuple[str, ...] = field(default=(), repr=False)
     answer_multiples: tuple[int, ...] = field(default=(), repr=False)
+    collection: tuple[str, ...] = field(default=(), repr=False)
     cards: tuple[str, ...] = ()
     answer: tuple[int, ...] = ()
     order_dependencies: tuple[tuple[int, int], ...] = field(default=(), repr=False)
@@ -257,7 +258,7 @@ class Task:
             "bars": {"labels", "values", "maximum"},
             "sequence": {"start", "stop", "step"},
         }
-        optional: set[str] = ({"answer_denominators", "answer_formats", "answer_multiples"} if kind == "entry"
+        optional: set[str] = ({"answer_denominators", "answer_formats", "answer_multiples", "collection"} if kind == "entry"
                               else {"order_dependencies"} if kind == "order"
                               else {"row_counts", "column_counts", "dynamic_grid", "layout", "vertical_split", "blue_tens_rows"} if kind == "tiles"
                               else {"constraints", "curve"} if kind == "plot"
@@ -275,8 +276,14 @@ class Task:
             formats = strings(data["answer_formats"], maximum=6) if "answer_formats" in data else ()
             multiples = (integers(data["answer_multiples"], 0, 10000, len(answers))
                          if "answer_multiples" in data else ())
+            collection = strings(data["collection"], maximum=5) if "collection" in data else ()
+            if collection and (len(answers) != 1 or len(collection[0]) > 8
+                               or any(len(row) != len(collection[0]) or not re.fullmatch(r"[x.]+", row)
+                                      for row in collection)
+                               or not 1 <= sum(row.count("x") for row in collection) <= 20):
+                raise ValueError("A collection needs one response and a rectangular grid of 1 through 20 objects")
             if formats and (len(formats) != len(answers) or any(
-                item not in ("any", "fraction", "decimal", "expression") for item in formats
+                item not in ("any", "fraction", "decimal", "expression", "numeral") for item in formats
             )):
                 raise ValueError("Answer formats must match the fields and use supported notation")
             for index, answer_format in enumerate(formats):
@@ -285,8 +292,12 @@ class Task:
                     or _expression_form(answers[index]) is None
                 ):
                     raise ValueError("Expression answers require a valid expression without numeric constraints")
+                if answer_format == "numeral" and (
+                    (denominators and denominators[index]) or re.fullmatch(r"\d+", answers[index]) is None
+                ):
+                    raise ValueError("Numeral answers require nonnegative whole-number digits without a denominator constraint")
             return cls(*base, labels=labels, answers=answers, answer_denominators=denominators,
-                       answer_formats=formats, answer_multiples=multiples)
+                       answer_formats=formats, answer_multiples=multiples, collection=collection)
         if kind in ("select", "order"):
             cards = strings(data["cards"])
             answer = integers(data["answer"], 0, len(cards) - 1)
@@ -462,6 +473,9 @@ def check(task: Task, response: Response) -> bool:
             elif answer_format == "decimal":
                 if re.fullmatch(r"\s*[+−-]?(?:\d+\.\d+|\.\d+)\s*", actual) is None:
                     return False
+            elif answer_format == "numeral":
+                if re.fullmatch(r"\s*\d+\s*", actual) is None:
+                    return False
             elif answer_format == "expression":
                 actual_form = _expression_form(actual)
                 if denominator or multiple or actual_form is None or actual_form != _expression_form(expected):
@@ -544,6 +558,27 @@ def check(task: Task, response: Response) -> bool:
     if task.kind == "sequence":
         return tuple(response.sequence) == task.sequence
     raise ValueError(f"Unsupported task kind: {task.kind}")
+
+
+def incorrect_feedback(task: Task, response: Response) -> str:
+    """Identify incorrect entry fields without inferring the learner's reasoning."""
+    focus = ""
+    if task.kind == "entry" and len(response.entries) == len(task.answers):
+        wrong = []
+        for i, (actual, expected) in enumerate(zip(response.entries, task.answers)):
+            single = replace(
+                task, labels=(task.labels[i],), answers=(expected,),
+                answer_denominators=(task.answer_denominators[i],) if task.answer_denominators else (),
+                answer_formats=(task.answer_formats[i],) if task.answer_formats else (),
+                answer_multiples=(task.answer_multiples[i],) if task.answer_multiples else (),
+            )
+            if not check(single, Response(entries=[actual])):
+                wrong.append(task.labels[i])
+        if wrong:
+            focus = " Review: " + "; ".join(wrong) + "."
+    elif task.kind == "sequence" and response.attempted_term is not None:
+        focus = " The last number does not follow the counting rule."
+    return f"Not yet.{focus} Hint: {task.hint} This hint counts as help on your next attempt."
 
 
 @dataclass(frozen=True)

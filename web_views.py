@@ -230,9 +230,20 @@ def response_controls(ws: CourseWorkspace) -> str:
     t,r = ws.task,ws.response
     output = '<fieldset><legend>Your mathematical response</legend>'
     if t.kind == "entry":
+        if t.collection:
+            output += '<table class="collection"><caption>Each dot is one object. Blank cells are empty.</caption><tbody>'
+            for row in t.collection:
+                output += '<tr>'
+                for cell in row:
+                    output += ('<td><span aria-hidden="true">&#9679;</span><span class="sr-only">object</span></td>'
+                               if cell == "x" else '<td><span class="sr-only">empty</span></td>')
+                output += '</tr>'
+            output += '</tbody></table>'
         for i,label in enumerate(t.labels):
             output += input_field(f"entry{i}",label,r.entries[i],"text",'maxlength="120" autocomplete="off" spellcheck="false"')
-        output += '<p>Fractions such as 3/4, negative numbers, and decimal notation are accepted where mathematically equivalent.</p>'
+        output += '<p>Equivalent forms are accepted unless a question requires a particular notation.</p>'
+        if "numeral" in t.answer_formats:
+            output += '<p>For a numeral, enter whole-number digits, such as 0 or 5.</p>'
     elif t.kind in ("order","select"):
         output += '<p>Choose all that apply.</p>' if t.kind=="select" else '<p>Enter an order position for each card: 1 first, 2 second, and so on. Use 0 for an unused card.</p>'
         for i,card in enumerate(t.cards):

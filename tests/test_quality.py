@@ -21,6 +21,31 @@ from course_progress import CourseProgress
 ROOT = Path(__file__).resolve().parent.parent
 
 
+def counter_task() -> Task:
+    return Task.from_data({
+        "kind": "tiles", "prompt": "Paint exactly 13 counters in the grid. Use BLUE for color 1.",
+        "hint": "Count each square once.", "explanation": "There are thirteen counters.",
+        "columns": 5, "rows": 4, "counts": [13],
+    })
+
+
+def measurement_list_tasks() -> tuple[Task, Task]:
+    return (
+        Task.from_data({
+            "kind": "entry",
+            "prompt": "The measured lengths are 2, 4, 4, 7, and 9 units. Count the objects and find how much longer the longest is than the shortest.",
+            "hint": "Count points, then subtract endpoints.", "explanation": "Five measurements span seven units.",
+            "labels": ["number of measurements", "longest minus shortest units"], "answers": ["5", "7"],
+        }),
+        Task.from_data({
+            "kind": "entry",
+            "prompt": "The measured lengths are 2, 4, 4, and 7 units. Count objects of the requested lengths.",
+            "hint": "Count marks above each value.", "explanation": "Two objects have length four; one has length two.",
+            "labels": ["objects of length 4 units", "objects of length 2 units"], "answers": ["2", "1"],
+        }),
+    )
+
+
 class QualityTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
@@ -102,7 +127,7 @@ class QualityTests(unittest.TestCase):
             ("7.SP.C.8a", "application", "probability", {"answers": ("1/5",)}),
             ("7.SP.C.5", "application", "probability", {"answers": ("1/10",)}),
             ("6.G.A.1", "guided", "triangle_area", {"answers": ("24",)}),
-            ("1.MD.A.1", "guided", "measurement", {"answers": ("10", "7")}),
+            ("2.MD.A.1", "guided", "measurement", {"answers": ("10", "7")}),
             ("3.MD.B.4", "guided", "dot_plot", {"values": (Fraction(1,2), Fraction(3,4), Fraction(1))}),
             ("6.SP.B.4", "application", "box_plot",
              {"values": (Fraction(2), Fraction(4), Fraction(9), Fraction(13), Fraction(16))}),
@@ -122,7 +147,7 @@ class QualityTests(unittest.TestCase):
             ("5.OA.A.1", "independent", "evaluate_expression", {"answers": ("5",)}),
             ("5.NBT.A.4", "retention", "rounding", {"answers": ("4.37",)}),
             ("K.OA.A.3", "guided", "selection", {"answer": (0, 1, 2)}),
-            ("K.G.A.1", "retention", "selection", {"answer": (0, 1, 2)}),
+            ("K.G.A.2", "retention", "selection", {"answer": (0, 1, 2)}),
             ("1.NBT.B.3", "application", "selection", {"answer": (0, 2)}),
         )
         lessons = {lesson.id: lesson for lesson in self.lessons}
@@ -540,7 +565,7 @@ class QualityTests(unittest.TestCase):
 
     def test_counting_objects_has_explicit_action_order(self) -> None:
         lessons = {lesson.id: lesson for lesson in self.lessons}
-        for key in ("K.CC.A.3", "K.CC.B.4a", "K.CC.B.4b", "K.CC.B.4c", "K.CC.B.5"):
+        for key in ("K.CC.B.4a",):
             lesson = lessons[key]
             task = lesson.retention
             with self.subTest(key=key):
@@ -555,9 +580,146 @@ class QualityTests(unittest.TestCase):
                 progress.record(replace(lesson, retention=old_task), "retention", True, witness(old_task), now=1000)
                 self.assertIsNone(progress.evidence(lesson, "retention"))
 
+    def test_one_more_tasks_practice_the_next_count(self) -> None:
+        lessons = {lesson.id: lesson for lesson in self.lessons}
+        lesson = lessons["K.CC.B.4c"]
+        for stage in ("guided", "independent", "application", "retention"):
+            task = lesson.task(stage)
+            with self.subTest(stage=stage):
+                self.assertTrue(self.require_check(task).valid)
+                self.assertTrue(check(task, witness(task)))
+                if task.kind == "entry":
+                    wrong = tuple("0" for _ in task.answers)
+                    self.assertFalse(check(task, Response(entries=list(wrong))))
+                    self.assertFalse(self.require_check(replace(task, answers=wrong)).valid)
+        old = lessons["K.CC.B.4a"].retention
+        progress = CourseProgress()
+        progress.record(replace(lesson, retention=old), "retention", True, witness(old), now=1000)
+        self.assertIsNone(progress.evidence(lesson, "retention"))
+
+    def test_final_count_names_the_whole_set_after_rearrangement(self) -> None:
+        lessons = {lesson.id: lesson for lesson in self.lessons}
+        lesson = lessons["K.CC.B.4b"]
+        self.assertNotIn(lesson.id, BINDINGS)
+        for stage in TASK_STAGES:
+            question = lesson.task(stage)
+            with self.subTest(stage=stage):
+                self.assertEqual(self.require_check(question).family, "final_count")
+                self.assertTrue(self.require_check(question).valid)
+                self.assertTrue(check(question, witness(question)))
+                wrong = tuple("0" for _ in question.answers)
+                self.assertFalse(check(question, Response(entries=list(wrong))))
+                self.assertFalse(self.require_check(replace(question, answers=wrong)).valid)
+                previous = lessons["K.CC.B.4a"].task(stage)
+                progress = CourseProgress()
+                progress.record(replace(lesson, **{stage: previous}), stage, True, witness(previous), now=1000)
+                self.assertIsNone(progress.evidence(lesson, stage))
+        question = lesson.application
+        changed = replace(question, prompt=question.prompt.replace("ends at 7", "ends at 8"), answers=("8",))
+        self.assertTrue(self.require_check(changed).valid)
+        self.assertFalse(self.require_check(replace(changed, answers=("7",))).valid)
+        self.assertIsNone(validate_authored(replace(question, prompt=question.prompt.replace("without adding or removing any", "with one added"))))
+
+    def test_counting_collection_oracle_counts_the_presented_dots(self) -> None:
+        lesson = next(item for item in self.lessons if item.id == "K.CC.B.5")
+        self.assertNotIn(lesson.id, BINDINGS)
+        self.assertTrue(self.require_check(lesson.guided).valid)
+        for stage in ("independent", "application", "retention"):
+            question = lesson.task(stage)
+            with self.subTest(stage=stage):
+                self.assertEqual(self.require_check(question).family, "counting_collection")
+                self.assertTrue(self.require_check(question).valid)
+                self.assertTrue(check(question, witness(question)))
+                self.assertFalse(check(question, Response(entries=["0"])))
+                self.assertFalse(self.require_check(replace(question, answers=("0",))).valid)
+                self.assertFalse(self.require_check(replace(question, answer_formats=())).valid)
+                changed_rows = tuple(row.replace("x", ".", 1) if index == 0 else row
+                                     for index, row in enumerate(question.collection))
+                changed = replace(question, collection=changed_rows)
+                self.assertFalse(self.require_check(changed).valid)
+                progress = CourseProgress()
+                progress.record(replace(lesson, **{stage: changed}), stage, True, witness(changed), now=1000)
+                self.assertIsNone(progress.evidence(lesson, stage))
+                self.assertIsNone(validate_authored(replace(question, collection=())))
+
+    def test_measurement_unit_comparison_uses_one_object(self) -> None:
+        lesson = next(lesson for lesson in self.lessons if lesson.id == "2.MD.A.2")
+        for stage in ("application", "retention"):
+            task = lesson.task(stage)
+            with self.subTest(stage=stage):
+                self.assertTrue(self.require_check(task).valid)
+                self.assertTrue(check(task, witness(task)))
+                self.assertFalse(check(task, Response(entries=["4", "4"])))
+        application = lesson.application
+        altered = replace(application, labels=("21 cm in 5 cm units", application.labels[1]))
+        self.assertFalse(self.require_check(altered).valid)
+        old = replace(application, labels=("20 cm in 5 cm units", "16 cm in 4 cm units"), answers=("4", "4"))
+        progress = CourseProgress()
+        progress.record(replace(lesson, application=old), "application", True, witness(old), now=1000)
+        self.assertIsNone(progress.evidence(lesson, "application"))
+
+    def test_flat_and_solid_shapes_are_classified_in_each_stage(self) -> None:
+        lessons = {lesson.id: lesson for lesson in self.lessons}
+        lesson = lessons["K.G.A.3"]
+        self.assertNotIn(lesson.id, BINDINGS)
+        for stage in TASK_STAGES:
+            task = lesson.task(stage)
+            with self.subTest(stage=stage):
+                expected_family = "shape_dimension_statements" if stage == "guided" else "shape_dimensions"
+                self.assertEqual(self.require_check(task).family, expected_family)
+                self.assertTrue(self.require_check(task).valid)
+                self.assertTrue(check(task, witness(task)))
+                if task.kind == "entry":
+                    wrong = tuple("solid" if answer == "flat" else "flat" for answer in task.answers)
+                    self.assertFalse(check(task, Response(entries=list(wrong))))
+                    self.assertFalse(self.require_check(replace(task, answers=wrong)).valid)
+                else:
+                    self.assertFalse(check(task, Response(indices=[0, 1, 2])))
+                    self.assertFalse(self.require_check(replace(task, answer=(0, 1, 2))).valid)
+                previous = lessons["K.G.A.2"].task(stage)
+                progress = CourseProgress()
+                progress.record(replace(lesson, **{stage: previous}), stage, True, witness(previous), now=1000)
+                self.assertIsNone(progress.evidence(lesson, stage))
+        independent = lesson.independent
+        self.assertIsNone(validate_authored(replace(independent, labels=("unknown shape", *independent.labels[1:]))))
+        guided = lesson.guided
+        self.assertIsNone(validate_authored(replace(guided, cards=("A mystery is flat", *guided.cards[1:]))))
+        application = lesson.application
+        self.assertFalse(self.require_check(replace(application, labels=("sphere-shaped ball", "triangle on the poster"))).valid)
+
+    def test_shape_comparisons_use_sides_corners_and_faces(self) -> None:
+        lessons = {lesson.id: lesson for lesson in self.lessons}
+        lesson = lessons["K.G.B.4"]
+        self.assertNotIn(lesson.id, BINDINGS)
+        for stage in TASK_STAGES:
+            task = lesson.task(stage)
+            with self.subTest(stage=stage):
+                self.assertEqual(self.require_check(task).family,
+                                 "shape_parts" if task.kind == "entry" else "shape_part_selection")
+                self.assertTrue(self.require_check(task).valid)
+                self.assertTrue(check(task, witness(task)))
+                if task.kind == "entry":
+                    wrong = tuple("0" for _ in task.answers)
+                    self.assertFalse(check(task, Response(entries=list(wrong))))
+                    self.assertFalse(self.require_check(replace(task, answers=wrong)).valid)
+                else:
+                    wrong = tuple(range(len(task.cards)))
+                    self.assertFalse(check(task, Response(indices=list(wrong))))
+                    self.assertFalse(self.require_check(replace(task, answer=wrong)).valid)
+                old = lessons["K.G.A.2"].task(stage)
+                progress = CourseProgress()
+                progress.record(replace(lesson, **{stage: old}), stage, True, witness(old), now=1000)
+                self.assertIsNone(progress.evidence(lesson, stage))
+        independent = lesson.independent
+        self.assertIsNone(validate_authored(replace(independent, labels=("cube sides", *independent.labels[1:]))))
+        application = lesson.application
+        self.assertIsNone(validate_authored(replace(application, cards=("A circle has fewer sides than a hexagon", *application.cards[1:]))))
+        self.assertFalse(self.require_check(replace(application, cards=(
+            application.cards[0].replace("fewer", "more"), *application.cards[1:]))).valid)
+
     def test_measuring_tools_span_lengths_in_one_placement(self) -> None:
         lessons = {lesson.id: lesson for lesson in self.lessons}
-        for key in ("1.MD.A.1", "1.MD.A.2", "2.MD.A.1", "2.MD.A.4", "2.MD.B.5"):
+        for key in ("2.MD.A.1",):
             lesson = lessons[key]
             task = lesson.independent
             with self.subTest(key=key):
@@ -573,11 +735,176 @@ class QualityTests(unittest.TestCase):
                 progress = CourseProgress()
                 progress.record(replace(lesson, independent=old_task), "independent", True, witness(old_task), now=1000)
                 self.assertIsNone(progress.evidence(lesson, "independent"))
-        task = lessons["1.MD.A.1"].independent
+        task = lessons["2.MD.A.1"].independent
         changed = replace(task, cards=("20 cm ruler: 20 cm book", "2 ft ruler: 3 ft board"), answer=(0,))
         self.assertTrue(self.require_check(changed).valid)
         self.assertFalse(self.require_check(replace(changed, answer=(0, 1))).valid)
         self.assertIsNone(validate_authored(replace(changed, cards=("20 cm ruler: 1 ft book",))))
+
+    def test_grade_two_length_comparisons_use_same_units_and_difference(self) -> None:
+        lessons = {lesson.id: lesson for lesson in self.lessons}
+        lesson = lessons["2.MD.A.4"]
+        for stage in TASK_STAGES:
+            question = lesson.task(stage)
+            with self.subTest(stage=stage):
+                result = self.require_check(question)
+                self.assertEqual(result.family, "length_difference_story")
+                self.assertTrue(result.valid)
+                self.assertFalse(self.require_check(replace(question, answers=("0",))).valid)
+                self.assertFalse(self.require_check(replace(question, labels=("wrong unit",))).valid)
+                self.assertTrue(check(question, witness(question)))
+        question = lesson.independent
+        revised = replace(question, prompt=question.prompt.replace("24 cm", "27 cm"), answers=("11",))
+        self.assertTrue(self.require_check(revised).valid)
+        self.assertFalse(self.require_check(replace(revised, answers=("8",))).valid)
+        self.assertIsNone(validate_authored(replace(question, prompt=question.prompt.replace("16 cm", "16 feet"))))
+        self.assertIsNone(validate_authored(replace(question, prompt=question.prompt.replace("24 cm", "12 cm"))))
+        old_task = lessons["2.MD.A.1"].independent
+        progress = CourseProgress()
+        progress.record(replace(lesson, independent=old_task), "independent", True, witness(old_task), now=1000)
+        self.assertIsNone(progress.evidence(lesson, "independent"))
+
+    def test_teen_and_hundred_trades_match_place_value(self) -> None:
+        lessons = {lesson.id: lesson for lesson in self.lessons}
+        teen = lessons["1.NBT.B.2b"]
+        guided = teen.guided
+        self.assertEqual(self.require_check(guided).family, "blue_tens_rows")
+        self.assertTrue(self.require_check(guided).valid)
+        self.assertFalse(self.require_check(replace(guided, blue_tens_rows=False)).valid)
+        task = teen.application
+        self.assertEqual(self.require_check(task).family, "teen_extra_ones")
+        self.assertTrue(self.require_check(replace(task, prompt=task.prompt.replace("15 seeds", "18 seeds"),
+                                           answers=("8",))).valid)
+        self.assertFalse(self.require_check(replace(task, answers=("15",))).valid)
+        self.assertIsNone(validate_authored(replace(task, prompt=task.prompt.replace("15 seeds", "20 seeds"))))
+
+        hundred = lessons["2.NBT.A.1a"]
+        for stage in ("guided", "independent", "retention"):
+            task = hundred.task(stage)
+            with self.subTest(stage=stage):
+                self.assertEqual(self.require_check(task).family, "place_value_trades")
+                self.assertTrue(self.require_check(task).valid)
+                self.assertFalse(self.require_check(replace(task, answers=("1", "1"))).valid)
+        task = hundred.guided
+        self.assertTrue(self.require_check(replace(task, labels=("20 tens = __ ones", "100 ones = __ tens"),
+                                           answers=("200", "10"))).valid)
+        self.assertIsNone(validate_authored(replace(task, labels=("1 ones = __ tens", *task.labels[1:]))))
+        story = hundred.application
+        self.assertEqual(self.require_check(story).family, "bundled_tens_story")
+        self.assertFalse(self.require_check(replace(story, answers=("10",))).valid)
+
+    def test_missing_numbers_and_grade_two_arithmetic_use_target_skills(self) -> None:
+        lessons = {lesson.id: lesson for lesson in self.lessons}
+        for key, stages in (("1.OA.D.8", ("guided", "application")),
+                            ("2.NBT.B.5", ("guided", "independent", "application"))):
+            for stage in stages:
+                task = lessons[key].task(stage)
+                with self.subTest(key=key, stage=stage):
+                    result = self.require_check(task)
+                    self.assertTrue(result.valid)
+                    self.assertFalse(self.require_check(replace(task, answers=("0",) * len(task.answers))).valid)
+                    self.assertTrue(check(task, witness(task)))
+
+    def test_subtraction_as_missing_addend_checks_related_equations(self) -> None:
+        lesson = next(item for item in self.lessons if item.id == "1.OA.B.4")
+        for stage in TASK_STAGES:
+            question = lesson.task(stage)
+            with self.subTest(stage=stage):
+                result = self.require_check(question)
+                self.assertEqual(result.family, "subtraction_as_addition")
+                self.assertTrue(result.valid)
+                self.assertFalse(self.require_check(replace(question, answers=("0",) * len(question.answers))).valid)
+                self.assertTrue(check(question, witness(question)))
+        question = lesson.guided
+        revised = replace(question, labels=("13 - 9: 9 + __ = 13", question.labels[1]), answers=("4", "6"))
+        self.assertTrue(self.require_check(revised).valid)
+        self.assertIsNone(validate_authored(replace(question, labels=("13 - 8: 7 + __ = 13", question.labels[1]))))
+        story = lesson.application
+        self.assertIsNone(validate_authored(replace(story, prompt=story.prompt.replace("Use 7 +", "Use 8 +"))))
+
+    def test_two_step_stories_preserve_intermediate_amounts(self) -> None:
+        lesson = next(item for item in self.lessons if item.id == "2.OA.A.1")
+        guided = lesson.guided
+        self.assertEqual(self.require_check(guided).family, "two_step_scaffold")
+        self.assertTrue(self.require_check(guided).valid)
+        self.assertFalse(self.require_check(replace(guided, answers=("29", "38"))).valid)
+        changed = replace(guided, prompt=guided.prompt.replace("finds 12", "finds 10"), answers=("36", "27"))
+        self.assertTrue(self.require_check(changed).valid)
+        self.assertIsNone(validate_authored(replace(guided, prompt=guided.prompt.replace("lends 9", "lends 50"))))
+        question = lesson.independent
+        self.assertEqual(self.require_check(question).family, "elementary_story_labels")
+        self.assertTrue(self.require_check(question).valid)
+        self.assertFalse(self.require_check(replace(question, answers=("34", "44"))).valid)
+
+    def test_grade_two_line_plots_preserve_repeated_measurements(self) -> None:
+        lesson = next(item for item in self.lessons if item.id == "2.MD.D.9")
+        for stage in TASK_STAGES:
+            question = lesson.task(stage)
+            with self.subTest(stage=stage):
+                result = self.require_check(question)
+                self.assertEqual(result.family, "dot_plot")
+                self.assertTrue(result.valid)
+                self.assertTrue(self.require_check(replace(question, values=tuple(reversed(question.values)))).valid)
+                self.assertFalse(self.require_check(replace(question, values=question.values[:-1])).valid)
+                self.assertTrue(check(question, witness(question)))
+        old_count, old_retention = measurement_list_tasks()
+        for stage, old_task in (("independent", old_count), ("retention", old_retention)):
+            progress = CourseProgress()
+            progress.record(replace(lesson, **{stage: old_task}), stage, True, witness(old_task), now=1000)
+            self.assertIsNone(progress.evidence(lesson, stage))
+
+    def test_length_bridge_order_uses_the_shared_object(self) -> None:
+        lesson = next(item for item in self.lessons if item.id == "1.MD.A.1")
+        for stage in TASK_STAGES:
+            question = lesson.task(stage)
+            with self.subTest(stage=stage):
+                result = self.require_check(question)
+                self.assertEqual(result.family, "length_bridge_order")
+                self.assertTrue(result.valid)
+                self.assertTrue(check(question, witness(question)))
+                self.assertFalse(self.require_check(replace(question, answer=tuple(reversed(question.answer)))).valid)
+                self.assertIsNone(validate_authored(replace(question, cards=("other", *question.cards[1:]))))
+        question = lesson.independent
+        self.assertIsNone(validate_authored(replace(question, prompt=question.prompt.replace("the pencil", "the crayon"))))
+        old = replace(lesson, independent=next(item for item in self.lessons if item.id == "2.MD.A.1").independent)
+        progress = CourseProgress()
+        progress.record(old, "independent", True, witness(old.independent), now=1000)
+        self.assertIsNone(progress.evidence(lesson, "independent"))
+
+    def test_repeated_unit_measurements_count_the_displayed_tiles(self) -> None:
+        lesson = next(item for item in self.lessons if item.id == "1.MD.A.2")
+        for stage in TASK_STAGES:
+            question = lesson.task(stage)
+            with self.subTest(stage=stage):
+                result = self.require_check(question)
+                self.assertEqual(result.family, "repeated_unit_count")
+                self.assertTrue(result.valid)
+                self.assertTrue(check(question, witness(question)))
+                self.assertFalse(self.require_check(replace(question, answers=("1",))).valid)
+                self.assertFalse(self.require_check(replace(question, labels=("centimeters",))).valid)
+                self.assertIsNone(validate_authored(replace(question, prompt=question.prompt.replace("[unit]", "[?]", 1))))
+        old = replace(lesson, independent=next(item for item in self.lessons if item.id == "2.MD.A.1").independent)
+        progress = CourseProgress()
+        progress.record(old, "independent", True, witness(old.independent), now=1000)
+        self.assertIsNone(progress.evidence(lesson, "independent"))
+
+    def test_length_word_problems_use_joining_and_removal(self) -> None:
+        lesson = next(item for item in self.lessons if item.id == "2.MD.B.5")
+        for stage, answer, wrong in (("guided", "20", "8"), ("independent", "23", "47"),
+                                     ("application", "45", "11"), ("retention", "27", "59")):
+            question = lesson.task(stage)
+            with self.subTest(stage=stage):
+                self.assertTrue(check(question, Response(entries=[answer])))
+                self.assertFalse(check(question, Response(entries=[wrong])))
+                self.assertTrue(self.require_check(question).valid)
+                self.assertFalse(self.require_check(replace(question, answers=(wrong,))).valid)
+        task = lesson.independent
+        self.assertFalse(self.require_check(replace(task, prompt=task.prompt.replace("35 cm", "40 cm"))).valid)
+        self.assertIsNone(validate_authored(replace(task, prompt=task.prompt.replace("12 cm", "50 cm"))))
+        old = replace(lesson, independent=next(item for item in self.lessons if item.id == "2.MD.A.1").independent)
+        progress = CourseProgress()
+        progress.record(old, "independent", True, witness(old.independent), now=1000)
+        self.assertIsNone(progress.evidence(lesson, "independent"))
 
     def test_measurable_features_are_classified_by_requested_attribute(self) -> None:
         lesson = next(item for item in self.lessons if item.id == "K.MD.A.1")
@@ -1771,6 +2098,14 @@ class QualityTests(unittest.TestCase):
         changed = lessons["K.MD.B.3"].application
         self.assertFalse(self.require_check(replace(changed, prompt=changed.prompt.replace("4, 2, 6, 3", "4, 2, 7, 3"))).valid)
         self.assertIsNone(validate_authored(replace(changed, cards=("An unsupported statement", *changed.cards[1:]))))
+        grade_two = lessons["2.MD.D.10"]
+        self.assertNotEqual(grade_two.independent.answers[0], "15")
+        self.assertFalse(self.require_check(replace(grade_two.independent, answers=("15", "4"))).valid)
+        changed = replace(grade_two.application, prompt=grade_two.application.prompt.replace("2, 7, 3, 5", "2, 8, 3, 5"))
+        self.assertFalse(self.require_check(changed).valid)
+        missing_color = replace(grade_two.application, prompt=grade_two.application.prompt.replace("2, 7, 3, 5", "2, 7, 3"))
+        self.assertIsNone(validate_authored(missing_color))
+        self.assertFalse(check(grade_two.application, Response(indices=[0, 1])))
 
     def test_bar_sources_are_independent_of_stored_heights(self) -> None:
         lessons = {lesson.id: lesson for lesson in self.lessons}
@@ -1779,7 +2114,6 @@ class QualityTests(unittest.TestCase):
             ("K.MD.B.3", "retention", "Build a second category graph."),
             ("1.MD.C.4", "guided", "Build a single-unit graph for the supplied categories."),
             ("1.MD.C.4", "retention", "Build a second category graph."),
-            ("2.MD.D.9", "application", "Graph counts of the listed lengths."),
             ("2.MD.D.10", "guided", "Build a single-unit graph for the supplied categories."),
             ("2.MD.D.10", "retention", "Build a second category graph."),
             ("ENRICH.1", "guided", "Build bars for booth totals."),
@@ -1806,6 +2140,17 @@ class QualityTests(unittest.TestCase):
         self.assertFalse(self.require_check(replace(task, labels=("gold", "blue", "green"))).valid)
         self.assertFalse(self.require_check(replace(task, maximum=3)).valid)
         self.assertIsNone(validate_authored(replace(task, prompt=task.prompt.replace("gold=4", "gold=many"))))
+        old_bar = Task.from_data({
+            "kind": "bars", "prompt": "Build a bar graph from these counts: 2 units=1, 4 units=2, 7 units=1.",
+            "hint": "Bar height records repeated measurements.", "explanation": "The counts are one, two, and one.",
+            "labels": ["2 units", "4 units", "7 units"], "values": [1, 2, 1], "maximum": 2,
+        })
+        self.assertEqual(self.require_check(old_bar).family, "category_bars")
+        self.assertFalse(self.require_check(replace(old_bar, heights=(0, 2, 1))).valid)
+        progress = CourseProgress()
+        lesson = lessons["2.MD.D.9"]
+        progress.record(replace(lesson, application=old_bar), "application", True, witness(old_bar), now=1000)
+        self.assertIsNone(progress.evidence(lesson, "application"))
 
     def test_counting_sequences_match_explicit_start_step_and_end(self) -> None:
         lessons = {lesson.id: lesson for lesson in self.lessons}
@@ -1840,6 +2185,89 @@ class QualityTests(unittest.TestCase):
         self.assertIsNone(validate_authored(replace(sequence, prompt=sequence.prompt.replace("down by 1", "up by 1"))))
         self.assertIsNone(validate_authored(replace(sequence, prompt=sequence.prompt.replace("down by 1", "down by 0"))))
         self.assertFalse(self.require_check(replace(sequence, step=1)).valid)
+
+    def test_kindergarten_retention_counts_and_shape_positions(self) -> None:
+        lessons = {lesson.id: lesson for lesson in self.lessons}
+        for key in ("K.CC.A.1", "K.CC.A.2"):
+            lesson = lessons[key]
+            task = lesson.retention
+            with self.subTest(key=key):
+                self.assertEqual(self.require_check(task).family, "arithmetic_sequence")
+                self.assertTrue(self.require_check(task).valid)
+                self.assertTrue(check(task, Response(sequence=list(task.sequence))))
+                self.assertFalse(check(task, Response(sequence=list(task.sequence[:-1]))))
+                progress = CourseProgress()
+                old_task = counter_task()
+                progress.record(replace(lesson, retention=old_task), "retention", True, witness(old_task), now=1000)
+                self.assertIsNone(progress.evidence(lesson, "retention"))
+
+        lesson = lessons["K.G.A.1"]
+        for stage in TASK_STAGES:
+            task = lesson.task(stage)
+            with self.subTest(stage=stage):
+                self.assertEqual(self.require_check(task).family, "shape_positions")
+                self.assertTrue(self.require_check(task).valid)
+                self.assertTrue(check(task, witness(task)))
+                self.assertFalse(self.require_check(replace(task, answer=(1,))).valid)
+                self.assertIsNone(validate_authored(replace(task, cards=("triangle beside circle", *task.cards[1:]))))
+        task = lesson.independent
+        swapped = replace(task, prompt=task.prompt.replace(
+            "square, triangle, circle", "circle, triangle, square"), answer=(1, 2))
+        self.assertTrue(self.require_check(swapped).valid)
+        self.assertFalse(self.require_check(replace(swapped, answer=task.answer)).valid)
+        self.assertIsNone(validate_authored(replace(task, prompt=task.prompt.replace(
+            "square, triangle, circle", "square, square, circle"))))
+
+    def test_complements_to_ten_require_the_missing_amount(self) -> None:
+        lesson = next(item for item in self.lessons if item.id == "K.OA.A.4")
+        task = lesson.independent
+        self.assertEqual(self.require_check(task).family, "ten_complement_tiles")
+        self.assertTrue(self.require_check(task).valid)
+        self.assertFalse(self.require_check(replace(task, counts=(4, 4))).valid)
+        self.assertFalse(self.require_check(replace(task, row_counts=(5, 5))).valid)
+        changed = replace(task, prompt=task.prompt.replace("4 cells", "7 cells"), counts=(7, 3))
+        self.assertTrue(self.require_check(changed).valid)
+        self.assertFalse(self.require_check(replace(changed, counts=(4, 6))).valid)
+        story = lesson.application
+        self.assertEqual(self.require_check(story).family, "make_ten_story")
+        self.assertTrue(self.require_check(replace(story, prompt=story.prompt.replace("has 8", "has 4"),
+                                           answers=("6",))).valid)
+        self.assertFalse(self.require_check(replace(story, answers=("8",))).valid)
+        self.assertTrue(self.require_check(lesson.retention).valid)
+
+    def test_grade_one_retention_counts_through_120(self) -> None:
+        lesson = next(item for item in self.lessons if item.id == "1.NBT.A.1")
+        task = lesson.retention
+        self.assertEqual(self.require_check(task).family, "arithmetic_sequence")
+        self.assertTrue(self.require_check(task).valid)
+        self.assertTrue(check(task, Response(sequence=list(task.sequence))))
+        self.assertFalse(check(task, Response(sequence=list(task.sequence[:-1]))))
+
+    def test_kindergarten_collection_numerals_are_counted_and_require_notation(self) -> None:
+        lesson = next(item for item in self.lessons if item.id == "K.CC.A.3")
+        for stage in ("independent", "application", "retention"):
+            task = lesson.task(stage)
+            with self.subTest(stage=stage):
+                self.assertEqual(self.require_check(task).family, "collection_numerals")
+                self.assertTrue(self.require_check(task).valid)
+                self.assertTrue(check(task, witness(task)))
+                self.assertFalse(self.require_check(replace(task, answer_formats=())).valid)
+                self.assertFalse(self.require_check(replace(task, answers=("1",) * len(task.answers))).valid)
+        task = lesson.application
+        shorter = replace(task, prompt=task.prompt.replace("[seed] [seed].", "[seed]."), answers=("6",))
+        self.assertTrue(self.require_check(shorter).valid)
+        self.assertFalse(self.require_check(replace(shorter, answers=("7",))).valid)
+        self.assertIsNone(validate_authored(replace(task, prompt=task.prompt.replace("[seed]", "[shell]", 1))))
+        previous = Task.from_data({
+            "kind": "select", "prompt": "Select accurate counting statements.",
+            "hint": "Check matching and cardinality.", "explanation": "The first, second, and fourth statements are valid.",
+            "cards": ["One count word for each object", "The final count names the total",
+                      "Rearranging changes the total", "One extra gives the next count"],
+            "answer": [0, 1, 3],
+        })
+        progress = CourseProgress()
+        progress.record(replace(lesson, application=previous), "application", True, witness(previous), now=1000)
+        self.assertIsNone(progress.evidence(lesson, "application"))
 
     def test_quadrilateral_constructions_match_prompt_and_accept_alternatives(self) -> None:
         lessons = {lesson.id: lesson for lesson in self.lessons}
@@ -1941,8 +2369,7 @@ class QualityTests(unittest.TestCase):
             with self.subTest(key=key, stage=stage):
                 task = lessons[key].task(stage)
                 self.assertTrue(self.require_check(task).valid)
-                wrong = "1 r 1" if key == "4.OA.A.2" else "999"
-                bad = replace(task, answers=(wrong, *task.answers[1:]))
+                bad = replace(task, answers=("999", *task.answers[1:]))
                 self.assertTrue(check(bad, witness(bad)))
                 self.assertFalse(self.require_check(bad).valid)
         share = lessons["3.OA.B.6"].guided
@@ -1951,7 +2378,10 @@ class QualityTests(unittest.TestCase):
         self.assertIsNone(validate_authored(replace(share, prompt=share.prompt.replace("48", "47"))))
         coach = lessons["3.OA.D.8"].application
         self.assertIsNone(validate_authored(replace(coach, prompt=coach.prompt.replace("48", "47"))))
-        rope = lessons["4.OA.A.2"].application
+        rope = replace(lessons["4.OA.A.2"].application,
+                       prompt="Cut 50 m of rope into 6 m lengths. Enter full lengths and remainder as “q r R”.",
+                       labels=("lengths and remainder",), answers=("8 r 2",))
+        self.assertTrue(self.require_check(rope).valid)
         self.assertFalse(self.require_check(replace(rope, answers=("8 r 6",))).valid)
         self.assertIsNone(validate_authored(replace(rope, prompt=rope.prompt.replace("6 m lengths", "0 m lengths"))))
         fraction = lessons["4.NF.B.3b"].application
@@ -2548,7 +2978,8 @@ class QualityTests(unittest.TestCase):
         lessons = {lesson.id: lesson for lesson in self.lessons}
         cases = (("4.NBT.A.2", "guided"), ("4.NBT.A.2", "independent"),
                  ("4.NBT.A.2", "retention"), ("5.NBT.A.3a", "guided"),
-                 ("5.NBT.A.3a", "independent"), ("2.NBT.A.3", "independent"))
+                 ("5.NBT.A.3a", "independent"), ("5.NBT.A.3a", "application"),
+                 ("5.NBT.A.3a", "retention"), ("2.NBT.A.3", "independent"))
         for key, stage in cases:
             with self.subTest(key=key, stage=stage):
                 task = lessons[key].task(stage)
@@ -2571,6 +3002,16 @@ class QualityTests(unittest.TestCase):
         task = lessons["5.NBT.A.3a"].independent
         self.assertFalse(self.require_check(replace(task, answer_formats=())).valid)
         self.assertFalse(self.require_check(replace(task, answers=("241/40",))).valid)
+        task = lessons["5.NBT.A.3a"].application
+        self.assertTrue(self.require_check(replace(task, prompt=task.prompt.replace(
+            "two and eight hundredths", "four and six thousandths"), answers=("4.006",))).valid)
+        self.assertFalse(self.require_check(replace(task, answers=("2.8",))).valid)
+        lesson = lessons["5.NBT.A.3a"]
+        old_task = replace(task, prompt="Compare 0.318 and 0.32 using <, >, or =.",
+                           labels=("symbol",), answers=("<",), answer_formats=())
+        progress = CourseProgress()
+        progress.record(replace(lesson, application=old_task), "application", True, witness(old_task), now=1000)
+        self.assertIsNone(progress.evidence(lesson, "application"))
         task = lessons["2.NBT.A.3"].independent
         self.assertIsNone(validate_authored(replace(task, cards=(*task.cards[:2], "unknown"))))
 
@@ -2939,7 +3380,7 @@ class QualityTests(unittest.TestCase):
         self.assertTrue(check(corrupted, witness(corrupted)))
         self.assertFalse(self.require_check(corrupted).valid)
         self.assertIsNone(validate_authored(replace(comparisons, cards=("not a numeric comparison",))))
-        order = lessons["K.G.A.1"].independent
+        order = lessons["K.G.A.2"].independent
         self.assertTrue(self.require_check(order).valid)
         self.assertFalse(self.require_check(replace(order, answer=(0, 1, 2))).valid)
         self.assertIsNone(validate_authored(replace(order, cards=("triangle", "quadrilateral", "rectangle"))))
@@ -3283,14 +3724,12 @@ class QualityTests(unittest.TestCase):
             ("K.OA.A.2", "independent", "elementary_story_labels", ("2", "3")),
             ("K.MD.A.2", "guided", "elementary_story_labels", ("2", "5")),
             ("1.NBT.C.5", "retention", "elementary_story_labels", ("82", "64")),
-            ("2.OA.A.1", "guided", "elementary_story_labels", ("46", "74")),
+            ("2.NBT.B.5", "application", "elementary_story_labels", ("75", "38")),
             ("2.OA.A.1", "application", "elementary_story_labels", ("33", "56")),
             ("2.OA.C.3", "application", "elementary_story_labels", ("6", "8")),
             ("2.MD.C.8", "guided", "money_labels", ("23", "30")),
             ("2.MD.C.8", "independent", "money_labels", ("1.5", "2.03")),
             ("2.MD.C.8", "retention", "money_labels", ("35", "1.25")),
-            ("2.MD.D.9", "independent", "measurement_list", ("4", "7")),
-            ("2.MD.D.9", "retention", "measurement_list", ("1", "1")),
             ("3.MD.B.4", "independent", "measurement_list", ("3/4",)),
         )
         for key, stage, family, wrong in cases:
@@ -3321,7 +3760,12 @@ class QualityTests(unittest.TestCase):
         select = lessons["2.MD.C.8"].application
         self.assertTrue(self.require_check(select).valid)
         self.assertIsNone(validate_authored(replace(select, cards=("1 dollar", *select.cards[1:]))))
-        measurements = lessons["2.MD.D.9"].retention
+        measurement_count, measurements = measurement_list_tasks()
+        self.assertEqual(self.require_check(measurement_count).family, "measurement_list")
+        self.assertTrue(self.require_check(measurement_count).valid)
+        self.assertFalse(self.require_check(replace(measurement_count, answers=("4", "7"))).valid)
+        self.assertEqual(self.require_check(measurements).family, "measurement_list")
+        self.assertTrue(self.require_check(measurements).valid)
         changed = replace(measurements, prompt=measurements.prompt.replace("2, 4, 4, and 7", "2, 4, 4, 4, and 7"))
         self.assertFalse(self.require_check(changed).valid)
         self.assertTrue(self.require_check(replace(changed, answers=("3", "1"))).valid)
@@ -3459,8 +3903,10 @@ class QualityTests(unittest.TestCase):
             ("3.OA.D.8", "independent", "48"),
             ("3.OA.D.8", "retention", "99"),
             ("3.MD.B.3", "application", "6"),
-            ("4.OA.A.2", "guided", "32"),
-            ("4.OA.A.2", "independent", "101"),
+            ("4.OA.A.2", "guided", "10"),
+            ("4.OA.A.2", "independent", "30"),
+            ("4.OA.A.2", "application", "18"),
+            ("4.OA.A.2", "retention", "13"),
             ("4.OA.A.3", "application", "22"),
             ("4.MD.B.4", "independent", "3/4"),
             ("5.MD.B.2", "application", "3/4"),
@@ -3487,8 +3933,51 @@ class QualityTests(unittest.TestCase):
                              answers=("1/8",))
         self.assertTrue(self.require_check(fractional).valid)
         self.assertIsNone(validate_authored(replace(fractional, prompt=fractional.prompt.replace("1/2", "1/0"))))
-        sales = lessons["4.OA.A.2"].guided
+        sales = replace(lessons["4.OA.A.2"].guided,
+                        prompt="A club buys 5 packs of 8 markers and gives away 7. How many remain?",
+                        labels=("markers",), answers=("33",))
+        self.assertTrue(self.require_check(sales).valid)
         self.assertIsNone(validate_authored(replace(sales, prompt=sales.prompt.replace("7.", "99."))))
+
+    def test_multiplicative_comparison_covers_each_unknown_and_invalidates_old_evidence(self) -> None:
+        lesson = next(item for item in self.lessons if item.id == "4.OA.A.2")
+        for stage, answer, wrong in (("guided", "24", "10"), ("independent", "7", "30"),
+                                     ("application", "7", "18"), ("retention", "36", "13")):
+            question = lesson.task(stage)
+            with self.subTest(stage=stage):
+                self.assertTrue(check(question, Response(entries=[answer])))
+                self.assertFalse(check(question, Response(entries=[wrong])))
+                self.assertTrue(self.require_check(question).valid)
+                self.assertFalse(self.require_check(replace(question, answers=(wrong,))).valid)
+        factor = lesson.application
+        self.assertFalse(self.require_check(replace(factor, prompt=factor.prompt.replace("21 meters", "24 meters"))).valid)
+        self.assertIsNone(validate_authored(replace(factor, prompt=factor.prompt.replace("3 meters", "0 meters"))))
+        self.assertIsNone(validate_authored(replace(factor, prompt=factor.prompt.replace("21 meters", "22 meters"))))
+        old = replace(lesson, independent=replace(
+            lesson.independent, prompt="A library has 6 shelves of 14 books, then receives 18. Total?",
+            labels=("books",), answers=("102",)))
+        progress = CourseProgress()
+        progress.record(old, "independent", True, witness(old.independent), now=1000)
+        self.assertIsNone(progress.evidence(lesson, "independent"))
+
+    def test_interpret_multiplication_equation_as_comparisons(self) -> None:
+        lesson = next(item for item in self.lessons if item.id == "4.OA.A.1")
+        question = lesson.independent
+        self.assertTrue(check(question, Response(indices=[0, 2])))
+        self.assertFalse(check(question, Response(indices=[0, 1, 2])))
+        self.assertEqual(self.require_check(question).family, "multiplicative_comparison")
+        self.assertTrue(self.require_check(question).valid)
+        self.assertFalse(self.require_check(replace(question, answer=(0, 1, 2))).valid)
+        changed = replace(question, cards=("24 is 6 times as much as 6", *question.cards[1:]))
+        self.assertFalse(self.require_check(changed).valid)
+        self.assertIsNone(validate_authored(replace(question, prompt=question.prompt.replace("= 24", "= 25"))))
+        self.assertIsNone(validate_authored(replace(question, cards=("Unknown", *question.cards[1:]))))
+        old = replace(lesson, independent=replace(
+            question, kind="entry", prompt="A ribbon is 8 cm long; a second is 5 cm longer. Second length?",
+            labels=("centimeters",), answers=("13",), cards=(), answer=()))
+        progress = CourseProgress()
+        progress.record(old, "independent", True, witness(old.independent), now=1000)
+        self.assertIsNone(progress.evidence(lesson, "independent"))
 
     def test_fraction_contexts_are_independently_derived(self) -> None:
         lessons = {lesson.id: lesson for lesson in self.lessons}
@@ -3649,8 +4138,7 @@ class QualityTests(unittest.TestCase):
         rectangle_mutation: dict[str, int | tuple[int, ...]] = {
             "columns": 2, "rows": 2, "counts": (4,), "row_counts": (2, 2), "column_counts": (2, 2)}
         cases = (
-            ("K.CC.A.1", "retention", "counter_construction", {"counts": (12,)}),
-            ("K.G.A.1", "application", "filled_rectangle", rectangle_mutation),
+            ("K.G.A.2", "application", "filled_rectangle", rectangle_mutation),
             ("5.G.A.1", "guided", "explicit_plot", {"points": ((3, 4),)}),
             ("5.G.A.2", "independent", "explicit_plot", {"points": ((3, 7),)}),
             ("5.G.A.2", "retention", "explicit_plot", {"points": ((9, 2),)}),
@@ -3676,6 +4164,12 @@ class QualityTests(unittest.TestCase):
                 self.assertTrue(check(corrupted, witness(corrupted)))
                 self.assertFalse(self.require_check(corrupted).valid)
                 self.assertIn("authored_answer_mismatch", {f.code for f in self.report_for(corrupted).findings})
+        counter = counter_task()
+        self.assertEqual(self.require_check(counter).family, "counter_construction")
+        corrupted = replace(counter, counts=(12,))
+        self.assertTrue(check(corrupted, witness(corrupted)))
+        self.assertFalse(self.require_check(corrupted).valid)
+        self.assertIn("authored_answer_mismatch", {f.code for f in self.report_for(corrupted).findings})
 
     def test_visual_oracles_preserve_alternatives_and_refuse_incomplete_prompts(self) -> None:
         lessons = {lesson.id: lesson for lesson in self.lessons}
@@ -3687,7 +4181,7 @@ class QualityTests(unittest.TestCase):
         self.assertFalse(self.require_check(replace(line, curve="", ordered=True)).valid)
         quadratic = lessons["ALG.F.IF.7a"].independent
         self.assertTrue(check(quadratic, Response(points=[(-2, 3), (0, -1), (2, 3)])))
-        counter = lessons["K.CC.A.1"].retention
+        counter = counter_task()
         self.assertIsNone(validate_authored(replace(counter, prompt="Paint the supplied number of counters.")))
         self.assertFalse(self.require_check(replace(counter, counts=(12,))).valid)
         bars = lessons["K.MD.B.3"].guided
@@ -3724,11 +4218,11 @@ class QualityTests(unittest.TestCase):
         selection = lessons["K.OA.A.3"].guided
         self.assertFalse(self.require_check(replace(selection, prompt="Select pairs that split 7.")).valid)
         self.assertIsNone(validate_authored(replace(selection, cards=("some counters", *selection.cards[1:]))))
-        shapes = lessons["K.G.A.1"].retention
+        shapes = lessons["K.G.A.2"].retention
         self.assertIsNone(validate_authored(replace(shapes, cards=("A shape is beautiful", *shapes.cards[1:]))))
 
     def test_actual_grader_rejects_bad_exemplar_and_reports_ui_limit_as_review(self) -> None:
-        invalid = replace(self.lesson.retention, counts=(100,))
+        invalid = replace(counter_task(), counts=(100,))
         self.assertIn("exemplar_rejected", {f.code for f in self.report_for(invalid).findings})
         long_text = replace(self.lesson.application, labels=("result",), answers=("z" * 121,))
         report = self.report_for(long_text)
