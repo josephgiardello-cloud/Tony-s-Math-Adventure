@@ -59,10 +59,11 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from collections.abc import Iterable
+from decimal import Decimal
 from fractions import Fraction
 import random
 import re
-from typing import TYPE_CHECKING, Callable, TypedDict
+from typing import TYPE_CHECKING, Callable, SupportsIndex, SupportsInt, TypedDict
 
 if TYPE_CHECKING:
     from manipulatives import ArithmeticSpec, BaseTenSpec, FractionStripSpec
@@ -88,7 +89,7 @@ COLORS = ("red", "blue", "green", "yellow", "purple", "orange")
 class Skill:
     name: str
     standard: str
-    generate: Callable[[random.Random], dict]
+    generate: Callable[[random.Random], QuestionData | FixedQuestionData]
 
 
 # ---------------------------------------------------------------------------
@@ -97,14 +98,14 @@ class Skill:
 _SUPERSCRIPTS = str.maketrans("⁰¹²³⁴⁵⁶⁷⁸⁹⁻", "0123456789-")
 
 
-def normalize_answer(value) -> str:
+def normalize_answer(value: object) -> str:
     text = str(value).strip().lower()
     for old, new in (("π", "pi"), ("−", "-"), (" ", ""), ("$", ""), ("¢", "")):
         text = text.replace(old, new)
     return text
 
 
-def _numeric_value(value):
+def _numeric_value(value: object) -> Fraction | None:
     raw = str(value).strip().lower()
     for old, new in (("−", "-"), ("$", ""), ("¢", "")):
         raw = raw.replace(old, new)
@@ -131,7 +132,7 @@ def answers_match(given: object, expected: object) -> bool:
     return normalize_answer(given) == normalize_answer(expected)
 
 
-def choice_key(value):
+def choice_key(value: object) -> tuple[str, Fraction | str]:
     number = _numeric_value(value)
     return ("n", number) if number is not None else ("s", normalize_answer(value))
 
@@ -150,7 +151,7 @@ def fmt_int(n: int) -> str:
     return ("−" if n < 0 else "") + text
 
 
-def fmt_signed(n) -> str:
+def fmt_signed(n: SupportsInt | SupportsIndex | str | bytes | bytearray) -> str:
     """Number with a true minus sign (−) for negatives; Fractions as a/b."""
     if isinstance(n, Fraction):
         return fmt_fraction(n)
@@ -174,7 +175,7 @@ def fmt_mixed(value: Fraction) -> str:
     return f"{sign}{whole} {rest}/{value.denominator}"
 
 
-def fmt_decimal(value) -> str:
+def fmt_decimal(value: Fraction | int | float | str | Decimal) -> str:
     """Exact decimal text for values whose denominator divides a power of 10."""
     value = Fraction(value)
     places = 0
@@ -225,7 +226,8 @@ def ordinal(n: int) -> str:
 # ---------------------------------------------------------------------------
 # Building questions
 # ---------------------------------------------------------------------------
-def near(value: int, rng: random.Random, spread=(1, 2, 10), allow_negative=False) -> list:
+def near(value: int, rng: random.Random, spread: Iterable[int] = (1, 2, 10),
+         allow_negative: bool = False) -> list[int]:
     offsets = [s * sign for s in spread for sign in (1, -1)]
     rng.shuffle(offsets)
     return [value + offset for offset in offsets if allow_negative or value + offset >= 0]
@@ -236,17 +238,24 @@ class QuestionFields(TypedDict):
     answer: str
     explanation: str
     hint: str
-    distractors: list[str]
     visual: tuple[object, ...]
 
 
-class QuestionData(QuestionFields, total=False):
+class QuestionMetadata(QuestionFields, total=False):
     representation: str
     structure: str
     misconceptions: dict[str, str]
     interaction: BaseTenSpec
     fraction_interaction: FractionStripSpec
     arithmetic: ArithmeticSpec
+
+
+class QuestionData(QuestionMetadata):
+    distractors: list[str]
+
+
+class FixedQuestionData(QuestionMetadata):
+    fixed_choices: list[str]
 
 
 def q(prompt: str, answer: object, explanation: str, hint: str,
@@ -261,13 +270,14 @@ def q(prompt: str, answer: object, explanation: str, hint: str,
             "hint": hint, "distractors": [str(d) for d in distractors], "visual": tuple(visual)}
 
 
-def pick(prompt, answer, others, explanation, hint, visual=()) -> dict:
+def pick(prompt: str, answer: object, others: Iterable[object], explanation: str,
+         hint: str, visual: tuple[object, ...] = ()) -> FixedQuestionData:
     """A question with exactly these choices: the answer plus 3 others (shuffled later)."""
     return {"prompt": prompt, "answer": str(answer), "explanation": explanation, "hint": hint,
             "fixed_choices": [str(answer)] + [str(o) for o in others], "visual": tuple(visual)}
 
 
-def build_choices(answer: str, distractors, rng: random.Random) -> tuple:
+def build_choices(answer: str, distractors: Iterable[object], rng: random.Random) -> tuple[str, ...]:
     choices, seen = [answer], {choice_key(answer)}
     for candidate in distractors:
         candidate = str(candidate)
@@ -295,7 +305,7 @@ def build_choices(answer: str, distractors, rng: random.Random) -> tuple:
     return tuple(choices)
 
 
-def finalize(data: dict, rng: random.Random) -> tuple:
+def finalize(data: QuestionData | FixedQuestionData, rng: random.Random) -> tuple[str, ...]:
     """Turn a generator's dict into the final shuffled choices tuple."""
     if "fixed_choices" in data:
         choices = list(data["fixed_choices"])

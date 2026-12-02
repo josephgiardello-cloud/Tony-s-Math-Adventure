@@ -175,6 +175,61 @@ class CourseContentTests(unittest.TestCase):
 
 
 class TaskAssessmentTests(unittest.TestCase):
+    def test_row_equations_accept_grouping_but_require_each_row_and_total(self):
+        lesson = next(item for item in load_course() if item.id == "2.OA.C.4")
+        question = lesson.independent
+        for value in ("2+2+2=6", "(2+2)+2=6", "2+(2+2)=6", " 2 + 2 + 2 = 6 ", "6=(2+2)+2"):
+            self.assertTrue(check(question, Response(entries=[value])), value)
+        for value in ("6", "3+3=6", "2+2+2=7", "2*3=6", "2+2+2", "2+2+2=3+3",
+                      "-2+2+2=2", "", "2+2+2=6=6"):
+            self.assertFalse(check(question, Response(entries=[value])), value)
+        one = lesson.retention
+        self.assertTrue(check(one, Response(entries=["5=5"])))
+        self.assertTrue(check(one, Response(entries=["(5)=5"])))
+        self.assertFalse(check(one, Response(entries=["5+0=5"])))
+        changed = replace(question, row_equation=(2, 3))
+        self.assertNotEqual(task_fingerprint(lesson, "independent"),
+                            task_fingerprint(replace(lesson, independent=changed), "independent"))
+        self.assertNotEqual(source_fingerprint(lesson), source_fingerprint(replace(lesson, independent=changed)))
+        hidden = replace(question, show_array=False)
+        self.assertNotEqual(task_fingerprint(lesson, "independent"),
+                            task_fingerprint(replace(lesson, independent=hidden), "independent"))
+        fields = {"labels": ["row equation"], "answers": ["2+2+2=6"]}
+        for value in (None, [], [0, 2], [6, 2], [3, True], [3], [3, 2, 1]):
+            with self.subTest(row_equation=value), self.assertRaises(ValueError):
+                task(row_equation=value, **fields)
+        for invalid in ({"row_equation": [3, 2], "answers": ["3+3=6"]},
+                        {"row_equation": [3, 2], "show_array": "yes"},
+                        {"show_array": True},
+                        {"row_equation": [3, 2], "answer_formats": ["expression"]}):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                task(**dict(fields, **invalid))
+
+    def test_clock_and_ruler_feedback_follows_observed_response_only(self):
+        lessons = {item.id: item for item in load_course()}
+        clock = lessons["1.MD.B.3"].independent
+        self.assertIn("already passed", incorrect_feedback(clock, Response(entries=["9", "30"])))
+        self.assertIn("clock-face number", incorrect_feedback(clock, Response(entries=["8", "6"])))
+        whole_hour = replace(clock, clock=(12, 0), answers=("12", "0"))
+        self.assertIn("clock-face number", incorrect_feedback(whole_hour, Response(entries=["12", "12"])))
+        wraparound = replace(clock, clock=(12, 30), answers=("12", "30"))
+        self.assertIn("already passed", incorrect_feedback(wraparound, Response(entries=["1", "30"])))
+        generic = incorrect_feedback(clock, Response(entries=["9", "6"]))
+        self.assertNotIn("already passed", generic)
+        self.assertNotIn("clock-face number", generic)
+        self.assertNotIn("already passed", incorrect_feedback(clock, Response(entries=["nine", "30"])))
+        self.assertNotIn("already passed", incorrect_feedback(replace(clock, clock=()), Response(entries=["9", "30"])))
+        ruler = lessons["2.MD.A.4"].independent
+        for value, text in (("4", "spaces between"), ("7", "extra length"), ("11", "instead of joining")):
+            with self.subTest(value=value):
+                self.assertIn(text, incorrect_feedback(ruler, Response(entries=["7", "4", value])))
+        self.assertNotIn("spaces between", incorrect_feedback(ruler, Response(entries=["8", "4", "4"])))
+        ambiguous = replace(ruler, ruler=("cm", 7, 1), answers=("7", "1", "6"))
+        message = incorrect_feedback(ambiguous, Response(entries=["7", "1", "7"]))
+        self.assertNotIn("extra length", message)
+        self.assertNotIn("spaces between", message)
+        self.assertNotIn("spaces between", incorrect_feedback(ruler, Response(entries=["7", "4", "4.0"])))
+
     def test_ruler_model_schema_and_fingerprints(self):
         lesson = next(item for item in load_course() if item.id == "2.MD.A.4")
         question = lesson.independent
@@ -854,6 +909,32 @@ class CourseWorkspaceTests(unittest.TestCase):
         for index, value in enumerate(("7", "4", "3")):
             self.tool.pointer_down(self.tool.entry_rect(index).center)
             self.tool.text_input(value)
+        self.tool.submit()
+        self.assertTrue(self.tool.solved)
+        self.assertTrue(self.profile.evidence(current, "independent").first_unaided)
+
+    def test_model_feedback_marks_desktop_retry_as_assisted(self):
+        question = next(item for item in load_course() if item.id == "2.MD.A.4").independent
+        current = self.show(question)
+        for index, value in enumerate(("7", "4", "4")):
+            self.tool.pointer_down(self.tool.entry_rect(index).center)
+            self.tool.text_input(value)
+        self.tool.submit()
+        self.assertFalse(self.tool.solved)
+        self.assertIn("spaces between", self.tool.message)
+        self.tool.clear_field()
+        self.tool.text_input("3")
+        self.tool.submit()
+        self.assertTrue(self.tool.solved)
+        self.assertFalse(self.profile.evidence(current, "independent").first_unaided)
+
+    def test_array_model_and_keypad_equation(self):
+        from course_ui import BLUE
+        question = next(item for item in load_course() if item.id == "2.OA.C.4").independent
+        current = self.show(question)
+        self.assertEqual(self.surface.get_at((378, 473))[:3], BLUE)
+        for key in "2+2+2=6":
+            self.tool.pointer_down(self.tool.buttons["key:" + key][0].center)
         self.tool.submit()
         self.assertTrue(self.tool.solved)
         self.assertTrue(self.profile.evidence(current, "independent").first_unaided)

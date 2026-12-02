@@ -1,21 +1,22 @@
 from .core import Skill, q, pick, near
+from .core import FixedQuestionData, QuestionData
 import random
 
 
-def _count_by_tens(rng):
+def _count_by_tens(rng: random.Random) -> QuestionData:
     n = rng.randrange(10, 100, 10)
     answer = n + 10
     return q(f"Dot counts by tens: {n-10}, {n}, ... What comes next?", answer,
              f"After {n} comes {answer}.", "Count ten more.", [n, n-10, n+1])
 
 
-def _count_forward(rng):
+def _count_forward(rng: random.Random) -> QuestionData:
     n = rng.randint(3, 98)
     return q(f"Dot counts {n-2}, {n-1}, {n}, ... What comes next?", n+1,
              f"After {n} comes {n+1}.", "Count on one more.", [n, n-1, n+2])
 
 
-def _count_objects(rng):
+def _count_objects(rng: random.Random) -> QuestionData:
     n = rng.randint(1, 10)
     item = rng.choice(("egg", "berry", "leaf"))
     label = {"egg": "eggs", "berry": "berries", "leaf": "leaves"}[item]
@@ -23,19 +24,19 @@ def _count_objects(rng):
              f"Count them: Dot has {n}.", "Point and count once for each.", near(n, rng), ("count", item, n))
 
 
-def _count_out(rng):
+def _count_out(rng: random.Random) -> QuestionData:
     n = rng.randint(1, 20)
     return q("Dot gathers eggs for a nest. How many eggs are there?", n,
              f"Counting each egg once gives {n}.", "Touch each egg as you count.", near(n, rng), ("count", "egg", n))
 
 
-def _more_one(rng):
+def _more_one(rng: random.Random) -> QuestionData:
     n = rng.randint(1, 9)
     return q(f"Dot has {n} volcano {'rock' if n == 1 else 'rocks'}. Which number is one more?", n + 1,
              f"One more than {n} is {n + 1}.", "Count forward once.", [n, n - 1, n + 2])
 
 
-def _compare_groups(rng):
+def _compare_groups(rng: random.Random) -> FixedQuestionData:
     a, b = rng.sample(range(1, 11), 2)
     answer = "left nest" if a > b else "right nest"
     other = "right nest" if a > b else "left nest"
@@ -44,7 +45,7 @@ def _compare_groups(rng):
                 "Count the eggs in each nest.", ("compare", "egg", a, b))
 
 
-def _compare_numbers(rng):
+def _compare_numbers(rng: random.Random) -> FixedQuestionData:
     a, b = rng.sample(range(0, 11), 2)
     answer = str(max(a, b))
     return pick(f"Dot sees {a} and {b}. Which number is bigger?", answer,
@@ -52,21 +53,21 @@ def _compare_numbers(rng):
                 f"{answer} is bigger than {min(a,b)}.", "Count to both numbers.")
 
 
-def _add_within_ten(rng):
+def _add_within_ten(rng: random.Random) -> QuestionData:
     a = rng.randint(1, 6); b = rng.randint(1, 10 - a)
     total = a + b
     return q(f"Dot finds {a} {'berry' if a == 1 else 'berries'}, then {b} more. How many?", total,
              f"{a} + {b} = {total}.", "Count up from the first group.", near(total, rng), ("add", "berry", a, b))
 
 
-def _subtract_within_ten(rng):
+def _subtract_within_ten(rng: random.Random) -> QuestionData:
     a = rng.randint(3, 10); b = rng.randint(1, a - 1)
     left = a - b
     return q(f"There are {a} leaves. Dot munches {b}. How many are left?", left,
              f"{a} − {b} = {left}.", "Cover up the eaten leaves.", near(left, rng), ("take", "leaf", a, b))
 
 
-def _decompose(rng):
+def _decompose(rng: random.Random) -> QuestionData:
     total = rng.randint(3, 10)
     a = rng.randint(1, total - 1)
     b = total - a
@@ -74,19 +75,19 @@ def _decompose(rng):
              f"{a} + {b} = {total}.", "Count up from a.", [a, total, abs(a - b)])
 
 
-def _unknown_addend(rng):
+def _unknown_addend(rng: random.Random) -> QuestionData:
     total = rng.randint(5, 10); a = rng.randint(1, total-1); b = total-a
     return q(f"Dot has {a} {'egg' if a == 1 else 'eggs'} and wants {total}. How many more?", b,
              f"{a} + {b} = {total}.", "Count on until you reach the total.", [a, total, abs(a-b)])
 
 
-def _make_ten(rng):
+def _make_ten(rng: random.Random) -> QuestionData:
     a = rng.randint(1, 9); b = 10 - a
     return q(f"Dot has {a} {'berry' if a == 1 else 'berries'}. How many more make 10?", b,
              f"{a} + {b} = 10.", "Build a ten frame.", [10 - b, a, 10], ("tenframe", a))
 
 
-def _fluency_five(rng):
+def _fluency_five(rng: random.Random) -> QuestionData:
     total = rng.randint(0, 5); part = rng.randint(0, total)
     if rng.random() < 0.5:
         other = total-part
@@ -97,13 +98,13 @@ def _fluency_five(rng):
              f"{total} − {part} = {result}.", "Count back or think of adding.", rng.sample([n for n in range(6) if n != result], 3))
 
 
-def _teen_ten(rng):
+def _teen_ten(rng: random.Random) -> QuestionData:
     ones = rng.randint(1, 9); total = 10 + ones
     return q(f"Dot sees 1 ten and {ones} {'one' if ones == 1 else 'ones'}. What number?", total,
              f"10 + {ones} = {total}.", "Ten plus the ones.", [ones, 20 + ones, 10 - ones if ones else 1], ("blocks", 1, ones))
 
 
-def _length(rng):
+def _length(rng: random.Random) -> FixedQuestionData:
     l1, l2 = rng.sample(range(2, 9), 2)
     answer = "first" if l1 > l2 else "second" if l2 > l1 else "both"
     if answer == "both":
@@ -117,14 +118,14 @@ def _length(rng):
                 "Line up the left ends.", ("lengths", (("first", l1), ("second", l2))))
 
 
-def _heavy(rng):
+def _heavy(rng: random.Random) -> FixedQuestionData:
     heavy, light = rng.choice((("rock", "leaf"), ("egg", "berry"), ("rock", "egg")))
     return pick("Dot balances an object. Which side is heavier?", heavy,
                 [light, "both", "neither"], f"The {heavy} is heavier than the {light}.",
                 "The lower side is heavier.", ("balance", heavy, light))
 
 
-def _sort(rng):
+def _sort(rng: random.Random) -> QuestionData:
     labels = ("berries", "leaves", "rocks")
     values = tuple(rng.randint(1, 8) for _ in labels)
     i = rng.randrange(3); answer = values[i]
@@ -133,7 +134,7 @@ def _sort(rng):
              near(answer, rng, (1, 2, 3)), ("pictograph", labels, values, "star"))
 
 
-def _shape_name(rng):
+def _shape_name(rng: random.Random) -> FixedQuestionData:
     shape = rng.choice(("circle", "triangle", "square", "rectangle", "hexagon"))
     others = [s for s in ("circle", "triangle", "square", "rectangle", "hexagon")
               if s != shape and not (shape == "square" and s == "rectangle")][:3]
@@ -141,7 +142,7 @@ def _shape_name(rng):
                 f"This shape is a {shape}.", "Count its sides and corners.", ("shape", shape))
 
 
-def _position(rng):
+def _position(rng: random.Random) -> FixedQuestionData:
     clue, answer, choices = rng.choice((
         ("higher than", "above", ["below", "beside", "inside"]),
         ("lower than", "below", ["above", "beside", "inside"]),
@@ -151,7 +152,7 @@ def _position(rng):
                 f"{clue.capitalize()} means {answer}.", "Picture the nest and Dot.")
 
 
-def _flat_solid(rng):
+def _flat_solid(rng: random.Random) -> FixedQuestionData:
     shape = rng.choice(("circle", "triangle", "square", "rectangle", "hexagon",
                         "cube", "sphere", "cone", "cylinder"))
     solid = shape in ("cube", "sphere", "cone", "cylinder")
@@ -164,14 +165,14 @@ def _flat_solid(rng):
                 ("solid" if solid else "shape", shape))
 
 
-def _sides_corners(rng):
+def _sides_corners(rng: random.Random) -> QuestionData:
     shape = rng.choice(("triangle", "square", "rectangle", "hexagon"))
     sides = {"triangle": 3, "square": 4, "rectangle": 4, "hexagon": 6}[shape]
     return q(f"How many sides does this {shape} have?", sides,
              f"A {shape} has {sides} sides.", "Trace and count each side.", [sides - 1, sides + 1, sides + 2], ("shape", shape))
 
 
-def _compose_shapes(rng):
+def _compose_shapes(rng: random.Random) -> FixedQuestionData:
     return pick("Dot joins two matching right triangles with equal short sides along their longest sides. What can they make?",
                 "square", ["circle", "cube", "hexagon"],
                 "Two matching right triangles with equal short sides can make a square.",

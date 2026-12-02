@@ -1,4 +1,5 @@
 from .core import Skill, q, pick, near, fmt_fraction, fmt_mixed, fmt_decimal, fmt_money, fmt_int, fmt_signed, superscript, term, const, ordinal
+from .core import FixedQuestionData, QuestionData
 import random
 from fractions import Fraction
 from manipulatives import FractionStrip, FractionStripSpec
@@ -6,7 +7,7 @@ from manipulatives import FractionStrip, FractionStripSpec
 FRACTION_PARTS = (1, 2, 3, 4, 6, 8)
 
 
-def _g3_multiply(rng: random.Random) -> dict:
+def _g3_multiply(rng: random.Random) -> QuestionData:
     a, b = rng.randint(2, 10), rng.randint(2, 10)
     total = a * b
     return q(f"Captain Polly packs {a} chests with {b} shells each. How many shells?", total,
@@ -14,7 +15,7 @@ def _g3_multiply(rng: random.Random) -> dict:
              [total + a, total - b, a + b, (a + 1) * b], ("array", a, b, "shell") if a <= 6 else ())
 
 
-def _g3_division(rng: random.Random) -> dict:
+def _g3_division(rng: random.Random) -> QuestionData:
     groups, answer = rng.randint(2, 9), rng.randint(2, 10)
     total = groups * answer
     return q(f"Polly shares {total} pearls among {groups} pirates. How many each?", answer,
@@ -22,14 +23,14 @@ def _g3_division(rng: random.Random) -> dict:
              "What number times the pirate count gives the pearl count?", [answer + 1, answer - 1, answer + 2, total - groups])
 
 
-def _g3_unknown_factor(rng: random.Random) -> dict:
+def _g3_unknown_factor(rng: random.Random) -> QuestionData:
     factor, product = rng.randint(2, 9), rng.randint(2, 10)
     return q(f"{factor} × ? = {factor * product}. What is the missing factor?", product,
              f"{factor} × {product} = {factor * product}, so ? = {product}.",
              "Divide the product by the known factor.", [product + 1, product - 1, product + 2, product * 2])
 
 
-def _g3_properties(rng: random.Random) -> dict:
+def _g3_properties(rng: random.Random) -> QuestionData:
     a, b, c = rng.randint(2, 9), rng.randint(2, 9), rng.randint(2, 9)
     answer = a * (b + c)
     return q(f"A map has {a} × ({b} + {c}) treasure tiles. How many tiles?", answer,
@@ -37,7 +38,7 @@ def _g3_properties(rng: random.Random) -> dict:
              "Multiply by each addend, then add.", [a * b + c, a * b * c, (a + b) * c, answer + a])
 
 
-def _g3_fluency(rng: random.Random) -> dict:
+def _g3_fluency(rng: random.Random) -> QuestionData:
     a, b = rng.randint(2, 10), rng.randint(2, 10)
     if rng.random() < 0.5:
         return q(f"Polly checks the flag code: {a} × {b} = ?", a * b,
@@ -49,7 +50,7 @@ def _g3_fluency(rng: random.Random) -> dict:
              "Think multiplication backward.", [dividend + 1, dividend - 1, dividend + divisor, dividend * 2])
 
 
-def _g3_two_step(rng: random.Random) -> dict:
+def _g3_two_step(rng: random.Random) -> QuestionData:
     ships, chests, extra = rng.randint(2, 5), rng.randint(3, 8), rng.randint(2, 12)
     total = ships * chests + extra
     return q(f"{ships} ships carry {chests} chests each, plus {extra} loose chests. How many?", total,
@@ -57,7 +58,7 @@ def _g3_two_step(rng: random.Random) -> dict:
              "First find the chests in the ships, then add the loose ones.", [ships * chests, total - extra, total + ships, ships + chests + extra])
 
 
-def _g3_patterns(rng: random.Random) -> dict:
+def _g3_patterns(rng: random.Random) -> QuestionData:
     start = rng.randint(1, 5)
     step = rng.randint(2, 6)
     seq = [start + i * step for i in range(4)]
@@ -67,7 +68,7 @@ def _g3_patterns(rng: random.Random) -> dict:
              [answer + 1, answer - 1, answer + step, seq[-1] * 2])
 
 
-def _g3_round(rng: random.Random) -> dict:
+def _g3_round(rng: random.Random) -> QuestionData:
     place = rng.choice((10, 100))
     n = rng.randint(place + 11, 890)
     rounded = ((n + place // 2) // place) * place
@@ -77,7 +78,7 @@ def _g3_round(rng: random.Random) -> dict:
              [min(1000, rounded + place), rounded - place, n, min(1000, rounded + 2 * place)])
 
 
-def _g3_add_sub(rng: random.Random) -> dict:
+def _g3_add_sub(rng: random.Random) -> QuestionData:
     a = rng.randint(120, 650)
     b = rng.randint(110, 440)
     if b >= a:
@@ -94,7 +95,7 @@ def _g3_add_sub(rng: random.Random) -> dict:
              f"{a} − {b} = {answer}.", "Subtract hundreds, tens, then ones.", [max(0, answer + 10), max(0, answer - 10), min(1000, answer + 100), min(1000, a)])
 
 
-def _g3_multiply_tens(rng: random.Random) -> dict:
+def _g3_multiply_tens(rng: random.Random) -> QuestionData:
     digit, tens = rng.randint(2, 9), rng.randint(2, 9)
     answer = digit * tens * 10
     return q(f"A treasure grid has {digit} rows of {tens} groups of 10 coins. How many coins?", answer,
@@ -102,7 +103,7 @@ def _g3_multiply_tens(rng: random.Random) -> dict:
              [digit * tens, answer + 10, answer - 10, answer + digit * 10])
 
 
-def _g3_unit_fraction(rng: random.Random) -> dict:
+def _g3_unit_fraction(rng: random.Random) -> QuestionData:
     d = rng.choice((2, 3, 4, 6, 8))
     data = q(f"A treasure map is cut into {d} equal parts. What fraction is 1 part?", f"1/{d}",
              f"One of {d} equal parts is 1/{d}.", "A unit fraction has 1 for the top number.",
@@ -111,7 +112,7 @@ def _g3_unit_fraction(rng: random.Random) -> dict:
     return data
 
 
-def _g3_fraction_line(rng: random.Random) -> dict:
+def _g3_fraction_line(rng: random.Random) -> QuestionData:
     d = rng.choice((2, 3, 4, 6, 8))
     n = rng.randint(1, d - 1)
     marked = Fraction(n, d)
@@ -121,7 +122,7 @@ def _g3_fraction_line(rng: random.Random) -> dict:
              ("numberline", 0, 1, d, marked, True))
 
 
-def _g3_equivalent(rng: random.Random) -> dict:
+def _g3_equivalent(rng: random.Random) -> QuestionData:
     n, d, k = rng.choice(((1, 2, 2), (1, 2, 3), (1, 2, 4), (1, 3, 2), (2, 3, 2), (1, 4, 2), (3, 4, 2)))
     answer = f"{n*k}/{d*k}"
     data = q(f"Polly shades {n}/{d} of a map. Which DIFFERENT fraction equals it?", answer,
@@ -131,7 +132,7 @@ def _g3_equivalent(rng: random.Random) -> dict:
     return data
 
 
-def _g3_compare(rng: random.Random) -> dict:
+def _g3_compare(rng: random.Random) -> FixedQuestionData:
     if rng.random() < 0.5:
         d1 = d2 = rng.choice((2, 3, 4, 6, 8))
         n1, n2 = rng.randint(1, d1-1), rng.randint(1, d2-1)
@@ -147,7 +148,7 @@ def _g3_compare(rng: random.Random) -> dict:
     return data
 
 
-def _g3_whole_fraction(rng: random.Random) -> dict:
+def _g3_whole_fraction(rng: random.Random) -> QuestionData:
     d = rng.choice((2, 3, 4, 6, 8))
     whole = rng.randint(2, 4)
     return q(f"How many { {2: 'halves', 3: 'thirds', 4: 'fourths', 6: 'sixths', 8: 'eighths'}[d]} make {whole} whole pirate maps?", whole * d,
@@ -155,13 +156,13 @@ def _g3_whole_fraction(rng: random.Random) -> dict:
              "Each whole is one group of the bottom number.", [whole, d, whole * d + d, whole * d - d])
 
 
-def _g3_time_volume(rng: random.Random) -> dict:
+def _g3_time_volume(rng: random.Random) -> QuestionData:
     kind = rng.choice(("read", "elapsed", "volume", "mass"))
     if kind in ("read", "elapsed"):
         h, m = rng.randint(1, 12), rng.randint(0, 59)
         elapsed = rng.randint(5, 50) if kind == "elapsed" else 0
         total = (h % 12) * 60 + m + elapsed
-        def clock_text(t):
+        def clock_text(t: int) -> str:
             return f"{(t // 60) % 12 or 12}:{t % 60:02d}"
         answer = clock_text(total)
         prompt = (f"Polly's clock shows departure time. What time is it {elapsed} minutes later?"
@@ -178,7 +179,7 @@ def _g3_time_volume(rng: random.Random) -> dict:
              f"{a} + {b} = {a+b} kg.", "Add the masses.", [a+b+1, a+b-1, a*b, abs(a-b)])
 
 
-def _g3_graph_line(rng: random.Random) -> dict:
+def _g3_graph_line(rng: random.Random) -> QuestionData:
     if rng.random() < 0.5:
         labels = ("Ships", "Maps", "Coins")
         values = list(rng.randint(2, 8) for _ in labels)
@@ -202,7 +203,7 @@ def _g3_graph_line(rng: random.Random) -> dict:
              ("dotplot", lo, hi, step, values))
 
 
-def _g3_area(rng: random.Random) -> dict:
+def _g3_area(rng: random.Random) -> QuestionData:
     l, w = rng.randint(3, 9), rng.randint(2, 7)
     area = l * w
     kind = rng.choice(("area", "distributive", "rectilinear"))
@@ -215,7 +216,7 @@ def _g3_area(rng: random.Random) -> dict:
              [split * w + (l - split), split * w, (l - split) * w, 2 * (l + w)], ("rect", l, w, "units"))
 
 
-def _g3_lshape(rng: random.Random) -> dict:
+def _g3_lshape(rng: random.Random) -> QuestionData:
     w1, h1 = rng.randint(3, 7), rng.randint(2, 5)
     w2, h2 = rng.randint(1, w1 - 1), rng.randint(1, 3)
     area = w1 * h1 + w2 * h2
@@ -224,7 +225,7 @@ def _g3_lshape(rng: random.Random) -> dict:
              [w1 + h1 + w2 + h2, w1 * h1, w2 * h2, area + w1], ("lshape", w1, h1, w2, h2, "units"))
 
 
-def _g3_perimeter(rng: random.Random) -> dict:
+def _g3_perimeter(rng: random.Random) -> QuestionData | FixedQuestionData:
     if rng.random() < 0.5:
         l, w = rng.randint(3, 9), rng.randint(2, 7)
         perimeter = 2 * (l + w)
@@ -236,14 +237,14 @@ def _g3_perimeter(rng: random.Random) -> dict:
                 "2 × (3 + 7) = 20; its area is 21, not 24.", "Add all four sides and compare the areas.")
 
 
-def _g3_quadrilaterals(rng: random.Random) -> dict:
+def _g3_quadrilaterals(rng: random.Random) -> FixedQuestionData:
     name = rng.choice(("square", "rectangle", "rhombus", "trapezoid", "parallelogram"))
     return pick("Polly seeks a quadrilateral. Which shape has exactly four sides?", name,
                 ["triangle", "pentagon", "hexagon"], f"A {name} has four sides, so it is a quadrilateral.",
                 "Count the sides.", ("shape", name))
 
 
-def _g3_equal_areas(rng: random.Random) -> dict:
+def _g3_equal_areas(rng: random.Random) -> QuestionData:
     d = rng.choice((2, 3, 4, 6, 8))
     return q(f"A pirate flag is divided into {d} equal areas. What fraction is one area?", f"1/{d}",
              f"One of {d} equal areas is 1/{d}.", "Each equal area is one unit fraction.",

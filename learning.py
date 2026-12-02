@@ -104,6 +104,7 @@ class Evidence:
     assisted: bool
     retention: bool
     fingerprint: str
+    mathematical_key: str = ""
     responses: list[Response] = field(default_factory=lambda: list[Response]())
 
     @property
@@ -128,10 +129,34 @@ class SkillProgress:
     recent: list[Evidence] = field(default_factory=lambda: list[Evidence]())
 
     @property
+    def distinct_recent(self) -> list[Evidence]:
+        groups: list[list[Evidence]] = []
+        for evidence in self.recent:
+            matches = [i for i, group in enumerate(groups) if any(
+                self._same_question(item, evidence.fingerprint, evidence.mathematical_key) for item in group)]
+            if not matches:
+                groups.append([evidence])
+                continue
+            group = groups[matches[0]]
+            for index in reversed(matches[1:]):
+                group.extend(groups.pop(index))
+            group.append(evidence)
+        return [next((item for item in group if not item.independent), group[0]) for group in groups]
+
+    @staticmethod
+    def _same_question(evidence: Evidence, fingerprint: str, mathematical_key: str) -> bool:
+        return (evidence.fingerprint == fingerprint or bool(
+            mathematical_key and evidence.mathematical_key == mathematical_key))
+
+    def has_seen(self, fingerprint: str, mathematical_key: str = "") -> bool:
+        return any(self._same_question(evidence, fingerprint, mathematical_key) for evidence in self.recent)
+
+    @property
     def readiness(self) -> float | None:
-        if not self.recent:
+        distinct = self.distinct_recent
+        if not distinct:
             return None
-        return (1 + sum(e.independent for e in self.recent)) / (2 + len(self.recent))
+        return (1 + sum(e.independent for e in distinct)) / (2 + len(distinct))
 
     @property
     def needs_support(self) -> bool:
@@ -141,11 +166,12 @@ class SkillProgress:
     def current_level_evidence(self) -> list[Evidence]:
         count = self.questions - self.level_started
         recent = self.recent[-count:] if count else []
-        return [e for e in recent if e.difficulty == self.level]
+        current_ids = {e.question_id for e in recent}
+        return [e for e in self.distinct_recent if e.question_id in current_ids and e.difficulty == self.level]
 
     def demonstrated(self, spec: SkillSpec) -> bool:
         readiness = self.readiness
-        return (self.level == spec.max_difficulty and len(self.recent) >= 8
+        return (self.level == spec.max_difficulty and len(self.distinct_recent) >= 8
                 and readiness is not None and readiness >= .8 and
                 sum(e.independent for e in self.current_level_evidence) >= 4
                 and all(e.independent for e in self.recent[-3:]))
@@ -243,7 +269,8 @@ class LearnerProfile:
 
     def record(self, key: str, question_id: str, *, timestamp: float, prompt: str, solution: str, explanation: str,
                difficulty: int, representation: str, structure: str, fingerprint: str, assisted: bool, retention: bool,
-               answer: str, correct: bool, seconds: float, finished: bool, misconception: str = "") -> None:
+               answer: str, correct: bool, seconds: float, finished: bool, misconception: str = "",
+               mathematical_key: str = "") -> None:
         spec = CATALOG[key]
         progress = self.progress(key)
         if not math.isfinite(seconds) or seconds < 0:
@@ -252,11 +279,14 @@ class LearnerProfile:
             raise ValueError("difficulty is out of range")
         if misconception and misconception not in MISCONCEPTIONS:
             raise ValueError("unknown misconception category")
+        _mathematical_key(mathematical_key)
         evidence = next((e for e in progress.recent if e.question_id == question_id), None)
         first = evidence is None
+        repeated = first and progress.has_seen(fingerprint, mathematical_key)
         if first:
+            retention = retention and not repeated and progress.is_retention(spec, timestamp)
             evidence = Evidence(question_id, timestamp, prompt, solution, explanation, difficulty,
-                                representation, structure, assisted, retention, fingerprint)
+                                representation, structure, assisted, retention, fingerprint, mathematical_key)
             progress.recent.append(evidence)
             del progress.recent[:-RECENT_LIMIT]
             progress.questions += 1
@@ -280,6 +310,7 @@ class LearnerProfile:
             level_evidence = progress.current_level_evidence[-6:]
             next_level = progress.level
             if (len(level_evidence) == 6 and all(e.independent for e in level_evidence[-3:])
+                    and all(e.independent for e in progress.recent[-3:])
                     and sum(e.independent for e in level_evidence) >= 5):
                 next_level = min(spec.max_difficulty, progress.level + 1)
             elif progress.needs_support:
@@ -290,6 +321,8 @@ class LearnerProfile:
         # A first miss is evidence even if the player leaves before retrying.
         delay = REVIEW_DAYS[progress.review_stage] * DAY if progress.demonstrated(spec) else (
             DAY if evidence.independent else 600)
+        if repeated and correct and not assisted and progress.next_review and timestamp >= progress.next_review:
+            delay = DAY
         progress.next_review = timestamp + delay
 
     def report(self, grade: int, now: float) -> list[SkillReport]:
@@ -379,6 +412,7 @@ class LearnerProfile:
                                     representation=_text(item.get("representation")),
                                     structure=_text(item.get("structure")),
                                     fingerprint=_text(item.get("fingerprint")),
+                                    mathematical_key=_mathematical_key(item.get("mathematical_key", "")),
                                     difficulty=difficulty, assisted=assisted, retention=retention)
                 responses = item.get("responses")
                 if not isinstance(responses, list) or not 1 <= len(responses) <= 2:
@@ -430,4 +464,11 @@ def _integer(value: object) -> int:
 def _text(value: object) -> str:
     if not isinstance(value, str):
         raise ValueError("expected text")
+    return value
+
+
+def _mathematical_key(value: object) -> str:
+    if not isinstance(value, str) or (value and (
+            len(value) != 64 or any(ch not in "0123456789abcdef" for ch in value))):
+        raise ValueError("invalid mathematical question identity")
     return value

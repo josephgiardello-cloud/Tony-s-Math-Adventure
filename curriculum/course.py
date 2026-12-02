@@ -113,6 +113,29 @@ def _expression_form(value: str) -> str | None:
         return None
 
 
+def _row_equation_matches(value: str, rows: int, columns: int) -> bool:
+    if len(value) > 120 or value.count("=") != 1:
+        return False
+    left, right = value.split("=")
+    if not all(re.fullmatch(r"[0-9+()\s]+", side) for side in (left, right)):
+        return False
+    try:
+        def addends(node: ast.AST) -> list[int]:
+            if isinstance(node, ast.Constant) and type(node.value) is int and node.value >= 0:
+                return [node.value]
+            if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
+                return addends(node.left) + addends(node.right)
+            raise ValueError("Expected only addition of whole numbers")
+
+        left_values = addends(ast.parse(left.strip(), mode="eval").body)
+        right_values = addends(ast.parse(right.strip(), mode="eval").body)
+        groups, total = [columns] * rows, [rows * columns]
+        return (left_values == groups and right_values == total
+                or right_values == groups and left_values == total)
+    except (SyntaxError, ValueError, RecursionError):
+        return False
+
+
 @dataclass(frozen=True)
 class GeometryGoal:
     vertices: int
@@ -230,6 +253,8 @@ class Task:
     collection: tuple[str, ...] = field(default=(), repr=False)
     clock: tuple[int, ...] = field(default=(), repr=False)
     ruler: tuple[str, int, int] | None = field(default=None, repr=False)
+    row_equation: tuple[int, ...] = field(default=(), repr=False)
+    show_array: bool = field(default=False, repr=False)
     cards: tuple[str, ...] = ()
     answer: tuple[int, ...] = ()
     order_dependencies: tuple[tuple[int, int], ...] = field(default=(), repr=False)
@@ -279,6 +304,7 @@ class Task:
             "sequence": {"start", "stop", "step"},
         }
         optional: set[str] = ({"answer_denominators", "answer_formats", "answer_multiples", "collection", "clock", "ruler",
+                               "row_equation", "show_array",
                                "decomposition_total", "one_to_one"} if kind == "entry"
                               else {"order_dependencies"} if kind == "order"
                               else {"row_counts", "column_counts", "dynamic_grid", "layout", "vertical_split", "blue_tens_rows"} if kind == "tiles"
@@ -319,6 +345,10 @@ class Task:
                     raise ValueError("A ruler needs a supported unit and two lengths")
                 lengths = integers(model["lengths"], 1, 12, 2)
                 ruler = (text(model["unit"]), lengths[0], lengths[1])
+            row_equation = integers(data["row_equation"], 1, 5, 2) if "row_equation" in data else ()
+            show_array = data.get("show_array", False)
+            if type(show_array) is not bool:
+                raise ValueError("show_array must be a boolean")
             if collection and (len(answers) != 1 or len(collection[0]) > 8
                                or any(len(row) != len(collection[0]) or not re.fullmatch(r"[x.]+", row)
                                       for row in collection)
@@ -343,6 +373,12 @@ class Task:
             if ruler and (len(answers) != 3 or formats != ("numeral",) * 3 or denominators or multiples
                           or collection or one_to_one or decomposition_total is not None or clock):
                 raise ValueError("A ruler needs three numeral fields without other models")
+            if show_array and not row_equation:
+                raise ValueError("An array requires a row equation")
+            if row_equation and (len(answers) != 1 or formats or denominators or multiples or collection
+                                 or clock or ruler or one_to_one or decomposition_total is not None
+                                 or not _row_equation_matches(answers[0], row_equation[0], row_equation[1])):
+                raise ValueError("A row equation needs one valid addition equation and no other constraints")
             for index, answer_format in enumerate(formats):
                 if answer_format == "expression" and (
                     (denominators and denominators[index]) or (multiples and multiples[index])
@@ -360,7 +396,8 @@ class Task:
                     raise ValueError("Dollar answers require two decimal places without numeric constraints")
             return cls(*base, labels=labels, answers=answers, answer_denominators=denominators,
                        answer_formats=formats, answer_multiples=multiples, collection=collection,
-                       decomposition_total=decomposition_total, one_to_one=one_to_one, clock=clock, ruler=ruler)
+                       decomposition_total=decomposition_total, one_to_one=one_to_one, clock=clock, ruler=ruler,
+                       row_equation=row_equation, show_array=show_array)
         if kind in ("select", "order"):
             cards = strings(data["cards"])
             answer = integers(data["answer"], 0, len(cards) - 1)
@@ -513,6 +550,8 @@ def check(task: Task, response: Response) -> bool:
     if task.kind == "entry":
         if len(response.entries) != len(task.answers):
             return False
+        if task.row_equation:
+            return _row_equation_matches(response.entries[0], task.row_equation[0], task.row_equation[1])
         if task.one_to_one:
             return _one_to_one_counts(response.entries, len(task.answers))
         if task.decomposition_total is not None:
@@ -631,7 +670,7 @@ def check(task: Task, response: Response) -> bool:
 
 
 def incorrect_feedback(task: Task, response: Response) -> str:
-    """Identify incorrect entry fields without inferring the learner's reasoning."""
+    """Offer response-specific checks without diagnosing the learner's reasoning."""
     focus = ""
     if task.kind == "entry" and task.one_to_one:
         focus = f" Give each object one different counting numeral from 1 to {len(task.answers)}; do not skip or reuse a numeral."
@@ -651,7 +690,7 @@ def incorrect_feedback(task: Task, response: Response) -> str:
             else:
                 focus = " Both pairs have the same counts; reversing them does not make a different pair for this challenge."
     elif task.kind == "entry" and len(response.entries) == len(task.answers):
-        wrong = []
+        wrong: list[str] = []
         for i, (actual, expected) in enumerate(zip(response.entries, task.answers)):
             single = replace(
                 task, labels=(task.labels[i],), answers=(expected,),
@@ -663,6 +702,34 @@ def incorrect_feedback(task: Task, response: Response) -> str:
                 wrong.append(task.labels[i])
         if wrong:
             focus = " Review: " + "; ".join(wrong) + "."
+        if (task.clock and task.labels == ("hour", "minutes")
+                and task.answers == tuple(map(str, task.clock))
+                and task.answer_formats == ("numeral", "numeral")
+                and all(re.fullmatch(r"\s*\d{1,3}\s*", value) for value in response.entries)):
+            hour, minute = task.clock
+            entered_hour, entered_minute = map(int, response.entries)
+            if minute == 30 and entered_minute == 30 and entered_hour == hour % 12 + 1:
+                focus += " Check the hour the short hand has already passed, not the next hour."
+            elif entered_hour == hour and ((minute == 30 and entered_minute == 6)
+                                            or (minute == 0 and entered_minute == 12)):
+                focus += " Check what the long hand's clock-face number means in minutes."
+        elif task.ruler:
+            unit, a, b = task.ruler
+            if (task.labels == (f"A ({unit})", f"B ({unit})", f"difference ({unit})")
+                    and task.answers == (str(a), str(b), str(abs(a-b)))
+                    and task.answer_formats == ("numeral",) * 3
+                    and all(re.fullmatch(r"\s*\d{1,3}\s*", value) for value in response.entries)):
+                entered_a, entered_b, difference = map(int, response.entries)
+                if (entered_a, entered_b) == (a, b):
+                    possible_checks: list[str] = []
+                    if difference == abs(a-b) + 1:
+                        possible_checks.append("Count the spaces between the end marks, not the marks themselves.")
+                    if difference == max(a, b):
+                        possible_checks.append("Compare the extra length past the shorter strip, not the whole longer strip.")
+                    if difference == a + b:
+                        possible_checks.append("Compare the lengths instead of joining them.")
+                    if len(possible_checks) == 1:
+                        focus += " " + possible_checks[0]
     elif task.kind == "sequence" and response.attempted_term is not None:
         focus = " The last number does not follow the counting rule."
     return f"Not yet.{focus} Hint: {task.hint} This hint counts as help on your next attempt."

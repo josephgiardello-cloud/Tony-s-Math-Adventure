@@ -39,6 +39,7 @@ BINDINGS = {
     "2.OA.A.1": Binding("two_step_story", "48f4552eb1d9640ebd50757f3f1a3dfa059e8939e87a7bb8e392e8a3b6cf69fb",
                         ((38,16,-9),(26,12,-9),(28,-9,15),(26,18,-7),(28,-9,6))),
     "2.OA.B.2": Binding("binary", "7ab4abadc136fd74dc2f823c297c33c8f952fef9beaeb516e6e14ee9c2fed354", ((0,9,8),(0,8,7),(0,6,9),(0,7,6),(0,9,7),(0,5,8),(0,4,9),(0,6,6))),
+    "2.OA.C.4": Binding("row_array", "fffc4e9a893676fcb77109b404ac0ca816f24a2637bf51b7140102ba6feb4d1e", ((5,3),(3,4),(3,2),(4,2),(1,5),(2,2),(1,4),(2,5),(4,5))),
     "2.NBT.B.5": Binding("binary", "05e3919b989be665afff2f73a868589581bd9d82862a417bc26c1a9e3bdc5145", ((1,63,28),(1,63,23),(1,86,22),(0,12,4),(1,18,5),(0,40,23),(0,64,22),(1,76,38),(0,47,26),(0,52,29),(1,61,27),(0,38,45),(1,72,36),(0,48,27),(1,63,26))),
     "2.NBT.B.7": Binding("binary", "654970393c4cabc8630b9867c4bbf68c57cb4cec86a5efa2522ffaa9cc87529c", ((0,326,158),(0,368,457),(0,584,239),(1,603,275),(1,742,368),(0,475,268),(0,519,386),(1,900,456),(1,731,285))),
     "2.MD.A.4": Binding("ruler_difference", "0422540f0b4770788177ccac8718decdf31805641e27194651fe704a378c1123", ((0,7,4),(1,12,5))),
@@ -81,6 +82,7 @@ SCOPES = {
     "half_hour_clock": "reading analog clocks and converting worded whole-hour and half-hour times",
     "coin_money": "mixed coin totals, dollar notation and spending from those totals",
     "ruler_difference": "reading two aligned strips on a whole-unit ruler and comparing or finding a missing length",
+    "row_array": "writing equal-addend row equations from arrays, equal-row stories and total-and-row retrieval",
     "binary": "addition and subtraction in the lesson's grade-level number range",
     "teen": "constructing a full ten and extra ones, interpreting a story, and recording a missing addend",
     "multiply": "whole-number products", "divide": "whole-number equal sharing and grouping",
@@ -137,6 +139,10 @@ def source_fingerprint(lesson: CourseLesson) -> str:
                    for stage in TASK_STAGES if lesson.task(stage).ruler)
     if rulers:
         signature += repr(("ruler", rulers))
+    row_equations = tuple((stage, lesson.task(stage).row_equation, lesson.task(stage).show_array)
+                          for stage in TASK_STAGES if lesson.task(stage).row_equation)
+    if row_equations:
+        signature += repr(("row_equation", row_equations))
     order_dependencies = tuple((stage, lesson.task(stage).order_dependencies)
                                for stage in TASK_STAGES if lesson.task(stage).order_dependencies)
     if order_dependencies:
@@ -165,6 +171,8 @@ def definition(lesson: CourseLesson, stage: str) -> str:
 def mathematical_key(family: str, values: Parameters) -> str:
     canonical: tuple[object, ...] = values
     if family in ("multiply", "area", "rectangle", "volume"):
+        canonical = tuple(sorted(values))
+    elif family == "row_array":
         canonical = tuple(sorted(values))
     elif family in ("binary", "decimal"):
         op, a, b = values
@@ -219,6 +227,9 @@ def _raw_parameters(key: str) -> tuple[Parameters, ...]:
         return tuple((n,) for n in range(11, 20))
     if family == "half_hour_clock":
         return tuple((hour, minute) for hour in range(1, 13) for minute in (0, 30))
+    if family == "row_array":
+        return tuple((a, b) if (a+b) % 2 == 0 else (b, a)
+                     for a in range(1, 6) for b in range(a, 6))
     if family == "ruler_difference":
         return tuple(((longer + shorter) % 2, longer, shorter) if longer % 2
                      else ((longer + shorter) % 2, shorter, longer)
@@ -432,6 +443,23 @@ def _render(family: str, p: Parameters, stage: str, grade: int) -> Task:
                                "labels": [f"A ({unit})", f"B ({unit})", f"difference ({unit})"],
                                "answers": [str(a), str(b), str(longer-shorter)],
                                "answer_formats": ["numeral"] * 3, "ruler": {"unit": unit, "lengths": [a, b]}})
+    if family == "row_array":
+        rows, columns = p
+        row_word = "row" if rows == 1 else "rows"
+        if stage == "independent":
+            prompt = "Use the array to write an addition equation with one addend for each row."
+        elif app:
+            prompt = (f"Tony plants {rows} {row_word} with {columns} seeds in each row. "
+                      "Write an addition equation with one addend for each row.")
+        else:
+            prompt = (f"A shelf has {rows*columns} books arranged in {rows} equal {row_word}. "
+                      "Write an addition equation with one addend for each row.")
+        equation = " + ".join([str(columns)] * rows) + f" = {rows*columns}"
+        return Task.from_data({"kind": "entry", "prompt": prompt,
+                               "hint": "Find the number in one row and write it once for each row; include the total.",
+                               "explanation": f"The row equation is {equation}.",
+                               "labels": ["row equation"], "answers": [equation],
+                               "row_equation": [rows, columns], "show_array": stage == "independent"})
     if family == "coin_money":
         q, d, n, pennies = p
         coins = ", ".join(f"{count} {name if count == 1 else plural}"

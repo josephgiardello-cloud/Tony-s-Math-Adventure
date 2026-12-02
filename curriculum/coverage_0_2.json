@@ -354,7 +354,7 @@
     "expectation": "Find totals in arrays up to five by five with repeated addition and record the equal-addend equation.",
     "practice_skills": ["2:Arrays as Addition"],
     "evidence": ["curriculum\\grade_2.py:_arrays"],
-    "gap": "The child chooses only the total, while the repeated-addition equation is revealed afterward; one-row and one-column arrays and independently writing the equation are absent."
+    "gap": "Legacy practice selects a total. Academy now checks row-addition equations for selected displayed arrays and stories, including single rows or columns, but does not assess physical arrangements, arbitrary equations, or every array context."
   },
   {
     "id": "2.NBT.A.1a",

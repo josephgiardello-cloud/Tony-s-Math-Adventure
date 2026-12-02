@@ -2464,6 +2464,37 @@ def _validate_place_value_trades(task: Task) -> Check | None:
     return None
 
 
+def _validate_row_equation(task: Task) -> Check | None:
+    prompt = task.prompt
+    displayed = prompt == "Use the array to write an addition equation with one addend for each row."
+    story = re.fullmatch(
+        r"(?:Tony plants (\d+) rows with (\d+) seeds in each row|"
+        r"A tray has (\d+) row with (\d+) shells in each row)\. "
+        r"Write an addition equation with one addend for each row\.", prompt)
+    if not displayed and not story:
+        return None
+    if task.kind != "entry" or len(task.row_equation) != 2 or task.labels != ("row equation",):
+        return Check("row_equation", False, "The task must request one equation for a stated array.")
+    rows, columns = task.row_equation
+    if story:
+        given = story.groups()
+        given_rows, given_columns = ((int(given[0]), int(given[1])) if given[0] is not None
+                                    else (int(given[2]), int(given[3])))
+        if (given_rows, given_columns) != (rows, columns) or task.show_array:
+            return Check("row_equation", False, "The story and its assessed rows must match.")
+    elif not task.show_array:
+        return Check("row_equation", False, "The array must be displayed.")
+    if len(task.answers) != 1:
+        return Check("row_equation", False, "One equation is required.")
+    match = re.fullmatch(r"\s*(\d+(?:\s*\+\s*\d+)*)\s*=\s*(\d+)\s*", task.answers[0])
+    if not match:
+        return Check("row_equation", False, "The exemplar must be an addition equation.")
+    addends = tuple(int(value) for value in re.findall(r"\d+", match[1]))
+    valid = (1 <= rows <= 5 and 1 <= columns <= 5 and addends == (columns,) * rows
+             and int(match[2]) == sum(addends))
+    return Check("row_equation", valid, "Each row contributes one equal addend and the total matches their sum.")
+
+
 def _validate_length_difference_story(task: Task) -> Check | None:
     if task.prompt == "Measure strips A and B on the ruler. Enter both lengths and the difference between them.":
         if not task.ruler:
@@ -6227,7 +6258,7 @@ def validate_authored(task: Task) -> Check | None:
             if task.labels != ("units",) or not (0 <= start <= 100 and 0 <= end <= 100) or start == end:
                 return None
             return _numeric_answers(task, (Fraction(abs(end - start)),), "number_line_distance")
-        for validator in (_validate_two_decompositions, _validate_fractional_square_tiling, _validate_final_count, _validate_counting_collections, _validate_shape_parts, _validate_shape_dimensions, _validate_make_ten_story, _validate_two_step_scaffold, _validate_subtraction_as_addition, _validate_place_value_trades, _validate_length_difference_story, _validate_collection_numerals, _validate_simple_unit_models, _validate_measurement_precision, _validate_power_estimate, _validate_measurement_lists,
+        for validator in (_validate_two_decompositions, _validate_fractional_square_tiling, _validate_final_count, _validate_counting_collections, _validate_shape_parts, _validate_shape_dimensions, _validate_make_ten_story, _validate_two_step_scaffold, _validate_subtraction_as_addition, _validate_place_value_trades, _validate_row_equation, _validate_length_difference_story, _validate_collection_numerals, _validate_simple_unit_models, _validate_measurement_precision, _validate_power_estimate, _validate_measurement_lists,
                            _validate_elementary_stories, _validate_prompt_arithmetic,
                            _validate_roots_and_triangles, _validate_rate_and_division, _validate_simple_expression_structure,
                            _validate_written_expression,

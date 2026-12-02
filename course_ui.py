@@ -653,7 +653,7 @@ class CourseTool(ToolText):
 
     def entry_rect(self, index: int) -> pygame.Rect:
         task = self.board_task
-        if task is not None and task.collection:
+        if task is not None and (task.collection or task.show_array):
             return pygame.Rect(90, 780, 560, 82)
         if task is not None and task.clock:
             return pygame.Rect(735, 470 + index * 155, 480, 82)
@@ -819,6 +819,15 @@ class CourseTool(ToolText):
     def draw_workspace(self, surface: pygame.Surface, task: Task) -> None:
         task = self.board_task or task
         if task.kind == "entry":
+            if task.show_array:
+                rows, columns = task.row_equation
+                self.label(surface, "Each dot is one object.", (90, 375, 1050, 50), 28)
+                for y in range(rows):
+                    for x in range(columns):
+                        center = (round(140 + (x + .5) * 950 / columns),
+                                  round(430 + (y + .5) * 260 / rows))
+                        pygame.draw.circle(surface, BLUE, center, 24)
+                        pygame.draw.circle(surface, INK, center, 24, 2)
             if task.ruler:
                 unit, a, b = task.ruler
                 self.label(surface, f"Ruler ({unit}): both strips start at zero.", (90, 370, 1050, 40), 26)
@@ -1010,6 +1019,8 @@ class CourseTool(ToolText):
             instructions["entry"] = "Type dollars with two digits after the decimal, like 1.05. Tab selects the next box."
         elif task.kind == "entry" and "numeral" in task.answer_formats:
             instructions["entry"] = "Use whole-number digits for numeral fields. Tab selects the next box."
+        elif task.kind == "entry" and task.row_equation:
+            instructions["entry"] = "Write the row addends and the total on either side of =."
         self.label(surface, instructions[task.kind], (1350, 380, 485, 130), 25)
         feedback_rect = (1350, 515, 485, 335 if self.solved else 115)
         self.label(surface, self.message or "Build your response, then Check. Hints are recorded as assistance.",

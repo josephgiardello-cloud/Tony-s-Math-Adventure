@@ -231,6 +231,14 @@ def response_controls(ws: CourseWorkspace) -> str:
     t,r = ws.task,ws.response
     output = '<fieldset><legend>Your mathematical response</legend>'
     if t.kind == "entry":
+        if t.show_array:
+            rows, columns = t.row_equation
+            output += ('<p>The array can be scrolled sideways if it does not fit on screen.</p>'
+                       '<div class="spatial" role="region" aria-label="Scrollable array" tabindex="0">'
+                       '<table class="collection"><caption>Each dot is one object. Rows run from left to right.</caption><tbody>')
+            for _ in range(rows):
+                output += '<tr>' + ('<td><span aria-hidden="true">&#9679;</span><span class="sr-only">object</span></td>' * columns) + '</tr>'
+            output += '</tbody></table></div>'
         if t.ruler:
             unit, a, b = t.ruler
             description = (f"Ruler marked 0 through 12 {unit}. Strip A starts at 0 and ends at {a}. "
@@ -283,6 +291,8 @@ def response_controls(ws: CourseWorkspace) -> str:
             output += '<p>For a numeral, enter whole-number digits, such as 0 or 5.</p>'
         if "dollars" in t.answer_formats:
             output += '<p>For dollars, write two digits after the decimal point, such as 1.05. The dollar sign is optional.</p>'
+        if t.row_equation:
+            output += '<p>Write one addend for each row and the total on either side of =.</p>'
         if t.decomposition_total is not None:
             output += '<p>Each pair must make the whole. For this challenge, switching the order of the same two parts does not make a different pair.</p>'
         if t.one_to_one:

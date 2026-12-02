@@ -1,28 +1,29 @@
 from .core import Skill, q, pick, near, ordinal
+from .core import FixedQuestionData, QuestionData
 import random
 
 
-def _word_add(rng):
+def _word_add(rng: random.Random) -> QuestionData:
     a = rng.randint(3, 10); b = rng.randint(2, 20-a)
     return q(f"Leo sees {a} flowers, then finds {b} more. How many in all?", a+b,
              f"{a} + {b} = {a+b}.", "Count on from the first group.", near(a+b, rng), ("add", "flower", a, b))
 
 
-def _word_sub(rng):
+def _word_sub(rng: random.Random) -> QuestionData:
     a = rng.randint(11, 20); b = rng.randint(2, a - 1)
     left = a - b
     return q(f"{a} flamingos are dancing. {b} fly away. How many stay?", left,
              f"{a} − {b} = {left}.", "Count back or think of an add fact.", near(left, rng))
 
 
-def _three_addends(rng):
+def _three_addends(rng: random.Random) -> QuestionData:
     a, b, c = rng.randint(2, 6), rng.randint(2, 6), rng.randint(2, 6)
     total = a+b+c
     return q(f"Leo counts {a} zebras, {b} giraffes, and {c} lions. How many?", total,
              f"{a} + {b} = {a+b}; then {a+b} + {c} = {total}.", "Add two groups first.", near(total, rng))
 
 
-def _equation_prop(rng):
+def _equation_prop(rng: random.Random) -> QuestionData:
     a, b = rng.randint(2, 9), rng.randint(2, 9)
     kind = rng.choice(("turn", "group", "associative"))
     if kind == "turn":
@@ -39,28 +40,28 @@ def _equation_prop(rng):
              f"Add {b} + {c} first, then add {a}: {a+b+c}.", "Make a ten if you can.", near(a+b+c, rng))
 
 
-def _unknown_addend(rng):
+def _unknown_addend(rng: random.Random) -> QuestionData:
     total = rng.randint(10, 20); a = rng.randint(1, total - 1)
     b = total - a
     return q(f"Leo has {a} {'animal' if a == 1 else 'animals'}. How many more make {total}?", b,
              f"{a} + {b} = {total}.", "Count up from a.", near(b, rng))
 
 
-def _sub_as_add(rng):
+def _sub_as_add(rng: random.Random) -> QuestionData:
     a = rng.randint(11, 20); b = rng.randint(2, 9)
     answer = a - b
     return q(f"Leo solves {a} − {b}. What missing number works: {b} + ? = {a}?", answer,
              f"{b} + {answer} = {a}, so {a} − {b} = {answer}.", "Count up from the smaller number.", near(answer, rng))
 
 
-def _count_on(rng):
+def _count_on(rng: random.Random) -> QuestionData:
     a = rng.randint(8, 15); b = rng.randint(2, 5)
     answer = a + b
     return q(f"Leo starts at {a} and counts on {b}. What number?", answer,
              f"Count {b} on from {a}: {answer}.", "Use a number line.", [a, answer - 1, answer + 10])
 
 
-def _fluency_twenty(rng):
+def _fluency_twenty(rng: random.Random) -> QuestionData:
     a = rng.randint(6, 12); b = rng.randint(2, 8)
     if rng.random() < 0.5:
         answer = a + b
@@ -73,7 +74,7 @@ def _fluency_twenty(rng):
              f"{total} − {c} = {answer}.", "Think of the missing addend.", near(answer, rng))
 
 
-def _equal_sign(rng):
+def _equal_sign(rng: random.Random) -> FixedQuestionData:
     a, b = rng.randint(2, 9), rng.randint(2, 9)
     total = a+b
     answer = f"{a} + {b} = {total}"
@@ -83,7 +84,7 @@ def _equal_sign(rng):
                 "Add the left side, then compare it with the right side.")
 
 
-def _unknown_position(rng):
+def _unknown_position(rng: random.Random) -> QuestionData:
     a, b = rng.randint(3, 12), rng.randint(2, 8)
     total = a+b
     patterns = (
@@ -101,14 +102,14 @@ def _unknown_position(rng):
              "Use the related addition and subtraction facts.", near(answer, rng))
 
 
-def _to_one_twenty(rng):
+def _to_one_twenty(rng: random.Random) -> QuestionData:
     n = rng.randint(10, 118)
     answer = n + 1
     return q(f"Leo counts to {n}. What is next?", answer,
              f"After {n} comes {answer}.", "Count one more.", [n - 1, 120, n - 10])
 
 
-def _tens_ones(rng):
+def _tens_ones(rng: random.Random) -> QuestionData:
     tens = rng.randint(1, 9); ones = rng.randint(0, 9)
     value = tens*10 + ones
     t_word = "ten" if tens == 1 else "tens"
@@ -118,7 +119,7 @@ def _tens_ones(rng):
              [ones*10+tens, value+10, value-1], ("blocks", tens, ones))
 
 
-def _compare_two_digit(rng):
+def _compare_two_digit(rng: random.Random) -> FixedQuestionData:
     a, b = rng.randint(10, 99), rng.randint(10, 99)
     symbol = ">" if a > b else "<" if a < b else "="
     answer = f"{a} {symbol} {b}"
@@ -128,7 +129,7 @@ def _compare_two_digit(rng):
                 f"{a} {symbol} {b}.", "Compare tens first, then ones.")
 
 
-def _add_within_hundred(rng):
+def _add_within_hundred(rng: random.Random) -> QuestionData:
     a = rng.randint(20, 80); b = rng.randint(10, 40)
     while a + b > 100: b -= 1
     answer = a + b
@@ -136,7 +137,7 @@ def _add_within_hundred(rng):
              f"{a} + {b} = {answer}.", "Add tens, then ones.", [answer - 10, answer + 10, answer - 1])
 
 
-def _ten_more_less(rng):
+def _ten_more_less(rng: random.Random) -> QuestionData:
     n = rng.randint(20, 99)
     kind = rng.choice(("more", "less"))
     answer = n + 10 if kind == "more" else n - 10
@@ -144,21 +145,21 @@ def _ten_more_less(rng):
              f"10 {kind} than {n} is {answer}.", "Only the tens digit changes.", [n - 1, n + 1, n + (10 if kind == "less" else -10)])
 
 
-def _subtract_tens(rng):
+def _subtract_tens(rng: random.Random) -> QuestionData:
     a = rng.randint(3, 9) * 10; b = rng.randint(2, a // 10 - 1) * 10
     answer = a - b
     return q(f"Leo has {a} safari sticks. He takes away {b}. How many left?", answer,
              f"{a} − {b} = {answer}.", "Subtract the tens digits.", [answer + 10, answer - 10, 90])
 
 
-def _length_units(rng):
+def _length_units(rng: random.Random) -> QuestionData:
     length = rng.randint(2, 8)
     return q("Leo measures a stick. How many centimeters long is it?", length,
              f"The stick reaches {length} on the ruler.", "Count the equal spaces from zero.",
              [length-1, length+1, length+2], ("ruler", length, "cm"))
 
 
-def _order_lengths(rng):
+def _order_lengths(rng: random.Random) -> FixedQuestionData:
     lengths = rng.sample(range(2, 10), 3)
     labels = ("A", "B", "C")
     answer = labels[lengths.index(min(lengths))]
@@ -168,7 +169,7 @@ def _order_lengths(rng):
                 ("lengths", tuple(zip(labels, lengths))))
 
 
-def _clock(rng):
+def _clock(rng: random.Random) -> QuestionData:
     hour = rng.randint(1, 12); minute = rng.choice((0, 30))
     time = f"{hour}:{minute:02d}"
     position = "12" if minute == 0 else "6"
@@ -178,7 +179,7 @@ def _clock(rng):
              [f"{hour}:15", f"{hour+1 if hour < 12 else 1}:00", f"{hour}:45"], ("clock", hour, minute))
 
 
-def _data(rng):
+def _data(rng: random.Random) -> QuestionData:
     values = (rng.randint(1, 8), rng.randint(1, 8), rng.randint(1, 8))
     labels = ("zebras", "giraffes", "lions")
     pick_kind = rng.randint(0, 2)
@@ -187,7 +188,7 @@ def _data(rng):
              f"The {labels[pick_kind]} bar has {answer}.", "Match the label to its bar.", [max(values), sum(values), answer + 1], ("bars", labels, values))
 
 
-def _defining_shape(rng):
+def _defining_shape(rng: random.Random) -> FixedQuestionData:
     shape = rng.choice(("triangle", "square", "rectangle", "circle"))
     side_count = {"triangle": 3, "square": 4, "rectangle": 4, "circle": 0}[shape]
     answer = "corners and sides" if shape != "circle" else "round edge"
@@ -196,14 +197,14 @@ def _defining_shape(rng):
                 "Look at sides or a round edge.", ("shape", shape))
 
 
-def _halves_fourths(rng):
+def _halves_fourths(rng: random.Random) -> FixedQuestionData:
     parts = rng.choice((2, 4)); answer = "halves" if parts == 2 else "fourths"
     return pick(f"Leo's round melon is cut into {parts} equal parts. What are they called?", answer,
                 ["halves", "thirds", "wholes"] if answer != "halves" else ["thirds", "fourths", "wholes"],
                 f"{parts} equal parts are called {answer}.", "Equal pieces have equal size.", ("parts", "circle", parts, 1))
 
 
-def _compose_shapes(rng):
+def _compose_shapes(rng: random.Random) -> FixedQuestionData:
     return pick("Leo joins two rectangles side by side. What shape can it make?", "larger rectangle",
                 ["circle", "triangle", "cube"], "Two rectangles can make a larger rectangle.",
                 "Put the straight sides together.")

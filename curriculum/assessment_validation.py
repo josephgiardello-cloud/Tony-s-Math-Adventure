@@ -18,6 +18,30 @@ def validate(problem: Assessment) -> None:
         if task.kind != "entry" or task.answers != (expected,):
             raise ValueError(f"Independent mathematics check failed: {problem.lesson_id}/{problem.stage}")
         return
+    if family == "row_array":
+        rows, columns = p
+        row_word = "row" if rows == 1 else "rows"
+        if problem.stage == "independent":
+            valid = (task.prompt == "Use the array to write an addition equation with one addend for each row."
+                     and task.show_array)
+        elif problem.stage == "application":
+            match = re.fullmatch(r"Tony plants (\d+) (row|rows) with (\d+) seeds in each row\. Write an addition equation with one addend for each row\.", task.prompt)
+            valid = (match is not None and (int(match[1]), match[2], int(match[3])) == (rows, row_word, columns)
+                     and not task.show_array)
+        else:
+            match = re.fullmatch(r"A shelf has (\d+) books arranged in (\d+) equal (row|rows)\. Write an addition equation with one addend for each row\.", task.prompt)
+            valid = (problem.stage == "retention" and match is not None
+                     and (int(match[1]), int(match[2]), match[3]) == (rows*columns, rows, row_word)
+                     and not task.show_array)
+        equation = re.fullmatch(r"\s*(\d+(?:\s*\+\s*\d+)*)\s*=\s*(\d+)\s*", task.answers[0]) if len(task.answers) == 1 else None
+        addends = tuple(map(int, re.findall(r"\d+", equation[1]))) if equation else ()
+        valid = (valid and task.kind == "entry" and 1 <= rows <= 5 and 1 <= columns <= 5
+                 and task.row_equation == p and task.labels == ("row equation",)
+                 and not task.answer_formats and equation is not None
+                 and addends == (columns,) * rows and int(equation[2]) == sum(addends))
+        if not valid:
+            raise ValueError(f"Independent mathematics check failed: {problem.lesson_id}/{problem.stage}")
+        return
     answers = tuple(Fraction(value) for value in task.answers)
     valid = False
     if family == "count":

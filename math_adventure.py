@@ -263,6 +263,16 @@ class MathQuestion:
     def fingerprint(self) -> str:
         return hashlib.sha256(repr((self.prompt, self.visual)).encode("utf-8")).hexdigest()
 
+    @property
+    def mathematical_key(self) -> str:
+        if self.arithmetic is None:
+            return ""
+        problem = self.arithmetic
+        operands = ((problem.start, problem.change) if problem.missing_change
+                    else problem.fact_key[1:])
+        identity = ("arithmetic-v1", problem.subtract, problem.missing_change, operands)
+        return hashlib.sha256(repr(identity).encode("utf-8")).hexdigest()
+
     def hint_for(self, answer: str) -> str:
         category = next((category for choice, category in self.misconceptions
                          if answers_match(choice, answer)), "")
@@ -448,7 +458,7 @@ class MathSession:
                       excluded_results: tuple[int, ...] = ()) -> None:
         spec = selection.spec
         progress = self.learner.progress(spec.key)
-        recent = progress.recent[-6:]
+        recent = progress.recent
         representation = None
         if selection.representation in spec.representations:
             representation = selection.representation
@@ -480,12 +490,16 @@ class MathSession:
                     candidates.append(candidate)
             if not candidates:
                 raise IndependentPracticeError("could not generate a fresh independent lesson problem")
-        fingerprints = {e.fingerprint for e in recent}
         last_structure = recent[-1].structure if recent else ""
         self.question = max(candidates, key=lambda q: (
-            q.fingerprint not in fingerprints, q.structure != last_structure))
+            not progress.has_seen(q.fingerprint, q.mathematical_key), q.structure != last_structure))
+        repeated = progress.has_seen(self.question.fingerprint, self.question.mathematical_key)
         self.selection_reason = selection.reason
-        self.retention_question = not (excluded_numbers or excluded_arithmetic) and progress.is_retention(spec, now)
+        self.retention_question = (not (excluded_numbers or excluded_arithmetic)
+                                   and not repeated
+                                   and progress.is_retention(spec, now))
+        if repeated and progress.is_retention(spec, now):
+            self.selection_reason = "Repeated practice; review again after a break"
         self.recent_skills.append(spec.key)
         del self.recent_skills[:-3]
         self.question_id = uuid.uuid4().hex
@@ -526,6 +540,7 @@ class MathSession:
             solution=q.answer, explanation=q.explanation, difficulty=q.difficulty,
             representation=q.representation, structure=q.structure,
             fingerprint=q.fingerprint,
+            mathematical_key=q.mathematical_key,
             assisted=self.assisted, retention=self.retention_question, answer=answer, correct=correct,
             seconds=seconds, finished=self.solved, misconception=category,
         )

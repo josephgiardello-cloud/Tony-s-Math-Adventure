@@ -1,4 +1,5 @@
 import copy
+from dataclasses import replace
 import random
 import re
 import unittest
@@ -7,6 +8,7 @@ from unittest.mock import patch
 import math_adventure as ma
 from curriculum.arithmetic import PREREQUISITES
 from learning import CATALOG, DAY, LearnerProfile, Selection, skill_key
+from manipulatives import ArithmeticSpec
 
 
 GENERIC = skill_key(3, "Multiply in Groups")
@@ -17,20 +19,191 @@ def observe(profile, key=GENERIC, *, correct=True, assisted=False, now=1000, ret
             difficulty=None, seconds=4):
     progress = profile.progress(key)
     spec = CATALOG[key]
-    question = ma.generate_question(spec.grade, random.Random(progress.questions), spec.name,
-                                   difficulty=difficulty or progress.level)
+    for attempt in range(128):
+        question = ma.generate_question(spec.grade, random.Random(progress.questions * 128 + attempt), spec.name,
+                                       difficulty=difficulty or progress.level)
+        if not progress.has_seen(question.fingerprint, question.mathematical_key):
+            break
     answer = question.answer if correct else next(
         c for c in question.choices if not ma.answers_match(c, question.answer))
     profile.record(
         key, f"{key}:{progress.questions}", timestamp=now, prompt=question.prompt,
         solution=question.answer, explanation=question.explanation, difficulty=question.difficulty,
         representation=question.representation,
-        structure=question.structure, fingerprint=question.fingerprint, assisted=assisted, retention=retention, answer=answer,
+        structure=question.structure, fingerprint=question.fingerprint, mathematical_key=question.mathematical_key,
+        assisted=assisted, retention=retention, answer=answer,
         correct=correct, seconds=seconds, finished=True,
     )
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_equivalent_arithmetic_facts_do_not_inflate_evidence_across_representations(self):
+        key = skill_key(0, "Add Within 10")
+        spec = CATALOG[key]
+        picture = ma.generate_question(0, random.Random(12), spec.name, difficulty=1, representation="pictures")
+        equation = ma.generate_question(0, random.Random(12), spec.name, difficulty=1, representation="equations")
+        self.assertNotEqual(picture.fingerprint, equation.fingerprint)
+        self.assertEqual(picture.arithmetic.fact_key, equation.arithmetic.fact_key)
+        learner = LearnerProfile()
+        for i, question in enumerate((picture, equation)):
+            with patch.object(ma, "generate_question", return_value=question):
+                session = ma.MathSession(grade=0, learner=learner, wall_clock=lambda: 1000 + i,
+                                         selector=lambda grade, rng, now, recent: Selection(spec, "Practice"))
+                session.submit(question.answer)
+        progress = LearnerProfile.from_data(learner.to_data()).progress(key)
+        self.assertEqual(progress.questions, 2)
+        self.assertEqual(len(progress.distinct_recent), 1)
+
+    def test_arithmetic_identity_distinguishes_operation_and_unknown_position(self):
+        base = ma.generate_question(0, random.Random(4), "Add Within 10", difficulty=1)
+        def identity(start, change, subtract=False, missing=False):
+            return replace(base, arithmetic=ArithmeticSpec(start, change, subtract, missing)).mathematical_key
+        self.assertEqual(identity(2, 3), identity(3, 2))
+        self.assertNotEqual(identity(2, 3), identity(2, 3, missing=True))
+        self.assertNotEqual(identity(2, 3, missing=True), identity(3, 2, missing=True))
+        self.assertNotEqual(identity(3, 2, subtract=True), identity(2, 3))
+
+    def test_old_evidence_uses_exact_form_and_can_join_a_new_fact_identity(self):
+        key = skill_key(0, "Add Within 10")
+        spec = CATALOG[key]
+        picture = ma.generate_question(0, random.Random(12), spec.name, difficulty=1, representation="pictures")
+        equation = ma.generate_question(0, random.Random(12), spec.name, difficulty=1, representation="equations")
+        learner = LearnerProfile()
+        def record(question, question_id, mathematical_key):
+            learner.record(key, question_id, timestamp=1000, prompt=question.prompt,
+                           solution=question.answer, explanation=question.explanation, difficulty=question.difficulty,
+                           representation=question.representation, structure=question.structure,
+                           fingerprint=question.fingerprint, mathematical_key=mathematical_key,
+                           assisted=False, retention=False, answer=question.answer, correct=True,
+                           seconds=1, finished=True)
+        record(picture, "old", "")
+        saved = learner.to_data()
+        del saved[key]["recent"][0]["mathematical_key"]
+        learner = LearnerProfile.from_data(saved)
+        record(picture, "same-form", picture.mathematical_key)
+        record(equation, "same-fact", equation.mathematical_key)
+        restored = LearnerProfile.from_data(learner.to_data())
+        self.assertEqual(len(restored.progress(key).distinct_recent), 1)
+        invalid = learner.to_data()
+        invalid[key]["recent"][0]["mathematical_key"] = "invalid"
+        with self.assertRaises(ValueError):
+            LearnerProfile.from_data(invalid)
+
+    def test_story_prefers_a_new_arithmetic_fact_to_a_new_representation_of_an_old_one(self):
+        key = skill_key(0, "Add Within 10")
+        spec = CATALOG[key]
+        picture = ma.generate_question(0, random.Random(12), spec.name, difficulty=1, representation="pictures")
+        equivalent = ma.generate_question(0, random.Random(12), spec.name, difficulty=1, representation="equations")
+        fresh = next(q for seed in range(100) if (
+            q := ma.generate_question(0, random.Random(seed), spec.name, difficulty=1,
+                                     representation="equations")).mathematical_key != picture.mathematical_key)
+        with patch.object(ma, "generate_question", return_value=picture):
+            session = ma.MathSession(grade=0, wall_clock=lambda: 1000,
+                                     selector=lambda grade, rng, now, recent: Selection(spec, "Practice"))
+            session.submit(picture.answer)
+        with patch.object(ma, "generate_question", side_effect=[equivalent] * 15 + [fresh]):
+            session.practise_skill(key, "Practice")
+        self.assertEqual(session.question.mathematical_key, fresh.mathematical_key)
+
+    def test_equivalent_arithmetic_fact_cannot_pass_delayed_review(self):
+        key = skill_key(0, "Add Within 10")
+        spec = CATALOG[key]
+        learner = LearnerProfile()
+        for i in range(16):
+            observe(learner, key, now=1000 + i)
+        progress = learner.progress(key)
+        due = progress.next_review
+        self.assertTrue(progress.is_retention(spec, due))
+        latest = progress.recent[-1]
+        seed = next(seed for seed in range(15 * 128, 16 * 128)
+                    if ma.generate_question(0, random.Random(seed), spec.name, difficulty=3).fingerprint
+                    == latest.fingerprint)
+        equation = ma.generate_question(0, random.Random(seed), spec.name, difficulty=3,
+                                        representation="equations")
+        self.assertNotEqual(equation.fingerprint, latest.fingerprint)
+        self.assertEqual(equation.mathematical_key, latest.mathematical_key)
+        with patch.object(ma, "generate_question", return_value=equation):
+            session = ma.MathSession(grade=0, learner=learner, wall_clock=lambda: due,
+                                     selector=lambda grade, rng, now, recent: Selection(spec, "Delayed review"))
+            self.assertFalse(session.retention_question)
+            session.submit(equation.answer)
+        restored = LearnerProfile.from_data(learner.to_data()).progress(key)
+        self.assertEqual(restored.retention_checks, 0)
+        self.assertEqual(restored.next_review, due + DAY)
+
+    def test_repeated_story_question_cannot_establish_readiness_or_advance_difficulty(self):
+        learner = LearnerProfile()
+        question = ma.generate_question(1, random.Random(1), CATALOG[PLACE].name, difficulty=1)
+        with patch.object(ma, "generate_question", return_value=question):
+            for i in range(12):
+                observe(learner, PLACE, now=1000 + i)
+        progress = learner.progress(PLACE)
+        self.assertEqual(progress.questions, 12)
+        self.assertEqual(progress.level, 1)
+        self.assertFalse(progress.demonstrated(CATALOG[PLACE]))
+        restored = LearnerProfile.from_data(learner.to_data())
+        self.assertFalse(restored.progress(PLACE).demonstrated(CATALOG[PLACE]))
+
+    def test_repeated_correct_form_does_not_count_as_delayed_review(self):
+        learner = LearnerProfile()
+        for i in range(8):
+            observe(learner, now=1000 + i)
+        progress = learner.progress(GENERIC)
+        self.assertTrue(progress.demonstrated(CATALOG[GENERIC]))
+        due = progress.next_review
+        repeat = progress.recent[-1]
+        learner.record(GENERIC, "repeat", timestamp=due, prompt=repeat.prompt, solution=repeat.solution,
+                       explanation=repeat.explanation, difficulty=repeat.difficulty,
+                       representation=repeat.representation, structure=repeat.structure,
+                       fingerprint=repeat.fingerprint, assisted=False, retention=True,
+                       answer=repeat.solution, correct=True, seconds=1, finished=True)
+        self.assertEqual(progress.retention_checks, 0)
+        self.assertEqual(progress.next_review, due + DAY)
+        self.assertFalse(progress.is_retention(CATALOG[GENERIC], due))
+
+    def test_repeating_a_missed_form_does_not_erase_the_miss(self):
+        learner = LearnerProfile()
+        observe(learner, correct=False)
+        missed = learner.progress(GENERIC).recent[-1]
+        for i in range(3):
+            learner.record(GENERIC, f"repeat-{i}", timestamp=1001 + i, prompt=missed.prompt,
+                           solution=missed.solution, explanation=missed.explanation,
+                           difficulty=missed.difficulty, representation=missed.representation,
+                           structure=missed.structure, fingerprint=missed.fingerprint,
+                           assisted=False, retention=False, answer=missed.solution,
+                           correct=True, seconds=1, finished=True)
+        progress = learner.progress(GENERIC)
+        self.assertEqual(len(progress.distinct_recent), 1)
+        self.assertEqual(progress.readiness, 1 / 3)
+        self.assertFalse(progress.demonstrated(CATALOG[GENERIC]))
+
+    def test_story_fallback_exposes_repeat_and_reschedules_review(self):
+        learner = LearnerProfile()
+        for i in range(7):
+            observe(learner, now=1000 + i)
+        spec = CATALOG[GENERIC]
+        question = next(
+            q for seed in range(1000)
+            if (q := ma.generate_question(3, random.Random(seed), spec.name)).fingerprint
+            not in {e.fingerprint for e in learner.progress(GENERIC).recent})
+        learner.record(GENERIC, "eighth", timestamp=1007, prompt=question.prompt,
+                       solution=question.answer, explanation=question.explanation, difficulty=question.difficulty,
+                       representation=question.representation, structure=question.structure,
+                       fingerprint=question.fingerprint, assisted=False, retention=False,
+                       answer=question.answer, correct=True, seconds=1, finished=True)
+        progress = learner.progress(GENERIC)
+        due = progress.next_review
+        self.assertTrue(progress.is_retention(spec, due))
+        with patch.object(ma, "generate_question", return_value=question):
+            session = ma.MathSession(grade=3, learner=learner, wall_clock=lambda: due,
+                                     selector=lambda grade, rng, now, recent: Selection(spec, "Delayed review"))
+            self.assertFalse(session.retention_question)
+            self.assertIn("after a break", session.selection_reason)
+            self.assertEqual(session.submit(question.answer), "correct")
+        restored = LearnerProfile.from_data(learner.to_data()).progress(GENERIC)
+        self.assertEqual(restored.retention_checks, 0)
+        self.assertEqual(restored.next_review, due + DAY)
+
     def test_retry_hint_and_ignored_submissions_do_not_inflate_mastery(self):
         clock = [0.0]
         learner = LearnerProfile()

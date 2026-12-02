@@ -38,7 +38,8 @@ def main():
                           "key":server.session_key,"cases":list(cases.values()),
                           "clock_url":lesson_url("1.MD.B.3","independent",True,context=game.profile_context),
                           "money_url":lesson_url("2.MD.C.8","independent",True,context=game.profile_context),
-                          "ruler_url":lesson_url("2.MD.A.4","independent",True,context=game.profile_context)}),flush=True)
+                          "ruler_url":lesson_url("2.MD.A.4","independent",True,context=game.profile_context),
+                          "array_url":lesson_url("2.OA.C.4","independent",True,context=game.profile_context)}),flush=True)
         try:
             sys.stdin.readline()
         finally:

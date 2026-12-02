@@ -62,6 +62,28 @@ class QualityTests(unittest.TestCase):
             self.fail(f"No independent check for {task.prompt!r}")
         return result
 
+    def test_equal_row_equation_authored_oracle_checks_givens_and_exemplars(self):
+        lesson = next(item for item in self.lessons if item.id == "2.OA.C.4")
+        for stage in ("independent", "application", "retention"):
+            question = lesson.task(stage)
+            self.assertEqual(self.require_check(question).family, "row_equation")
+            self.assertTrue(self.require_check(question).valid)
+            self.assertFalse(self.require_check(replace(question, answers=("1 = 999",))).valid)
+            self.assertFalse(self.require_check(replace(question, row_equation=(5, 5))).valid)
+        story = lesson.application
+        self.assertFalse(self.require_check(replace(story, prompt=story.prompt.replace("4 rows", "3 rows"))).valid)
+        legacy = Task.from_data({
+            "kind": "entry", "prompt": "Record equal-row totals.", "hint": "One addend represents one row.",
+            "explanation": "Each array contains twelve.", "labels": ["3 + 3 + 3 + 3", "4 + 4 + 4"],
+            "answers": ["12", "12"],
+        })
+        self.assertTrue(self.require_check(legacy).valid)
+        self.assertFalse(self.require_check(replace(legacy, answers=("12", "11"))).valid)
+        old_lesson = replace(lesson, independent=legacy)
+        progress = CourseProgress()
+        progress.record(old_lesson, "independent", True, witness(legacy), now=1000)
+        self.assertIsNone(progress.evidence(lesson, "independent"))
+
     def test_inventory_and_reachability_are_measured_without_completion_claims(self) -> None:
         report = run_quality()
         self.assertFalse(report.has_errors)

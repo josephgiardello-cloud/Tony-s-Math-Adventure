@@ -1,8 +1,9 @@
 from .core import Skill, q, pick, near, fmt_money
+from .core import FixedQuestionData, QuestionData
 import random
 
 
-def _one_step_word(rng):
+def _one_step_word(rng: random.Random) -> QuestionData:
     a = rng.randint(20, 70); b = rng.randint(10, min(30, a-10, 100-a))
     if rng.choice((True, False)):
         answer = a+b
@@ -13,14 +14,14 @@ def _one_step_word(rng):
              f"{a} − {b} = {answer}.", "Subtract tens and ones.", [answer+10, answer-10, answer+1])
 
 
-def _two_step_word(rng):
+def _two_step_word(rng: random.Random) -> QuestionData:
     a, b, c = rng.randint(15, 40), rng.randint(10, 30), rng.randint(5, 20)
     answer = a + b - c
     return q(f"Rosie has {a} bags, gets {b}, then uses {c}. How many left?", answer,
              f"{a} + {b} = {a+b}; then {a+b} − {c} = {answer}.", "Do one step at a time.", [a+b+c, answer+10, abs(answer-10)])
 
 
-def _fluency_twenty(rng):
+def _fluency_twenty(rng: random.Random) -> QuestionData:
     a = rng.randint(7, 12); b = rng.randint(2, 20-a)
     if rng.choice((True, False)):
         answer = a+b
@@ -31,7 +32,7 @@ def _fluency_twenty(rng):
              f"{total} − {part} = {answer}.", "Think of a missing addend.", near(answer, rng))
 
 
-def _odd_even(rng):
+def _odd_even(rng: random.Random) -> FixedQuestionData:
     n = rng.randint(10, 99)
     answer = "even" if n % 2 == 0 else "odd"
     others = ["odd" if answer == "even" else "even", "both", "neither"]
@@ -40,7 +41,7 @@ def _odd_even(rng):
                 f"{n} is {answer}: {reason}.", "Look at the ones digit.")
 
 
-def _arrays(rng):
+def _arrays(rng: random.Random) -> QuestionData:
     rows = rng.randint(2, 5); cols = rng.randint(2, 5); answer = rows*cols
     addition = " + ".join([str(cols)]*rows)
     return q(f"Rosie sees {rows} rows of apples, with {cols} in each row. How many apples?", answer,
@@ -48,7 +49,7 @@ def _arrays(rng):
              [rows+cols, answer+cols, answer-cols], ("array", rows, cols, "apple"))
 
 
-def _place_three(rng):
+def _place_three(rng: random.Random) -> QuestionData:
     h, t, o = rng.randint(1, 9), rng.randint(0, 9), rng.randint(0, 9)
     n = 100*h + 10*t + o
     place = rng.choice(("hundreds", "tens", "ones"))
@@ -58,7 +59,7 @@ def _place_three(rng):
              f"The digit {digit} in {place} means {value}.", "Name the place, then multiply.", [digit, digit*10, digit*100 if place != "hundreds" else digit*10])
 
 
-def _skip_count(rng):
+def _skip_count(rng: random.Random) -> QuestionData:
     step = rng.choice((5, 10, 100)); start = rng.randint(1, 5 if step == 100 else 9) * step
     seq = [start, start+step, start+2*step, start+3*step]
     answer = seq[-1] + step
@@ -66,7 +67,7 @@ def _skip_count(rng):
              f"Count by {step}s: {seq[-1]} + {step} = {answer}.", f"Each number grows by {step}.", [seq[-1]+1, seq[-1]+step-1, seq[-1]+step+1])
 
 
-def _expanded_form(rng):
+def _expanded_form(rng: random.Random) -> QuestionData:
     h, t, o = rng.randint(1, 9), rng.randint(0, 9), rng.randint(0, 9)
     n = h*100 + t*10 + o
     answer = str(n)
@@ -74,7 +75,7 @@ def _expanded_form(rng):
              f"{h*100} + {t*10} + {o} = {n}.", "Add the hundreds, tens, and ones.", [h*100+t+o, h+t*10+o, h*100+t*10])
 
 
-def _compare_three(rng):
+def _compare_three(rng: random.Random) -> FixedQuestionData:
     a, b = rng.randint(100, 999), rng.randint(100, 999)
     symbol = ">" if a > b else "<" if a < b else "="
     answer = f"{a} {symbol} {b}"
@@ -84,14 +85,14 @@ def _compare_three(rng):
                 f"{a} {symbol} {b}.", "Compare hundreds, then tens, then ones.")
 
 
-def _add_hundred(rng):
+def _add_hundred(rng: random.Random) -> QuestionData:
     a = rng.randint(100, 800); b = rng.randint(10, 80)
     answer = a+b
     return q(f"A bakery made {a} buns, then {b} more. How many?", answer,
              f"{a} + {b} = {answer}.", "Add tens and ones.", [answer-10, answer+10, answer-1])
 
 
-def _add_within_100(rng):
+def _add_within_100(rng: random.Random) -> QuestionData:
     a = rng.randint(35, 75); b = rng.randint(15, 40)
     while a+b > 100: b -= 1
     answer = a+b
@@ -99,7 +100,7 @@ def _add_within_100(rng):
              f"{a} + {b} = {answer}.", "Use place value.", [answer-10, answer+10, answer-1])
 
 
-def _subtract_within_100(rng):
+def _subtract_within_100(rng: random.Random) -> QuestionData:
     a = rng.randint(55, 99); b = rng.randint(12, 45)
     answer = a-b
     wrong = abs((a//10-b//10)*10)+abs(a%10-b%10)
@@ -107,7 +108,7 @@ def _subtract_within_100(rng):
              f"{a} − {b} = {answer}.", "Trade a ten if needed.", [wrong, answer+10, answer-1])
 
 
-def _add_four(rng):
+def _add_four(rng: random.Random) -> QuestionData:
     nums = [rng.randint(10, 30) for _ in range(4)]
     while sum(nums) > 100: nums = [rng.randint(10, 30) for _ in range(4)]
     answer = sum(nums)
@@ -115,7 +116,7 @@ def _add_four(rng):
              f"The total is {answer}. Add tens, then ones.", "Group two pairs first.", [answer-10, answer+10, answer-1])
 
 
-def _ten_hundred_more(rng):
+def _ten_hundred_more(rng: random.Random) -> QuestionData:
     n = rng.randint(100, 800)
     kind = rng.choice((10, 100)); direction = rng.choice(("more", "less"))
     answer = n+kind if direction=="more" else n-kind
@@ -123,7 +124,7 @@ def _ten_hundred_more(rng):
              f"{kind} {direction} than {n} is {answer}.", "Change only the chosen place.", [n-1, n+1, n+(kind if direction=="less" else -kind)])
 
 
-def _measure_length(rng):
+def _measure_length(rng: random.Random) -> QuestionData:
     unit = rng.choice(("in", "cm")); length = rng.randint(3, 12)
     unit_name = "inches" if unit == "in" else "centimeters"
     return q(f"Rosie measures a ribbon. How long is it in {unit_name}?", length,
@@ -131,14 +132,14 @@ def _measure_length(rng):
              [length-1, length+1, length+2], ("ruler", length, unit))
 
 
-def _estimate_length(rng):
+def _estimate_length(rng: random.Random) -> FixedQuestionData:
     return pick("Rosie measures a town bus. Which unit is best for its length?", "meters",
                 ["centimeters", "kilometers", "seconds"],
                 "A bus is several meters long, so meters are a sensible unit.",
                 "A bus is much longer than a ruler, but much shorter than a road.")
 
 
-def _compare_lengths(rng):
+def _compare_lengths(rng: random.Random) -> QuestionData:
     a, b = rng.sample(range(20, 81), 2)
     answer = abs(a-b)
     return q(f"Two paths are {a} cm and {b} cm. How much longer is the longer path?", answer,
@@ -146,7 +147,7 @@ def _compare_lengths(rng):
              [a+b, answer+10, answer+1])
 
 
-def _length_word(rng):
+def _length_word(rng: random.Random) -> QuestionData:
     start = rng.randint(10, 40); change = rng.randint(5, 25)
     kind = rng.choice(("grows", "shrinks"));
     if kind == "shrinks": change = min(change, start - 1)
@@ -156,7 +157,7 @@ def _length_word(rng):
              f"{start} {'+' if kind == 'grows' else '−'} {change} = {answer} cm.", "Add for growth; subtract for shrinking.", [answer+10, abs(answer-10), answer-1])
 
 
-def _number_line(rng):
+def _number_line(rng: random.Random) -> QuestionData:
     start = rng.randint(10, 40); move = rng.randint(5, 20)
     direction = rng.choice(("right", "left"));
     if direction == "left": move = min(move, start - 1)
@@ -168,7 +169,7 @@ def _number_line(rng):
              f"Moving {direction} takes you to {answer}.", "Right means add; left means subtract.", distractors, ("numberline", min(start, answer), max(start, answer), move, answer, True))
 
 
-def _clock(rng):
+def _clock(rng: random.Random) -> FixedQuestionData:
     hour = rng.randint(1, 12); minute = rng.choice((0,5,10,15,20,25,30,35,40,45,50,55))
     time = f"{hour}:{minute:02d}"
     candidates = [f"{hour}:00", f"{hour}:{(minute+5)%60:02d}", f"{hour}:{(minute+10)%60:02d}", f"{hour+1 if hour<12 else 1}:00"]
@@ -182,7 +183,7 @@ def _clock(rng):
                 f"The clock shows {time}.", "Read the hour and count 5-minute marks.", ("clock", hour, minute))
 
 
-def _money(rng):
+def _money(rng: random.Random) -> FixedQuestionData:
     quarters, dimes = rng.randint(0, 3), rng.randint(0, 4)
     nickels, pennies = rng.randint(0, 3), rng.randint(0, 9)
     if quarters+dimes+nickels+pennies == 0:
@@ -196,7 +197,7 @@ def _money(rng):
                 ("coins", quarters, dimes, nickels, pennies))
 
 
-def _money_word(rng):
+def _money_word(rng: random.Random) -> FixedQuestionData:
     a = rng.randint(25, 95); b = rng.randint(10, 60); total = a+b
     format_choice = fmt_money if total >= 90 else lambda n: f"{n}¢"
     answer = format_choice(total)
@@ -205,7 +206,7 @@ def _money_word(rng):
                 f"{a}¢ + {b}¢ = {answer}.", "Add the cents.")
 
 
-def _line_plot(rng):
+def _line_plot(rng: random.Random) -> QuestionData:
     values = [rng.randint(2, 5) for _ in range(6)]
     longest = max(values); count = values.count(longest)
     return q("How many ribbons have the longest length on the line plot?", count,
@@ -213,7 +214,7 @@ def _line_plot(rng):
              near(count, rng, (1, 2, 3)), ("dotplot", 1, 6, 1, values))
 
 
-def _bar_graph(rng):
+def _bar_graph(rng: random.Random) -> FixedQuestionData:
     labels = ("buses", "bikes", "cars", "walk")
     values = tuple(rng.sample(range(1, 10), 4))
     answer = labels[values.index(max(values))]
@@ -223,13 +224,13 @@ def _bar_graph(rng):
                 ("bars", labels, values))
 
 
-def _shape_attributes(rng):
+def _shape_attributes(rng: random.Random) -> QuestionData:
     name=rng.choice(("cube","cylinder","cone","rectangular prism")); faces={"cube":6,"cylinder":2,"cone":1,"rectangular prism":6}[name]
     return q(f"How many flat faces does this {name} have?", faces,
              f"A {name} has {faces} flat faces.", "Count each flat side.", [faces-1,faces+1,faces+2], ("solid", name))
 
 
-def _partition_rectangle(rng):
+def _partition_rectangle(rng: random.Random) -> QuestionData:
     rows = rng.randint(2, 5); cols = rng.randint(2, 5); answer = rows*cols
     addition = " + ".join([str(cols)]*rows)
     return q(f"A package label has {rows} rows and {cols} columns of squares. How many squares?", answer,
@@ -237,7 +238,7 @@ def _partition_rectangle(rng):
              [rows+cols, answer+cols, answer-cols], ("rect", cols, rows))
 
 
-def _partition_words(rng):
+def _partition_words(rng: random.Random) -> FixedQuestionData:
     parts = rng.choice((2, 3, 4))
     names = {2: "one half", 3: "one third", 4: "one fourth"}
     answer = names[parts]

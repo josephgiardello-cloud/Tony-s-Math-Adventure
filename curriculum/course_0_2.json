@@ -3697,11 +3697,14 @@
       "2.OA.C.4"
     ],
     "title": "Count equal rows in an array",
-    "discover": "At the adventure supply station, a puzzle asks you to count equal rows in an array. Explore a small case first, then look for the rule that makes the next case work.",
+    "discover": "At the garden, Tony arranges seeds in equal rows. Use an addition equation to count them.",
     "teaching": [
-      "Represent the story or array before calculating; keep each step or row visible.",
-      "Use equal groups, inverse operations, or a mental strategy appropriate to the numbers.",
-      "Check the result by rebuilding the total or verifying that no object is left unpaired when testing evenness."
+      "An array is an arrangement in rows and columns. Each row has the same number of objects.",
+      "Count the rows, then count the objects in one row. Make one addend for each row.",
+      "For example, picture two rows with two objects in each: two in the first row and two in the second.",
+      "The row equation is 2 + 2 = 4. The addends count the objects in each row; the total counts all the objects.",
+      "Do not confuse the number of rows with the number in each row. Count the equal groups and check that every object is included once.",
+      "An array can have just one row or one column; one row of four can be written 4 = 4."
     ],
     "worked": "A 5-by-3 array has five rows of three: 3+3+3+3+3=15 objects.",
     "guided": {
@@ -3728,56 +3731,34 @@
     },
     "independent": {
       "kind": "entry",
-      "prompt": "Record equal-row totals.",
-      "labels": [
-        "3 + 3 + 3 + 3",
-        "4 + 4 + 4"
-      ],
-      "answers": [
-        "12",
-        "12"
-      ],
-      "hint": "One addend represents one row.",
-      "explanation": "Each array contains twelve."
+      "prompt": "Use the array to write an addition equation with one addend for each row.",
+      "labels": ["row equation"],
+      "answers": ["2 + 2 + 2 = 6"],
+      "hint": "Count the dots in one row and write that number once for each row; then write the total.",
+      "explanation": "Three rows of two give 2 + 2 + 2 = 6.",
+      "row_equation": [3, 2],
+      "show_array": true
     },
     "application": {
-      "kind": "tiles",
-      "prompt": "Build two rows of five cells. Use BLUE for color 1.",
-      "columns": 5,
-      "rows": 2,
-      "counts": [
-        10
-      ],
-      "hint": "Keep both rows equal.",
-      "explanation": "Two rows of five total ten.",
-      "row_counts": [
-        5,
-        5
-      ],
-      "column_counts": [
-        2,
-        2,
-        2,
-        2,
-        2
-      ]
+      "kind": "entry",
+      "prompt": "Tony plants 4 rows with 2 seeds in each row. Write an addition equation with one addend for each row.",
+      "labels": ["row equation"],
+      "answers": ["2 + 2 + 2 + 2 = 8"],
+      "hint": "Use the number of seeds in a row once for each row.",
+      "explanation": "Four rows of two give 2 + 2 + 2 + 2 = 8 seeds.",
+      "row_equation": [4, 2]
     },
     "retention": {
       "kind": "entry",
-      "prompt": "Add equal row amounts.",
-      "labels": [
-        "5 + 5 + 5 + 5",
-        "2 + 2 + 2 + 2 + 2"
-      ],
-      "answers": [
-        "20",
-        "10"
-      ],
-      "hint": "Add one row at a time.",
-      "explanation": "The totals are twenty and ten."
+      "prompt": "A tray has 1 row with 5 shells in each row. Write an addition equation with one addend for each row.",
+      "labels": ["row equation"],
+      "answers": ["5 = 5"],
+      "hint": "A single row needs one addend, followed by its total.",
+      "explanation": "One row of five gives 5 = 5 shells.",
+      "row_equation": [1, 5]
     },
-    "misconception": "A missing part may occur before, inside, or after an operation; identify which amount is unknown instead of assuming it is always the total.",
-    "support_note": "This lesson assesses selected in-game examples only; finite exact-response interactions do not establish mastery of every context or subclause in the full grade-level expectation."
+    "misconception": "The number of rows tells how many addends to write, not the value of each addend. One row still has a total.",
+    "support_note": "Learners construct a stated array, read an on-screen array, and write row equations in selected contexts. They do not arrange physical objects or provide an unrestricted explanation; these examples do not establish full array fluency."
   },
   {
     "id": "2.NBT.A.1a",

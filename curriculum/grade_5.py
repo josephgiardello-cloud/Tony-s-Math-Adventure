@@ -1,9 +1,10 @@
 from .core import Skill, q, pick, near, fmt_fraction, fmt_mixed, fmt_decimal, fmt_money, fmt_int, fmt_signed, superscript, term, const, ordinal
+from .core import FixedQuestionData, QuestionData
 import random
 from fractions import Fraction
 
 
-def _g5_expression(rng: random.Random) -> dict:
+def _g5_expression(rng: random.Random) -> QuestionData:
     a, b, c = rng.randint(2, 9), rng.randint(2, 9), rng.randint(2, 9)
     if rng.random() < 0.5:
         expr = f"{a} × ({b} + {c})"
@@ -18,7 +19,7 @@ def _g5_expression(rng: random.Random) -> dict:
              [a+b*c, a*b+c, a+b+c, a*(b+c)])
 
 
-def _g5_write_expression(rng: random.Random) -> dict:
+def _g5_write_expression(rng: random.Random) -> FixedQuestionData:
     a, b, c = rng.randint(2, 9), rng.randint(2, 9), rng.randint(2, 9)
     answer = f"({a} + {b}) × {c}"
     return pick(f"Ember adds {a} and {b}, then multiplies the sum by {c}. Which expression shows this?", answer,
@@ -26,7 +27,7 @@ def _g5_write_expression(rng: random.Random) -> dict:
                 f"The parentheses show that {a} and {b} are added first.", "Put the sum inside parentheses.")
 
 
-def _g5_patterns(rng: random.Random) -> dict:
+def _g5_patterns(rng: random.Random) -> QuestionData:
     rule1, rule2 = rng.randint(1, 3), rng.randint(2, 5)
     a, b = rng.randint(1, 3), rng.randint(1, 4)
     rows = []
@@ -41,7 +42,7 @@ def _g5_patterns(rng: random.Random) -> dict:
              ("table", (("x", *(r[0] for r in rows)), ("y", *(r[1] for r in rows)))))
 
 
-def _g5_coordinate(rng: random.Random) -> dict:
+def _g5_coordinate(rng: random.Random) -> QuestionData:
     x, y = rng.randint(1, 9), rng.randint(1, 9)
     answer = f"({x}, {y})"
     return q(f"Ember marks {x} across and {y} up. What ordered pair is it?", answer,
@@ -50,7 +51,7 @@ def _g5_coordinate(rng: random.Random) -> dict:
              ("coord", (("P",x,y),), (), 1))
 
 
-def _g5_place_decimals(rng: random.Random) -> dict:
+def _g5_place_decimals(rng: random.Random) -> QuestionData:
     thousandths = rng.randint(0, 9_999_999)
     text = f"{thousandths // 1000}.{thousandths % 1000:03d}"
     place, divisor = rng.choice((
@@ -66,7 +67,7 @@ def _g5_place_decimals(rng: random.Random) -> dict:
              [fmt_decimal(value) for value in (answer * 10, digit, (digit + 1) * unit, (digit + 2) * unit)])
 
 
-def _g5_powers(rng: random.Random) -> dict:
+def _g5_powers(rng: random.Random) -> QuestionData:
     e = rng.randint(2, 4)
     power = 10 ** e
     value = rng.choice((3,7,12,25))
@@ -82,11 +83,11 @@ def _g5_powers(rng: random.Random) -> dict:
              "Count the exponent zeros.", [fmt_int(value*10), fmt_int(value//10 if value>=10 else value+1), fmt_int(value+e), fmt_int(dividend//100)])
 
 
-def _g5_read_round_decimals(rng: random.Random) -> dict:
+def _g5_read_round_decimals(rng: random.Random) -> QuestionData:
     thousandths = rng.randint(1001, 9999)
     text = f"{thousandths // 1000}.{thousandths % 1000:03d}"
     hundredths = (thousandths + 5) // 10
-    def as_hundredths(n):
+    def as_hundredths(n: int) -> str:
         return f"{n // 100}.{n % 100:02d}"
     answer = as_hundredths(hundredths)
     return q(f"Round {text} to the nearest hundredth.", answer,
@@ -95,7 +96,7 @@ def _g5_read_round_decimals(rng: random.Random) -> dict:
               as_hundredths((thousandths//100)*10), as_hundredths(hundredths+10)])
 
 
-def _g5_compare_decimals(rng: random.Random) -> dict:
+def _g5_compare_decimals(rng: random.Random) -> FixedQuestionData:
     a = rng.randint(101,999)
     b = rng.randint(101,999)
     if a==b:
@@ -106,7 +107,7 @@ def _g5_compare_decimals(rng: random.Random) -> dict:
                 [n for n in ("<", "=", ">", "cannot compare") if n != symbol][:3], f"{fmt_decimal(af)} {symbol} {fmt_decimal(bf)}.", "Compare digits place by place.")
 
 
-def _g5_multiply_multi(rng: random.Random) -> dict:
+def _g5_multiply_multi(rng: random.Random) -> QuestionData:
     a,b = rng.randint(100,999), rng.randint(10,99)
     answer=a*b
     return q(f"A scroll room has {fmt_int(a)} rows of {fmt_int(b)} runes. How many runes?", fmt_int(answer),
@@ -114,7 +115,7 @@ def _g5_multiply_multi(rng: random.Random) -> dict:
              [fmt_int(answer+a),fmt_int(answer-b),fmt_int(answer+100),fmt_int(a*(b+1))])
 
 
-def _g5_divide_multi(rng: random.Random) -> dict:
+def _g5_divide_multi(rng: random.Random) -> QuestionData:
     divisor=rng.randint(11,99)
     quotient=rng.randint(20, 9999 // divisor - 1)
     dividend=divisor*quotient+rng.randint(0,divisor-1)
@@ -125,7 +126,7 @@ def _g5_divide_multi(rng: random.Random) -> dict:
              [fmt_int(quotient+1),fmt_int(quotient-1),f"{fmt_int(quotient)} R{divisor}",fmt_int(quotient*divisor)])
 
 
-def _g5_decimal_ops(rng: random.Random) -> dict:
+def _g5_decimal_ops(rng: random.Random) -> QuestionData:
     a, b = Fraction(rng.randint(101,999),100), Fraction(rng.randint(101,999),100)
     operation = rng.choice(("add", "subtract", "multiply", "divide"))
     if operation == "add":
@@ -146,7 +147,7 @@ def _g5_decimal_ops(rng: random.Random) -> dict:
               fmt_decimal(result+1), fmt_decimal(result+Fraction(1,1000))])
 
 
-def _g5_add_unlike(rng: random.Random) -> dict:
+def _g5_add_unlike(rng: random.Random) -> QuestionData:
     d1, d2 = rng.sample((2,3,4,5,6,8), 2)
     a, b = Fraction(rng.randint(1,d1-1),d1), Fraction(rng.randint(1,d2-1),d2)
     if rng.random() < 0.5:
@@ -161,7 +162,7 @@ def _g5_add_unlike(rng: random.Random) -> dict:
              [fmt_mixed(result+Fraction(i, d1*d2)) for i in range(1, 5)])
 
 
-def _g5_fraction_as_division(rng: random.Random) -> dict:
+def _g5_fraction_as_division(rng: random.Random) -> QuestionData:
     people = rng.choice((2, 3, 4, 5, 6, 8))
     pies = rng.choice([p for p in range(1, 13) if p % people])
     answer = fmt_mixed(Fraction(pies, people))
@@ -172,7 +173,7 @@ def _g5_fraction_as_division(rng: random.Random) -> dict:
              [fmt_mixed(Fraction(people, pies)), f"1/{people}", f"{lo + 1}", f"1/{pies}", fmt_mixed(Fraction(pies, people + 1))])
 
 
-def _g5_fraction_division(rng: random.Random) -> dict:
+def _g5_fraction_division(rng: random.Random) -> QuestionData:
     d=rng.choice((2,3,4,5,6,8))
     n=1
     whole=rng.randint(2,6)
@@ -188,7 +189,7 @@ def _g5_fraction_division(rng: random.Random) -> dict:
              [whole+d,whole*d+d,whole*d-d,whole*d//d if whole*d>d else whole+d])
 
 
-def _g5_multiply_fraction(rng: random.Random) -> dict:
+def _g5_multiply_fraction(rng: random.Random) -> QuestionData:
     d1,d2=rng.choice((2,3,4,5,6,8)),rng.choice((2,3,4,5,6,8))
     n1,n2=rng.randint(1,d1-1),rng.randint(1,d2-1)
     total=Fraction(n1*n2,d1*d2)
@@ -198,7 +199,7 @@ def _g5_multiply_fraction(rng: random.Random) -> dict:
              [fmt_fraction(Fraction(1,2)),fmt_fraction(Fraction(1,3)),fmt_fraction(Fraction(1,5)),fmt_fraction(Fraction(3,4))])
 
 
-def _g5_scaling(rng: random.Random) -> dict:
+def _g5_scaling(rng: random.Random) -> FixedQuestionData:
     if rng.random() < 0.5:
         d = rng.randint(2, 6)
         n = rng.randint(1, d-1)
@@ -211,7 +212,7 @@ def _g5_scaling(rng: random.Random) -> dict:
                 "Compare the factor with 1.")
 
 
-def _g5_line_plot(rng: random.Random) -> dict:
+def _g5_line_plot(rng: random.Random) -> QuestionData:
     fractions = (Fraction(1, 8), Fraction(1, 4), Fraction(1, 2), Fraction(3, 4), Fraction(1))
     values = [rng.choice(fractions) for _ in range(rng.randint(5, 9))]
     total = sum(values, Fraction())
@@ -223,7 +224,7 @@ def _g5_line_plot(rng: random.Random) -> dict:
              ("dotplot", 0, 1, Fraction(1, 8), values))
 
 
-def _g5_convert(rng: random.Random) -> dict:
+def _g5_convert(rng: random.Random) -> QuestionData:
     km=rng.randint(2,9)
     answer=km*1000
     return q(f"Ember travels {km} km to the tower. How many meters?",fmt_int(answer),
@@ -231,7 +232,7 @@ def _g5_convert(rng: random.Random) -> dict:
              [fmt_int(km*100),fmt_int(km*10),fmt_int(answer+1000),fmt_int(answer-1000)])
 
 
-def _g5_volume(rng: random.Random) -> dict:
+def _g5_volume(rng: random.Random) -> QuestionData:
     l,w,h=rng.randint(2,8),rng.randint(2,8),rng.randint(2,8)
     answer=l*w*h
     return q(f"A potion chest is {l} × {w} × {h} cubes. What is its volume?",fmt_int(answer),
@@ -239,7 +240,7 @@ def _g5_volume(rng: random.Random) -> dict:
              [fmt_int(l+w+h),fmt_int(l*w),fmt_int(answer+l*w),fmt_int(2*(l*w+w*h+l*h))],("box",l,w,h))
 
 
-def _g5_additive_volume(rng: random.Random) -> dict:
+def _g5_additive_volume(rng: random.Random) -> QuestionData:
     l1,w1,h1=rng.randint(2,5),rng.randint(2,5),rng.randint(2,5)
     l2,w2,h2=rng.randint(2,5),rng.randint(2,5),rng.randint(2,5)
     answer=l1*w1*h1+l2*w2*h2
@@ -249,7 +250,7 @@ def _g5_additive_volume(rng: random.Random) -> dict:
              ())
 
 
-def _g5_shape_hierarchy(rng: random.Random) -> dict:
+def _g5_shape_hierarchy(rng: random.Random) -> FixedQuestionData:
     return pick("All squares are also which shape?", "rectangles",
                 ["triangles", "pentagons", "circles"],
                 "Every square has four right angles, so it is a rectangle.", "Think about the square's angles.")

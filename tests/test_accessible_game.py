@@ -402,6 +402,7 @@ class BrowserLearningTests(unittest.TestCase):
         self.assertNotIn("8:30",html)
         self.action("course_check",entry0="9",entry1="30")
         self.assertFalse(ws.solved)
+        self.assertIn("already passed",self.game.message)
         self.action("course_check",entry0="8",entry1="30")
         self.assertTrue(ws.solved)
         self.assertFalse(self.game.course.evidence(ws.lesson,ws.stage).first_unaided)
@@ -424,9 +425,25 @@ class BrowserLearningTests(unittest.TestCase):
         self.assertIn("Strip B starts at 0 and ends at 4",html)
         self.action("course_check",entry0="7",entry1="4",entry2="4")
         self.assertFalse(ws.solved)
+        self.assertIn("spaces between",self.game.message)
         self.action("course_check",entry0="7",entry1="4",entry2="3")
         self.assertTrue(ws.solved)
         self.assertFalse(self.game.course.evidence(ws.lesson,ws.stage).first_unaided)
+
+    def test_array_is_available_to_screen_readers_and_grades_equation(self):
+        ws=self.game.open_course("2.OA.C.4","independent",authored=True)
+        html=response_controls(ws)
+        self.assertIn("Each dot is one object",html)
+        self.assertEqual(html.count('<span class="sr-only">object</span>'),6)
+        self.action("course_check",entry0="6")
+        self.assertFalse(ws.solved)
+        self.action("course_check",entry0="2+2+2=6")
+        self.assertTrue(ws.solved)
+        self.assertFalse(self.game.course.evidence(ws.lesson,ws.stage).first_unaided)
+        from curriculum.assessments import build
+        ws.assessment=build(ws.lesson,"independent",(5,5))
+        ws.reset()
+        self.assertEqual(response_controls(ws).count('<span class="sr-only">object</span>'),25)
 
     def test_grade_one_and_two_revised_tasks_render_and_grade(self):
         for key in ("K.OA.A.4","1.OA.B.4","1.OA.D.8","1.NBT.A.1","1.NBT.B.2b","2.OA.A.1","2.NBT.A.1a","2.NBT.A.1b","2.NBT.A.3","2.NBT.B.5","2.MD.A.4","2.MD.D.9"):

@@ -1,4 +1,5 @@
 from .core import Skill, q, pick, near, fmt_fraction, fmt_mixed, fmt_decimal, fmt_money, fmt_int, fmt_signed, superscript, term, const, ordinal
+from .core import FixedQuestionData, QuestionData
 import random
 from fractions import Fraction
 from manipulatives import FractionStrip, FractionStripSpec
@@ -6,7 +7,7 @@ from manipulatives import FractionStrip, FractionStripSpec
 FRACTION_PARTS = (1, 2, 3, 4, 5, 6, 8, 9, 10, 12, 15, 16, 18, 20, 24, 32)
 
 
-def _g4_multiplicative(rng: random.Random) -> dict:
+def _g4_multiplicative(rng: random.Random) -> QuestionData:
     a, b = rng.randint(3, 9), rng.randint(2, 6)
     if rng.random() < 0.5:
         answer = a * b
@@ -19,7 +20,7 @@ def _g4_multiplicative(rng: random.Random) -> dict:
              [a, b + 1, b - 1 if b > 1 else 2, a + b])
 
 
-def _g4_multistep(rng: random.Random) -> dict:
+def _g4_multistep(rng: random.Random) -> QuestionData:
     cases, bots, extra = rng.randint(2, 6), rng.randint(3, 12), rng.randint(2, 20)
     answer = cases * bots - extra
     if answer < 0:
@@ -30,7 +31,7 @@ def _g4_multistep(rng: random.Random) -> dict:
              "First multiply, then subtract.", [cases * bots, answer + extra, answer + 1, max(0, answer - 1)])
 
 
-def _g4_remainders(rng: random.Random) -> dict:
+def _g4_remainders(rng: random.Random) -> QuestionData:
     divisor, quotient = rng.randint(3, 9), rng.randint(4, 12)
     remainder = rng.randint(1, divisor - 1)
     dividend = divisor * quotient + remainder
@@ -39,7 +40,7 @@ def _g4_remainders(rng: random.Random) -> dict:
              "Find the quotient and ignore the leftover for full boxes.", [quotient + 1, quotient - 1, remainder, quotient + remainder])
 
 
-def _g4_factors(rng: random.Random) -> dict:
+def _g4_factors(rng: random.Random) -> FixedQuestionData:
     number = rng.choice((12, 18, 24, 28, 36, 40, 42, 48, 54, 60))
     factors = [n for n in range(1, number + 1) if number % n == 0]
     answer = rng.choice(factors)
@@ -48,7 +49,7 @@ def _g4_factors(rng: random.Random) -> dict:
                 f"{number} ÷ {answer} has no remainder.", "A factor divides evenly.")
 
 
-def _g4_multiples(rng: random.Random) -> dict:
+def _g4_multiples(rng: random.Random) -> FixedQuestionData:
     n = rng.choice((4, 6, 8, 9, 10, 12))
     k = rng.randint(3, 8)
     answer = n * k
@@ -57,7 +58,7 @@ def _g4_multiples(rng: random.Random) -> dict:
                 f"{answer} = {n} × {k}, so it is a multiple of {n}.", "Count by the number.")
 
 
-def _g4_prime(rng: random.Random) -> dict:
+def _g4_prime(rng: random.Random) -> FixedQuestionData:
     primes = (2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43)
     composites = (4, 6, 8, 9, 10, 12, 14, 15, 16, 18, 20, 21, 22, 24, 25)
     n = rng.choice(primes + composites)
@@ -68,7 +69,7 @@ def _g4_prime(rng: random.Random) -> dict:
                 "Prime numbers have exactly two factors.")
 
 
-def _g4_patterns(rng: random.Random) -> dict:
+def _g4_patterns(rng: random.Random) -> QuestionData:
     start = rng.randint(2, 9)
     terms = [start * 2**i for i in range(4)]
     answer = terms[-1] * 2
@@ -77,7 +78,7 @@ def _g4_patterns(rng: random.Random) -> dict:
              [terms[-1] + 2, answer + 2, answer - 2, terms[-1]])
 
 
-def _g4_place_value(rng: random.Random) -> dict:
+def _g4_place_value(rng: random.Random) -> QuestionData:
     digit = rng.randint(1, 9)
     place = rng.choice((10, 100, 1000, 10000, 100000))
     answer = digit * place
@@ -92,7 +93,7 @@ def _g4_place_value(rng: random.Random) -> dict:
              [fmt_int(value // 10), fmt_int(1000000), fmt_int((number // place) % 10), fmt_int(min(1000000, value + place))])
 
 
-def _g4_read_compare(rng: random.Random) -> dict:
+def _g4_read_compare(rng: random.Random) -> FixedQuestionData:
     a = rng.randint(1000, 999999)
     b = rng.randint(1000, 999999)
     while b == a:
@@ -103,7 +104,7 @@ def _g4_read_compare(rng: random.Random) -> dict:
                 f"The digits show {fmt_int(a)} {symbol} {fmt_int(b)}.", "Compare from the greatest place to the least.")
 
 
-def _g4_round(rng: random.Random) -> dict:
+def _g4_round(rng: random.Random) -> QuestionData:
     place = rng.choice((10, 100, 1000, 10000))
     n = rng.randint(place + 1, 999999)
     answer = ((n + place // 2) // place) * place
@@ -112,7 +113,7 @@ def _g4_round(rng: random.Random) -> dict:
              [fmt_int(max(0, answer - place)), fmt_int(n), fmt_int(max(0, answer - 2 * place)), fmt_int(min(1000000, answer + place))])
 
 
-def _g4_add_sub(rng: random.Random) -> dict:
+def _g4_add_sub(rng: random.Random) -> QuestionData:
     a = rng.randint(12000, 900000)
     b = rng.randint(10000, 300000)
     if rng.random() < 0.5:
@@ -129,7 +130,7 @@ def _g4_add_sub(rng: random.Random) -> dict:
              [fmt_int(answer + 100), fmt_int(max(0, answer - 100)), fmt_int(answer + 1000), fmt_int(max(0, answer - 1000))])
 
 
-def _g4_multiply(rng: random.Random) -> dict:
+def _g4_multiply(rng: random.Random) -> QuestionData:
     a = rng.randint(100, 999) if rng.random() < 0.5 else rng.randint(1000, 9999)
     b = rng.randint(2, 9)
     answer = a * b
@@ -138,7 +139,7 @@ def _g4_multiply(rng: random.Random) -> dict:
              [fmt_int(answer + a), fmt_int(answer - b), fmt_int(answer + 10), fmt_int(a * (b + 1))])
 
 
-def _g4_multiply2(rng: random.Random) -> dict:
+def _g4_multiply2(rng: random.Random) -> QuestionData:
     a, b = rng.randint(10, 99), rng.randint(10, 99)
     answer = a * b
     return q(f"An assembly grid has {a} rows of {b} circuits. How many circuits?", fmt_int(answer),
@@ -146,7 +147,7 @@ def _g4_multiply2(rng: random.Random) -> dict:
              [fmt_int(answer + a), fmt_int(answer - b), fmt_int(answer + 10), fmt_int(a * (b + 1))])
 
 
-def _g4_divide(rng: random.Random) -> dict:
+def _g4_divide(rng: random.Random) -> QuestionData:
     divisor = rng.randint(3, 9)
     remainder = rng.randint(0, divisor - 1)
     quotient = rng.randint(100, 999)
@@ -157,7 +158,7 @@ def _g4_divide(rng: random.Random) -> dict:
              [fmt_int(quotient + 1), fmt_int(quotient - 1), f"{fmt_int(quotient)} R{divisor}", fmt_int(quotient * divisor)])
 
 
-def _g4_equivalent_fraction(rng: random.Random) -> dict:
+def _g4_equivalent_fraction(rng: random.Random) -> QuestionData:
     d = rng.choice((2, 3, 4, 5, 6, 8))
     n = rng.randint(1, d - 1)
     k = rng.randint(2, 4)
@@ -169,7 +170,7 @@ def _g4_equivalent_fraction(rng: random.Random) -> dict:
     data["fraction_interaction"] = FractionStripSpec(FractionStrip(n, d), FractionStrip(0, d*k), FRACTION_PARTS)
     return data
 
-def _g4_compare_fraction(rng: random.Random) -> dict:
+def _g4_compare_fraction(rng: random.Random) -> FixedQuestionData:
     d1, d2 = rng.choice((2, 3, 4, 5, 6, 8)), rng.choice((2, 3, 4, 5, 6, 8))
     n1, n2 = rng.randint(1, d1 - 1), rng.randint(1, d2 - 1)
     a, b = Fraction(n1, d1), Fraction(n2, d2)
@@ -185,7 +186,7 @@ def _g4_compare_fraction(rng: random.Random) -> dict:
     return data
 
 
-def _g4_add_fraction(rng: random.Random) -> dict:
+def _g4_add_fraction(rng: random.Random) -> QuestionData:
     d = rng.choice((2, 3, 4, 5, 6, 8, 10))
     n1, n2 = rng.randint(1, d-1), rng.randint(1, d-1)
     if rng.random() < 0.5:
@@ -202,7 +203,7 @@ def _g4_add_fraction(rng: random.Random) -> dict:
               fmt_mixed(total+Fraction(1,d)), fmt_mixed(total+Fraction(2,d)), fmt_mixed(total+Fraction(3,d))])
 
 
-def _g4_multiply_fraction(rng: random.Random) -> dict:
+def _g4_multiply_fraction(rng: random.Random) -> QuestionData:
     d = rng.choice((2, 3, 4, 5, 6, 8))
     n = rng.randint(1, d - 1)
     whole = rng.randint(2, 5)
@@ -213,7 +214,7 @@ def _g4_multiply_fraction(rng: random.Random) -> dict:
              [fmt_mixed(Fraction(n*whole,d*whole)), fmt_mixed(Fraction(n*whole,d+1)), fmt_mixed(Fraction(n+whole,d)), fmt_mixed(Fraction(n*whole+1,d))])
 
 
-def _g4_decimal(rng: random.Random) -> dict:
+def _g4_decimal(rng: random.Random) -> QuestionData:
     n = rng.randint(1, 99)
     answer = f"0.{n:02d}"
     return q(f"Bolt's battery is {n}/100 full. Write this fraction as a decimal.", answer,
@@ -222,7 +223,7 @@ def _g4_decimal(rng: random.Random) -> dict:
              [f"{n}.0", f"{n/10:.1f}", f"0.{n//10:02d}", f"0.{(n+1)%100:02d}", f"0.{(n+2)%100:02d}"])
 
 
-def _g4_compare_decimal(rng: random.Random) -> dict:
+def _g4_compare_decimal(rng: random.Random) -> FixedQuestionData:
     a = rng.randint(1, 99)
     b = rng.randint(1, 99)
     if a == b:
@@ -233,7 +234,7 @@ def _g4_compare_decimal(rng: random.Random) -> dict:
                 [n for n in ("<", "=", ">", "cannot compare") if n != symbol][:3], f"{fmt_decimal(af)} {symbol} {fmt_decimal(bf)}.", "Compare tenths, then hundredths.")
 
 
-def _g4_measure(rng: random.Random) -> dict:
+def _g4_measure(rng: random.Random) -> QuestionData:
     kind = rng.choice(("length", "mass", "time", "liquid"))
     if kind == "length":
         m = rng.randint(2, 9); answer = m * 100
@@ -256,7 +257,7 @@ def _g4_measure(rng: random.Random) -> dict:
              [fmt_int(liters*100), fmt_int(liters*10), fmt_int(answer+1000), fmt_int(answer-1000)])
 
 
-def _g4_area_perimeter(rng: random.Random) -> dict:
+def _g4_area_perimeter(rng: random.Random) -> QuestionData:
     l, w = rng.randint(5, 30), rng.randint(3, 20)
     if rng.random() < 0.5:
         answer = l * w
@@ -269,7 +270,7 @@ def _g4_area_perimeter(rng: random.Random) -> dict:
              [fmt_int(l*w), fmt_int(l+w), fmt_int(answer+2), fmt_int(answer-2)], ("rect", l, w, "cm") if l <= 12 and w <= 10 else ())
 
 
-def _g4_line_plot(rng: random.Random) -> dict:
+def _g4_line_plot(rng: random.Random) -> QuestionData:
     fractions = (Fraction(1,8), Fraction(1,4), Fraction(1,2), Fraction(3,4), Fraction(1))
     values = [rng.choice(fractions) for _ in range(rng.randint(5, 9))]
     target = rng.choice(values)
@@ -283,7 +284,7 @@ def _g4_line_plot(rng: random.Random) -> dict:
              ("dotplot", 0, 1, Fraction(1,8), values))
 
 
-def _g4_angles(rng: random.Random) -> dict:
+def _g4_angles(rng: random.Random) -> QuestionData:
     whole = rng.choice((90, 120, 150, 180))
     first = rng.randrange(10, whole - 10, 5)
     answer = whole - first
@@ -292,14 +293,14 @@ def _g4_angles(rng: random.Random) -> dict:
              [answer+10, answer-10, first, whole])
 
 
-def _g4_tri_angles(rng: random.Random) -> dict:
+def _g4_tri_angles(rng: random.Random) -> QuestionData:
     fraction, degrees = rng.choice((("1/4", 90), ("1/2", 180), ("3/4", 270), ("1/8", 45)))
     return q(f"Bolt turns a gear {fraction} of a full turn. How many degrees does it turn?", degrees,
              f"A full turn is 360°; {fraction} of 360° is {degrees}°.", "A full turn is 360 degrees.",
              [45, 90, 180, 270, 360])
 
 
-def _g4_geometry(rng: random.Random) -> dict:
+def _g4_geometry(rng: random.Random) -> QuestionData | FixedQuestionData:
     kind = rng.choice(("parallel", "perpendicular", "symmetry", "classify"))
     if kind == "parallel":
         return pick("Which pair of lines never meet, even when extended?", "Parallel", ["Intersecting", "Perpendicular", "Curved"],

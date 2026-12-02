@@ -3,11 +3,11 @@ from __future__ import annotations
 
 import random
 
-from .core import q
+from .core import QuestionData, q
 from manipulatives import BaseTenSpec
 
 
-def question(rng: random.Random, grade: int, difficulty: int, representation: str) -> dict:
+def question(rng: random.Random, grade: int, difficulty: int, representation: str) -> QuestionData:
     if grade not in (0, 1, 2) or difficulty not in (1, 2, 3):
         raise ValueError("place-value variants require grade K-2 and difficulty 1-3")
     if representation not in ("blocks", "words"):
@@ -24,7 +24,7 @@ def question(rng: random.Random, grade: int, difficulty: int, representation: st
     if hundreds:
         counts = f"{hundreds} hundreds, " + counts
     visual = ("blocks", tens, ones, hundreds) if representation == "blocks" else ()
-    errors = {}
+    errors: dict[str, str] = {}
     if difficulty == 3 and grade > 0:
         place, digit, unit = rng.choice(
             [("tens", tens, 10), ("ones", ones, 1)] +

@@ -101,10 +101,39 @@ async function main() {
     await audit("clock at 200 percent high contrast");
     await noOverflow("clock");
     assert.equal(await page.getByRole("img", { name: /short hand points halfway between 8 and 9; long hand points to 6/ }).count(), 1);
-    await page.locator("#entry0").fill("8");
+    await page.locator("#entry0").fill("9");
     await page.locator("#entry1").fill("30");
     await activate(page.getByRole("button", { name: "Check my response", exact: true }));
+    assert.match(await page.locator("#feedback").textContent(), /hour the short hand has already passed/);
+    await page.locator("#entry0").fill("8");
+    await activate(page.getByRole("button", { name: "Check my response", exact: true }));
     assert.match(await page.locator("#feedback").textContent(), /Correct\./);
+    const arrayUrl = new URL(config.array_url, config.base);
+    arrayUrl.searchParams.set("profile_context", activeContext);
+    await page.goto(arrayUrl.href);
+    await audit("array at 200 percent high contrast");
+    await noOverflow("array");
+    assert.equal(await page.locator("table.collection tr").count(), 3);
+    assert.equal(await page.locator("table.collection td").count(), 6);
+    await page.locator("#entry0").fill("6");
+    await activate(page.getByRole("button", { name: "Check my response", exact: true }));
+    assert.match(await page.locator("#feedback").textContent(), /Not yet/);
+    await page.locator("#entry0").fill("2+2+2=6");
+    await activate(page.getByRole("button", { name: "Check my response", exact: true }));
+    assert.match(await page.locator("#feedback").textContent(), /Correct\./);
+    await page.evaluate(() => {
+      const body = document.querySelector("table.collection tbody");
+      for (const row of body.rows) {
+        while (row.cells.length < 5) row.append(row.cells[0].cloneNode(true));
+      }
+      while (body.rows.length < 5) body.append(body.rows[0].cloneNode(true));
+    });
+    await noOverflow("five-column array");
+    const arrayRegion = page.getByRole("region", { name: "Scrollable array" });
+    assert(await arrayRegion.evaluate(el => el.scrollWidth > el.clientWidth));
+    await arrayRegion.focus();
+    await page.keyboard.press("ArrowRight");
+    await page.waitForFunction(() => document.querySelector('[aria-label="Scrollable array"]').scrollLeft > 0);
     const rulerUrl = new URL(config.ruler_url, config.base);
     rulerUrl.searchParams.set("profile_context", activeContext);
     await page.goto(rulerUrl.href);
@@ -119,6 +148,9 @@ async function main() {
     await page.waitForFunction(() => document.querySelector('[aria-label="Scrollable ruler"]').scrollLeft > 0);
     await page.locator("#entry0").fill("7");
     await page.locator("#entry1").fill("4");
+    await page.locator("#entry2").fill("4");
+    await activate(page.getByRole("button", { name: "Check my response", exact: true }));
+    assert.match(await page.locator("#feedback").textContent(), /spaces between the end marks/);
     await page.locator("#entry2").fill("3");
     await activate(page.getByRole("button", { name: "Check my response", exact: true }));
     assert.match(await page.locator("#feedback").textContent(), /Correct\./);

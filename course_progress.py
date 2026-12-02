@@ -51,6 +51,8 @@ def task_fingerprint(lesson: CourseLesson, stage: str) -> str:
         signature += repr(("clock", task.clock))
     if task.ruler:
         signature += repr(("ruler", task.ruler))
+    if task.row_equation:
+        signature += repr(("row_equation", task.row_equation, task.show_array))
     if task.order_dependencies:
         signature += repr(("order_dependencies", task.order_dependencies))
     if task.vertical_split:

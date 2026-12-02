@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from learning import LearnerProfile
+from learning import LearnerProfile, skill_key
 from expeditions import ExpeditionProgress
 from course_progress import CourseProgress
 from curriculum.course import Response, load_course
@@ -42,6 +42,21 @@ class SaveStoreTests(unittest.TestCase):
         restored = LearnerProfile.from_data(loaded["learning"])
         self.assertEqual(restored.to_data(), profile.to_data())
         self.assertEqual(restored.progress(GENERIC).questions, 9)
+
+    def test_version_seven_evidence_migrates_without_inventing_fact_identity(self):
+        key = skill_key(0, "Add Within 10")
+        profile = LearnerProfile()
+        observe(profile, key)
+        old_learning = profile.to_data()
+        del old_learning[key]["recent"][0]["mathematical_key"]
+        legacy = dict(new_save(), schema_version=7, learning=old_learning)
+        self.path.write_text(json.dumps(legacy), encoding="utf-8")
+        migrated = self.store.load()
+        self.assertEqual(migrated["schema_version"], SCHEMA_VERSION)
+        restored = LearnerProfile.from_data(migrated["learning"])
+        self.assertEqual(restored.progress(key).recent[0].mathematical_key, "")
+        self.store.write(migrated)
+        self.assertEqual(LearnerProfile.from_data(SaveStore(self.path).load()["learning"]).progress(key).questions, 1)
 
     def test_two_loaded_interfaces_cannot_overwrite_each_others_new_evidence(self):
         first = self.store.load()

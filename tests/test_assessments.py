@@ -26,6 +26,46 @@ class FreshAssessmentTests(unittest.TestCase):
     def setUpClass(cls):
         cls.lessons = {lesson.id: lesson for lesson in load_course()}
 
+    def test_row_array_forms_require_equations_and_share_facts_across_stages(self):
+        lesson = self.lessons["2.OA.C.4"]
+        binding = binding_for(lesson)
+        self.assertIsNotNone(binding)
+        assert binding is not None
+        pool = parameter_pool(lesson.id)
+        self.assertEqual(len(pool), 6)
+        self.assertTrue(any(rows == 1 for rows, _ in pool))
+        self.assertTrue(any(columns == 1 for _, columns in pool))
+        self.assertIn((5, 5), pool)
+        self.assertEqual(mathematical_key(binding.family, (2, 3)), mathematical_key(binding.family, (3, 2)))
+        self.assertTrue({mathematical_key(binding.family, p) for p in binding.excluded}.isdisjoint(
+            {mathematical_key(binding.family, p) for p in pool}))
+        for rows, columns in pool:
+            forms = [build(lesson, stage, (rows, columns)) for stage in PARAMETER_STAGES]
+            self.assertEqual(len({form.mathematical_key for form in forms}), 1)
+            self.assertEqual([form.task.show_array for form in forms], [True, False, False])
+            for form in forms:
+                self.assertEqual(form.task.row_equation, (rows, columns))
+                self.assertTrue(witness_is_constructible(form.task, witness(form.task)))
+                self.assertTrue(check(form.task, witness(form.task)))
+                self.assertFalse(check(form.task, Response(entries=[str(rows*columns)])))
+                with self.assertRaisesRegex(ValueError, "Independent mathematics"):
+                    validate(replace(form, task=replace(form.task, prompt=form.task.prompt + " Extra.")))
+                with self.assertRaisesRegex(ValueError, "Independent mathematics"):
+                    validate(replace(form, task=replace(form.task, answers=("1=999",))))
+                with self.assertRaisesRegex(ValueError, "Independent mathematics"):
+                    validate(replace(form, task=replace(form.task, row_equation=(rows, columns % 5 + 1))))
+        progress = CourseProgress()
+        first = progress.offer(lesson, "independent", now=1000, rng=random.Random(3))
+        assert first is not None
+        progress.help_used(lesson, "independent", first)
+        restored = CourseProgress.from_data(progress.to_data())
+        self.assertEqual(restored.offer(lesson, "independent", now=1001), first)
+        record = restored.record(lesson, "independent", True, witness(first.task), now=1002, instance=first)
+        self.assertFalse(record.last_first_unaided)
+        following = restored.offer(lesson, "retention", now=1003, rng=random.Random(3))
+        assert following is not None
+        self.assertNotEqual(first.mathematical_key, following.mathematical_key)
+
     def test_ruler_forms_check_endpoints_difference_and_missing_length(self):
         lesson = self.lessons["2.MD.A.4"]
         binding = binding_for(lesson)
@@ -277,6 +317,11 @@ class FreshAssessmentTests(unittest.TestCase):
             task = instance.task
             if instance.family == "fraction_compare":
                 corrupted = replace(task, answers=(">" if task.answers[0] != ">" else "<",))
+            elif instance.family == "row_array":
+                rows, columns = task.row_equation
+                wrong_columns = columns % 5 + 1
+                wrong_equation = " + ".join([str(wrong_columns)] * rows) + f" = {rows * wrong_columns}"
+                corrupted = replace(task, row_equation=(rows, wrong_columns), answers=(wrong_equation,))
             elif task.kind == "number_line":
                 alternate = next(Fraction(value) for value in range(task.minimum, task.maximum + 1)
                                  if Fraction(value) not in task.values)
