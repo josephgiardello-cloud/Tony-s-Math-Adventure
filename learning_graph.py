@@ -12,14 +12,31 @@ from curriculum.standards import STANDARD_BY_ID
 from learning import CATALOG, SkillSpec
 
 
+FOUNDATIONAL_PATHWAY_OBJECTIVES = (
+    "K.CC.B.4b", "K.CC.B.5", "K.OA.A.2",
+    "1.OA.B.3", "1.NBT.C.4", "1.NBT.C.5",
+    "2.NBT.A.4", "2.NBT.B.5", "2.NBT.B.7",
+    "3.NBT.A.2", "4.NBT.B.4", "5.NBT.A.3a", "5.NBT.B.7",
+)
+
 OBJECTIVE_PREREQUISITES: Mapping[str, tuple[str, ...]] = MappingProxyType({
     "K.CC.B.4b": ("K.CC.B.4a",),
     "K.CC.B.5": ("K.CC.B.4b",),
+    "K.OA.A.2": ("K.CC.B.5",),
     "K.OA.A.3": ("K.CC.B.5",),
     "1.OA.A.1": ("K.OA.A.2",),
+    "1.OA.B.3": ("K.OA.A.2",),
+    "1.NBT.C.4": ("K.NBT.A.1", "1.OA.B.3"),
+    "1.NBT.C.5": ("1.NBT.C.4",),
     "2.OA.A.1": ("1.OA.A.1",),
     "2.OA.C.4": ("K.OA.A.1", "K.CC.B.5"),
     "2.NBT.A.4": ("1.NBT.B.3",),
+    "2.NBT.B.5": ("1.NBT.C.4",),
+    "2.NBT.B.7": ("2.NBT.B.5", "2.NBT.A.1a"),
+    "3.NBT.A.2": ("2.NBT.B.7",),
+    "4.NBT.B.4": ("3.NBT.A.2",),
+    "5.NBT.A.3a": ("4.NBT.A.1",),
+    "5.NBT.B.7": ("4.NBT.B.4", "5.NBT.A.3a"),
 })
 
 
@@ -124,4 +141,10 @@ def build_learning_graph(lessons: tuple[CourseLesson, ...], entries: tuple[Audit
 
 @lru_cache(maxsize=1)
 def learning_graph() -> LearningGraph:
-    return build_learning_graph(load_course(), load_audit(), CATALOG)
+    graph = build_learning_graph(load_course(), load_audit(), CATALOG)
+    if (len(set(FOUNDATIONAL_PATHWAY_OBJECTIVES)) != len(FOUNDATIONAL_PATHWAY_OBJECTIVES)
+            or any(key not in graph.objectives or not graph.objective_prerequisites.get(key)
+                   for key in FOUNDATIONAL_PATHWAY_OBJECTIVES)
+            or {graph.objectives[key].grade for key in FOUNDATIONAL_PATHWAY_OBJECTIVES} != set(range(6))):
+        raise ValueError("Invalid K–5 foundational pathway objectives")
+    return graph

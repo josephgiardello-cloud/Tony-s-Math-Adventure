@@ -12,7 +12,7 @@ from accessible_math import describe_visual, math_markup as m
 from curriculum.assessments import binding_for, PARAMETER_STAGES
 from curriculum.course import STAGES, TASK_STAGES
 from course_progress import CourseProgress
-from diagnostics import ARRAY_SKILL, STATUS_TEXT
+from diagnostics import ARRAY_SKILL, PATTERN_INSTRUCTION, STATUS_TEXT, diagnostic_text, transfer_summary
 from expeditions import LOCATIONS
 from learner_intelligence import LearnerIntelligence
 from learning import CATALOG, LearnerProfile
@@ -192,6 +192,9 @@ def lesson(game: BrowserGame, ws: CourseWorkspace) -> str:
         output += f'<h2>Discover</h2><p>{m(l.discover)}</p>'
     elif ws.stage == "teaching":
         output += '<h2>Learn step by step</h2>'
+        episode = game.course.operation_episode(l)
+        if episode is not None and episode.status == "instruction":
+            output += f'<p>{e(diagnostic_text(episode))}</p><p>{e(PATTERN_INSTRUCTION[episode.pattern])}</p>'
         if game.settings.simple_layout:
             output += '<p>Open one step at a time with Enter or Space on its heading.</p>'
             for i,step in enumerate(l.teaching):
@@ -614,6 +617,9 @@ def parent(game: BrowserGame, grade: int) -> str:
         out+=f'Unaided first successes: {p.independent_correct}/{p.questions}. Active response time: {p.seconds:.0f} seconds. This is descriptive, not a speed score.</p>'
         out+=f'<p>Authored difficulty: {p.level}/{report["spec"].max_difficulty}. Readiness estimate: {readiness}. '
         out+=f'Delayed retention: {p.retention_passes}/{p.retention_checks} passed. Recommendation: {e(report["recommendation"])}</p>'
+        evaluation=p.evaluate_evidence()
+        out+=f'<p>Practice selection uses {evaluation.recent_independent}/{evaluation.recent_distinct} recent and {evaluation.earlier_independent}/{evaluation.earlier_distinct} earlier distinct examples answered independently. '
+        out+=f'Sample weight: {evaluation.confidence:.0%}; this is not a probability of mastery. {evaluation.unretained_questions} older questions lack retained details.</p>'
         if report["trend"] is not None:
             out+=f'<p>Recent first-attempt accuracy change: {report["trend"]:+d} percentage points. This is descriptive, not a controlled learning-outcome evaluation.</p>'
         if p.errors:
@@ -629,7 +635,8 @@ def parent(game: BrowserGame, grade: int) -> str:
         if l.grade!=grade:
             continue
         records=[(s,game.course.evidence(l,s)) for s in TASK_STAGES]
-        if not any(r for _,r in records):
+        episode = game.course.operation_episode(l)
+        if not any(r for _,r in records) and episode is None:
             continue
         out+=f'<details><summary>{e(l.title)}: {e(game.course.status(l))}</summary><ul>'
         for stage,record in records:
@@ -638,7 +645,12 @@ def parent(game: BrowserGame, grade: int) -> str:
                 if record.last_mistake:
                     out+=f'Recent mistaken response: {e(record.last_mistake)}. '
                 out+='</li>'
-        out+=f'</ul><a href="{e(lesson_url(l.id,context=game.profile_context),quote=True)}">Review this concept</a></details>'
+        out+='</ul>'
+        if episode is not None:
+            out+='<p>Academy follow-up: '+e(diagnostic_text(episode))+'</p>'
+            if episode.transfers:
+                out+='<p>'+e(transfer_summary(episode))+'</p>'
+        out+=f'<a href="{e(lesson_url(l.id,context=game.profile_context),quote=True)}">Review this concept</a></details>'
     return out+'<p>Story accuracy and Academy-form evidence have different denominators. These are local observations, not a diagnosis or externally validated mastery certificate.</p>'
 
 

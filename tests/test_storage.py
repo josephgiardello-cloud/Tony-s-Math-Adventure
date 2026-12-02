@@ -10,8 +10,11 @@ from learning import LearnerProfile, skill_key
 from expeditions import ExpeditionProgress
 from course_progress import CourseProgress
 from curriculum.course import Response, load_course
+from curriculum.assessments import build, parameter_pool
+from curriculum.quality import witness
 from diagnostics import ARRAY_SKILL, DiagnosticEpisode
 from learner_intelligence import LearnerIntelligence
+from learning_events import replay_academy_events
 from storage import SCHEMA_VERSION, SaveError, SaveStore, SaveVersionError, new_save
 from test_learning import GENERIC, observe
 
@@ -46,6 +49,170 @@ class SaveStoreTests(unittest.TestCase):
         self.assertEqual(restored.to_data(), profile.to_data())
         self.assertEqual(restored.progress(GENERIC).questions, 9)
 
+    def test_story_history_survives_save_and_legacy_history_is_not_invented(self):
+        profile = LearnerProfile()
+        for i in range(30):
+            observe(profile, now=1000 + i)
+        data = new_save()
+        data["learning"] = profile.to_data()
+        self.store.write(data)
+        restored = LearnerProfile.from_data(SaveStore(self.path).load()["learning"])
+        self.assertEqual(restored.progress(GENERIC).evaluate_evidence(),
+                         profile.progress(GENERIC).evaluate_evidence())
+        self.assertEqual(len(restored.progress(GENERIC).history), 6)
+
+        old = deepcopy(data)
+        old["schema_version"] = 12
+        del old["learning"][GENERIC]["history"]
+        self.path.write_text(json.dumps(old), encoding="utf-8")
+        migrated = SaveStore(self.path).load()
+        legacy = LearnerProfile.from_data(migrated["learning"]).progress(GENERIC)
+        self.assertEqual(legacy.history, [])
+        self.assertEqual(legacy.evaluate_evidence().unretained_questions, 6)
+
+    def test_academy_events_replay_and_duplicate_attempt_is_rejected(self):
+        lesson = next(item for item in load_course() if item.id == "3.OA.A.1")
+        course = CourseProgress()
+        form = course.offer(lesson, "independent", now=1000)
+        attempt = course.next_attempt_id(lesson, "independent", form)
+        course.record(lesson, "independent", False, Response(), now=1001, instance=form, attempt_id=attempt)
+        before = course.to_data()
+        with self.assertRaisesRegex(ValueError, "already been recorded"):
+            course.record(lesson, "independent", False, Response(), now=1001, instance=form, attempt_id=attempt)
+        self.assertEqual(course.to_data(), before)
+        course.help_used(lesson, "independent", form)
+        course.record(lesson, "independent", True, witness(form.task), now=1002, instance=form,
+                      attempt_id=course.next_attempt_id(lesson, "independent", form))
+        data = new_save()
+        data["course"] = course.to_data()
+        self.store.write(data)
+        restored = CourseProgress.from_data(SaveStore(self.path).load()["course"])
+        restored_before = restored.to_data()
+        with self.assertRaisesRegex(ValueError, "already been recorded"):
+            restored.record(lesson, "independent", False, Response(), now=1002, instance=form, attempt_id=attempt)
+        self.assertEqual(restored.to_data(), restored_before)
+        summary = replay_academy_events(restored.events)
+        self.assertEqual(summary, replay_academy_events(restored.events))
+        counts = summary[(lesson.id, "independent")]
+        self.assertEqual((counts.attempts, counts.correct, counts.unaided, counts.fresh_first,
+                          counts.fresh_unaided), (2, 1, 0, 1, 0))
+        with self.assertRaisesRegex(ValueError, "Duplicate"):
+            replay_academy_events(restored.events + restored.events[:1])
+
+    def test_legacy_academy_aggregate_has_no_invented_events(self):
+        lesson = next(item for item in load_course() if item.id == "3.OA.A.1")
+        course = CourseProgress()
+        form = course.offer(lesson, "independent", now=1000)
+        course.record(lesson, "independent", False, Response(), now=1001, instance=form)
+        old_course = course.to_data()
+        del old_course["events"]
+        old = dict(new_save(), schema_version=13, course=old_course)
+        self.path.write_text(json.dumps(old), encoding="utf-8")
+        restored = CourseProgress.from_data(self.store.load()["course"])
+        self.assertEqual(restored.events, [])
+        self.assertEqual(restored.evidence(lesson, "independent").attempts, 1)
+        restored.record(lesson, "independent", True, witness(form.task), now=1002, instance=form)
+        self.assertEqual(restored.events[0].form_attempt, 2)
+        summary = replay_academy_events(restored.events)[(lesson.id, "independent")]
+        self.assertEqual((summary.attempts, summary.correct, summary.fresh_first), (1, 1, 0))
+        CourseProgress.from_data(restored.to_data())
+
+    def test_version_fourteen_event_migrates_without_inventing_diagnostic_details(self):
+        lesson = next(item for item in load_course() if item.id == "3.OA.A.1")
+        course = CourseProgress()
+        form = course.offer(lesson, "independent", now=1000)
+        course.record(lesson, "independent", False, Response(), now=1001, instance=form)
+        old_course = course.to_data()
+        event = old_course["events"][0]
+        event["version"] = 1
+        for field in ("form_definition", "mathematical_key", "family", "response_mode", "purpose",
+                      "diagnostic_result"):
+            del event[field]
+        self.path.write_text(json.dumps(dict(new_save(), schema_version=14, course=old_course)), encoding="utf-8")
+        migrated = self.store.load()
+        restored = CourseProgress.from_data(migrated["course"])
+        self.assertEqual((restored.events[0].version, restored.events[0].purpose,
+                          restored.events[0].diagnostic_result), (1, "unknown", ""))
+        restored.record(lesson, "independent", True, witness(form.task), now=1002, instance=form)
+        self.assertEqual(restored.events[1].version, 2)
+        migrated["course"] = restored.to_data()
+        self.store.write(migrated)
+        reloaded = CourseProgress.from_data(SaveStore(self.path).load()["course"])
+        self.assertEqual(reloaded.events, restored.events)
+        self.assertEqual(replay_academy_events(reloaded.events)[(lesson.id, "independent")].attempts, 2)
+
+    def test_event_and_aggregate_are_atomic_on_failed_save(self):
+        initial = self.store.load()
+        self.store.write(initial)
+        lesson = next(item for item in load_course() if item.id == "3.OA.A.1")
+        course = CourseProgress()
+        form = course.offer(lesson, "independent", now=1000)
+        course.record(lesson, "independent", True, witness(form.task), now=1001, instance=form)
+        updated = dict(initial, course=course.to_data())
+        real_replace = os.replace
+
+        def fail_primary(source, target):
+            if Path(target) == self.path:
+                raise PermissionError("test: primary file is locked")
+            real_replace(source, target)
+
+        with patch("storage.os.replace", side_effect=fail_primary):
+            with self.assertRaises(SaveError):
+                self.store.write(updated)
+        self.assertEqual(SaveStore(self.path).load()["course"], {})
+        self.store.write(updated)
+        loaded = CourseProgress.from_data(SaveStore(self.path).load()["course"])
+        self.assertEqual(len(loaded.events), 1)
+        self.assertEqual(loaded.evidence(lesson, "independent").attempts, 1)
+
+    def test_backup_recovery_restores_matching_events_and_progress(self):
+        lesson = next(item for item in load_course() if item.id == "3.OA.A.1")
+        course = CourseProgress()
+        form = course.offer(lesson, "independent", now=1000)
+        course.record(lesson, "independent", False, Response(), now=1001, instance=form)
+        data = new_save()
+        data["course"] = course.to_data()
+        self.store.write(data)
+        course.record(lesson, "independent", True, witness(form.task), now=1002, instance=form)
+        data["course"] = course.to_data()
+        self.store.write(data)
+
+        self.path.write_text("{broken", encoding="utf-8")
+        recovery_store = SaveStore(self.path)
+        recovered = recovery_store.load()
+        restored = CourseProgress.from_data(recovered["course"])
+        self.assertIn("backup", recovery_store.notice)
+        self.assertEqual(restored.evidence(lesson, "independent").attempts, 1)
+        self.assertEqual(replay_academy_events(restored.events)[(lesson.id, "independent")].attempts, 1)
+
+        restored.record(lesson, "independent", True, witness(form.task), now=1003, instance=form)
+        recovered["course"] = restored.to_data()
+        recovery_store.write(recovered)
+        reloaded = CourseProgress.from_data(SaveStore(self.path).load()["course"])
+        self.assertEqual(reloaded.evidence(lesson, "independent").attempts, 2)
+        self.assertEqual(replay_academy_events(reloaded.events)[(lesson.id, "independent")].attempts, 2)
+
+    def test_invalid_or_duplicate_academy_events_block_save_loading(self):
+        lesson = next(item for item in load_course() if item.id == "3.OA.A.1")
+        course = CourseProgress()
+        form = course.offer(lesson, "independent", now=1000)
+        course.record(lesson, "independent", True, witness(form.task), now=1001, instance=form)
+        original = dict(new_save(), course=course.to_data())
+        for field, value in (("version", 999), ("event_id", "0" * 64), ("form_attempt", 2),
+                             ("source", "story"), ("timestamp", float("nan")), ("timestamp", 1002),
+                             ("correct", False), ("response", "altered"), ("family", "other")):
+            with self.subTest(field=field):
+                data = deepcopy(original)
+                data["course"]["events"][0][field] = value
+                self.path.write_text(json.dumps(data), encoding="utf-8")
+                with self.assertRaises(SaveError):
+                    SaveStore(self.path).load()
+        data = deepcopy(original)
+        data["course"]["events"].append(deepcopy(data["course"]["events"][0]))
+        self.path.write_text(json.dumps(data), encoding="utf-8")
+        with self.assertRaises(SaveError):
+            SaveStore(self.path).load()
+
     def test_version_seven_evidence_migrates_without_inventing_fact_identity(self):
         key = skill_key(0, "Add Within 10")
         profile = LearnerProfile()
@@ -74,6 +241,83 @@ class SaveStoreTests(unittest.TestCase):
         self.assertEqual(restored.progress(GENERIC).questions, 1)
         self.store.write(migrated)
         self.assertEqual(SaveStore(self.path).load()["learning"], old)
+
+    def test_version_nine_preserves_story_and_academy_without_inventing_operation_diagnostics(self):
+        lesson = next(item for item in load_course() if item.id == "1.NBT.C.4")
+        story = LearnerProfile()
+        observe(story)
+        course = CourseProgress()
+        course.record(lesson, "guided", True, Response(), now=1000)
+        old = dict(new_save(), schema_version=9, learning=story.to_data(), course=course.to_data())
+        self.path.write_text(json.dumps(old), encoding="utf-8")
+        migrated = self.store.load()
+        self.assertEqual(migrated["schema_version"], SCHEMA_VERSION)
+        self.assertEqual(migrated["learning"], old["learning"])
+        self.assertEqual(migrated["course"], old["course"])
+        self.assertEqual(CourseProgress.from_data(migrated["course"]).diagnostics, {})
+        self.store.write(migrated)
+        self.assertEqual(SaveStore(self.path).load()["course"], old["course"])
+
+    def test_version_ten_operation_episode_migrates_with_its_existing_evidence(self):
+        lesson = next(item for item in load_course() if item.id == "1.NBT.C.4")
+        story = LearnerProfile()
+        observe(story)
+        course = CourseProgress()
+        params = next(p for p in parameter_pool(lesson.id) if p[0] == 0 and p[1] >= p[2] > 0)
+        instance = build(lesson, "independent", params)
+        with patch("course_progress.choose", return_value=instance):
+            course.offer(lesson, "independent", now=1000)
+        course.record(lesson, "independent", False, Response(entries=[str(params[1] - params[2])]),
+                      now=1001, instance=instance)
+        old_course = course.to_data()
+        del old_course["diagnostics"][lesson.id][0]["pattern"]
+        del old_course["diagnostics"][lesson.id][0]["transfers"]
+        del old_course["diagnostics"][lesson.id][0]["transfer_guided_at"]
+        old = dict(new_save(), schema_version=10, learning=story.to_data(), course=old_course)
+        self.path.write_text(json.dumps(old), encoding="utf-8")
+        migrated = self.store.load()
+        self.assertEqual(migrated["schema_version"], SCHEMA_VERSION)
+        self.assertEqual(migrated["learning"], old["learning"])
+        restored = CourseProgress.from_data(migrated["course"])
+        self.assertEqual(restored.operation_episode(lesson).pattern, "opposite_operation")
+        self.assertEqual(restored.to_data(), course.to_data())
+        migrated["course"] = restored.to_data()
+        self.store.write(migrated)
+        self.assertEqual(CourseProgress.from_data(SaveStore(self.path).load()["course"]).to_data(), course.to_data())
+
+    def test_version_eleven_completed_retest_does_not_invent_transfer_evidence(self):
+        lesson = next(item for item in load_course() if item.id == "1.NBT.C.4")
+        course = CourseProgress()
+        params = next(p for p in parameter_pool(lesson.id) if p[0] == 0 and p[1] >= p[2] > 0)
+        initial = build(lesson, "independent", params)
+        with patch("course_progress.choose", return_value=initial):
+            course.offer(lesson, "independent", now=1000)
+        course.record(lesson, "independent", False, Response(entries=[str(params[1] - params[2])]),
+                      now=1001, instance=initial)
+        probe = course.offer(lesson, "independent", now=1002)
+        _, a, b = probe.parameters
+        course.record(lesson, "independent", False, Response(entries=[str(a - b)]), now=1003, instance=probe)
+        course.operation_instruction_viewed(lesson, 1004)
+        course.record(lesson, "guided", True, witness(lesson.guided), now=1005)
+        retest = course.offer(lesson, "independent", now=1006)
+        course.record(lesson, "independent", True, witness(retest.task), now=1007, instance=retest)
+        old_course = course.to_data()
+        episode = old_course["diagnostics"][lesson.id][0]
+        episode["status"] = "retest_correct"
+        del episode["transfers"]
+        del episode["transfer_guided_at"]
+        story = LearnerProfile()
+        observe(story)
+        old = dict(new_save(), schema_version=11, learning=story.to_data(), course=old_course)
+        self.path.write_text(json.dumps(old), encoding="utf-8")
+        migrated = self.store.load()
+        restored = CourseProgress.from_data(migrated["course"])
+        self.assertEqual(migrated["schema_version"], SCHEMA_VERSION)
+        self.assertEqual(migrated["learning"], old["learning"])
+        self.assertEqual(restored.operation_episode(lesson).status, "retest_correct")
+        self.assertEqual(restored.operation_episode(lesson).transfers, [])
+        self.assertEqual(restored.to_data()["forms"], old_course["forms"])
+        self.assertEqual(restored.to_data()["lessons"], old_course["lessons"])
 
     def test_corrupted_diagnostic_exposure_history_blocks_save_loading(self):
         profile = LearnerProfile()
@@ -131,6 +375,7 @@ class SaveStoreTests(unittest.TestCase):
         course.record(lesson, "independent", True, Response(), now=1000)
         course.record(lesson, "application", True, Response(), assisted=True, now=1001)
         old_course = course.to_data()
+        del old_course["events"]
         for record in old_course["lessons"][lesson.id].values():
             del record["last_assisted"]
         old = dict(new_save(), schema_version=4, expeditions={"skills": [GENERIC]}, course=old_course)
@@ -157,6 +402,7 @@ class SaveStoreTests(unittest.TestCase):
         course = CourseProgress()
         course.record(lesson, "independent", True, Response(), assisted=True, now=1001)
         legacy_course = course.to_data()
+        del legacy_course["events"]
         for record in legacy_course["lessons"][lesson.id].values():
             del record["last_assisted"]
         legacy = dict(new_save(), schema_version=4, learning=learning, course=legacy_course,

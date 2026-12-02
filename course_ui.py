@@ -14,6 +14,7 @@ from course_progress import CourseProgress
 from curriculum.course import CourseLesson, Response, STAGES, TASK_STAGES, Task, check, curve_coefficients, incorrect_feedback
 from curriculum.assessments import Assessment, PARAMETER_STAGES, binding_for
 from curriculum.extension_scope import ALGEBRA_I
+from diagnostics import OPERATION_STATUS_TEXT, PATTERN_INSTRUCTION, diagnostic_text, transfer_summary
 from interaction_ui import Point, ToolText
 from representations import CartesianGraph, GridConstruction, NumberAxis, PixelRect, clock_hands, clock_point, number_axis_labels
 from text_layout import wrap_text
@@ -143,6 +144,7 @@ class CourseTool(ToolText):
             except ValueError as error:
                 logging.error("Cannot offer fresh Academy assessment: %s", error)
                 notice = f"Fresh assessment unavailable: {error} Showing fixed authored practice."
+                self.changed()
         self.reset()
         if notice:
             self.message, self.error = notice, True
@@ -152,6 +154,12 @@ class CourseTool(ToolText):
             return
         try:
             self.profile.studied(self.lesson)
+            if STAGES[self.stage] == "teaching":
+                episode = self.profile.operation_episode(self.lesson)
+                pending = episode is not None and episode.status == "instruction"
+                self.profile.operation_instruction_viewed(self.lesson)
+                if pending and episode is not None and episode.status == "unavailable":
+                    self.message, self.error = OPERATION_STATUS_TEXT["unavailable"], True
             self.changed()
         except ValueError as error:
             logging.error("Cannot record course study time: %s", error)
@@ -255,7 +263,8 @@ class CourseTool(ToolText):
         if self.lesson is None:
             return
         stage = STAGES[self.stage]
-        self.profile.record(self.lesson, stage, correct, self.response, instance=self.assessment)
+        attempt_id = self.profile.next_attempt_id(self.lesson, stage, self.assessment)
+        self.profile.record(self.lesson, stage, correct, self.response, instance=self.assessment, attempt_id=attempt_id)
         self.changed()
 
     def _incorrect_feedback(self, task: Task) -> None:
@@ -313,6 +322,10 @@ class CourseTool(ToolText):
                     self.message += " This was practice, not a delayed check; return at least a day after independent and application success."
         else:
             self._incorrect_feedback(task)
+        if self.lesson is not None:
+            episode = self.profile.operation_episode(self.lesson)
+            if episode is not None:
+                self.message += " " + diagnostic_text(episode)
 
     def text_input(self, value: str) -> None:
         task = self.task
@@ -736,6 +749,11 @@ class CourseTool(ToolText):
             "LOCAL LESSON EVIDENCE",
             "Fixed authored checks and new-form first responses are tracked separately. Neither certifies mastery.",
         ]
+        episode = self.profile.operation_episode(lesson)
+        if episode is not None:
+            lines.append("Academy follow-up: " + diagnostic_text(episode))
+            if episode.transfers:
+                lines.append(transfer_summary(episode))
         for stage in TASK_STAGES:
             record = self.profile.evidence(lesson, stage)
             lines.append(stage.upper())
@@ -793,6 +811,9 @@ class CourseTool(ToolText):
             content = (lesson.discover if self.stage == 0 else
                        "\n".join(f"{i + 1}. {step}" for i, step in enumerate(lesson.teaching)) +
                        "\nWatch out: " + lesson.misconception if self.stage == 1 else lesson.worked)
+            episode = self.profile.operation_episode(lesson)
+            if self.stage == 1 and episode is not None and episode.status == "instruction":
+                content = diagnostic_text(episode) + "\n\n" + PATTERN_INSTRUCTION[episode.pattern] + "\n\n" + content
             self.reading(surface, (self.message + "\n\n" if self.message else "") + content)
         else:
             self.label(surface, task.prompt, (70, 265, 1780, 88), 32)

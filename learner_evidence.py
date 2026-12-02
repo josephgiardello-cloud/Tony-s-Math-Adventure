@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from course_progress import CourseProgress, FormState, StageEvidence
 from curriculum.course import CourseLesson, TASK_STAGES
 from learning import Evidence, LearnerProfile
+from learning_events import AcademyAttempt
 from learning_graph import LearningGraph
 
 
@@ -32,6 +33,7 @@ class LearnerEvidence:
     objective_id: str
     story: tuple[StoryObservation, ...]
     academy: tuple[AcademyObservation, ...]
+    academy_events: tuple[AcademyAttempt, ...]
 
 
 def evidence_for_objective(graph: LearningGraph, lesson: CourseLesson,
@@ -50,4 +52,5 @@ def evidence_for_objective(graph: LearningGraph, lesson: CourseLesson,
         for stage in TASK_STAGES
         if (record := academy.evidence(lesson, stage)) is not None
     )
-    return LearnerEvidence(lesson.id, observations, records)
+    return LearnerEvidence(lesson.id, observations, records,
+                           tuple(event for event in academy.events if event.lesson_id == lesson.id))

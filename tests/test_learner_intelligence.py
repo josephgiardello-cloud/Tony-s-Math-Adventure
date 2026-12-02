@@ -2,19 +2,481 @@ from dataclasses import replace
 import random
 import unittest
 from unittest.mock import patch
+from fractions import Fraction
 
 import math_adventure as ma
 from course_progress import CourseProgress, DAY
 from curriculum.audit import load_audit
-from curriculum.course import Response, load_course
+from curriculum.course import Response, check, load_course
+from curriculum.assessments import BINDINGS, build, parameter_pool
 from curriculum.core import multiplication_identity
 from curriculum.extension_scope import ALGEBRA_I
 from curriculum.quality import witness
-from diagnostics import ARRAY_LESSON, ARRAY_SIGNAL, ARRAY_SKILL
+from diagnostics import ARRAY_LESSON, ARRAY_SIGNAL, ARRAY_SKILL, DIAGNOSTIC_PATTERNS, OPERATION_OBJECTIVES, OperationEpisode
 from learner_intelligence import LearnerIntelligence, current_unaided
 from learning import CATALOG, LearnerProfile, Selection, skill_key
-from learning_graph import build_learning_graph, learning_graph
+from learning_events import replay_academy_events
+from learning_graph import FOUNDATIONAL_PATHWAY_OBJECTIVES, build_learning_graph, learning_graph
 from test_learning import GENERIC, observe
+
+
+def assert_delayed_path(test, profile, lesson, checked_stage, now, lessons):
+    other = "application" if checked_stage == "independent" else "independent"
+    episode = profile.operation_episode(lesson)
+    test.assertEqual(episode.status, "transfer")
+    test.assertFalse(profile.retention_due(lesson, now + 2 * DAY))
+    engine = LearnerIntelligence(LearnerProfile(), profile, tuple(lessons.values()))
+    test.assertEqual((engine.next_action(lesson.grade, now).lesson_id,
+                      engine.next_action(lesson.grade, now).stage), (lesson.id, other))
+    test.assertNotIn(lesson.id, engine.reward_targets())
+    instance = profile.offer(lesson, other, now=now)
+    test.assertIsNotNone(instance)
+    test.assertNotIn(instance.mathematical_key,
+                     {profile.forms[item].mathematical_key for item in
+                      (episode.trigger_id, episode.probe_id, episode.retest_id)})
+    profile = CourseProgress.from_data(profile.to_data())
+    test.assertEqual(profile.offer(lesson, other, now=now), instance)
+    profile.record(lesson, other, True, witness(instance.task), now=now + 1, instance=instance)
+    test.assertEqual(profile.operation_episode(lesson).status, "transfer_complete")
+    test.assertEqual(profile.operation_episode(lesson).transfers[-1].outcome, "correct")
+    test.assertEqual([(event.purpose, event.diagnostic_result) for event in profile.events
+                      if event.purpose != "practice"],
+                     [("probe", "pattern_supported"), ("retest", "correct"), ("transfer", "correct")])
+    summary = replay_academy_events(profile.events)
+    diagnostic = summary[(lesson.id, checked_stage)]
+    transfer = summary[(lesson.id, other)]
+    test.assertEqual((diagnostic.diagnostic_probes, diagnostic.supported_patterns,
+                      diagnostic.diagnostic_retests, diagnostic.retest_successes), (1, 1, 1, 1))
+    test.assertEqual((transfer.transfer_checks, transfer.transfer_successes), (1, 1))
+    profile = CourseProgress.from_data(profile.to_data())
+    due = now + 1 + DAY
+    test.assertFalse(profile.retention_due(lesson, due - 1))
+    test.assertTrue(profile.retention_due(lesson, due))
+    action = LearnerIntelligence(LearnerProfile(), profile, tuple(lessons.values())).next_action(lesson.grade, due)
+    test.assertEqual((action.lesson_id, action.stage), (lesson.id, "retention"))
+    retention = profile.offer(lesson, "retention", now=due)
+    test.assertTrue(profile.forms[retention.id].delayed_eligible)
+    result = profile.record(lesson, "retention", True, witness(retention.task), now=due + 1, instance=retention)
+    test.assertEqual(result.delayed_at, due + 1)
+    test.assertTrue(profile.events[-1].delayed)
+    restored = CourseProgress.from_data(profile.to_data())
+    test.assertEqual(restored.evidence(lesson, "retention").delayed_at, due + 1)
+
+
+class OperationDiagnosticTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.lessons = {lesson.id: lesson for lesson in load_course()}
+
+    @staticmethod
+    def opposite(instance):
+        op, a, b = instance.parameters
+        result = a - b if op == 0 else a + b
+        return Response(entries=[str(Fraction(result, 100 if instance.family == "decimal" else 1))])
+
+    def trigger(self, profile, lesson):
+        for index in range(50):
+            instance = profile.offer(lesson, "independent", new=True, now=1000 + index)
+            response = self.opposite(instance)
+            if response.entries[0][0] != "-" and response.entries[0] != witness(instance.task).entries[0]:
+                profile.record(lesson, "independent", False, response, now=1100, instance=instance)
+                return instance
+        self.fail("No suitable operation form")
+
+    def test_all_seven_objectives_follow_fresh_persisted_sequence(self):
+        for key in OPERATION_OBJECTIVES:
+            with self.subTest(key=key):
+                lesson, profile = self.lessons[key], CourseProgress()
+                trigger = self.trigger(profile, lesson)
+                engine = LearnerIntelligence(LearnerProfile(), profile, tuple(self.lessons.values()))
+                self.assertEqual((engine.next_action(lesson.grade, 1101).lesson_id,
+                                  engine.next_action(lesson.grade, 1101).stage), (key, "independent"))
+                abandoned = profile.offer(lesson, "independent", now=1101)
+                probe = profile.offer(lesson, "independent", new=True, now=1102)
+                profile = CourseProgress.from_data(profile.to_data())
+                self.assertEqual(profile.offer(lesson, "independent", now=1103), probe)
+                self.assertEqual(len({trigger.mathematical_key, abandoned.mathematical_key, probe.mathematical_key}), 3)
+                profile.record(lesson, "independent", False, self.opposite(probe), now=1104, instance=probe)
+                episode = profile.operation_episode(lesson)
+                self.assertEqual(episode.status, "instruction")
+                profile.studied(lesson, 1105)
+                profile.record(lesson, "guided", True, witness(lesson.guided), now=1106)
+                self.assertEqual(episode.status, "instruction")
+                profile.operation_instruction_viewed(lesson, 1107)
+                profile.record(lesson, "guided", True, witness(lesson.guided), now=1108)
+                self.assertEqual(episode.status, "retest")
+                retest = profile.offer(lesson, "independent", now=1109)
+                self.assertNotIn(retest.mathematical_key, {trigger.mathematical_key, probe.mathematical_key,
+                                                           abandoned.mathematical_key})
+                profile.record(lesson, "independent", True, witness(retest.task), now=1110, instance=retest)
+                self.assertEqual(episode.status, "transfer")
+                restored = CourseProgress.from_data(profile.to_data())
+                self.assertEqual(restored.to_data(), profile.to_data())
+                self.assertEqual(restored.operation_episode(lesson).status, "transfer")
+                assert_delayed_path(self, restored, lesson, "independent", 1111, self.lessons)
+
+    def test_assisted_or_different_probe_does_not_confirm_pattern(self):
+        lesson = self.lessons["2.NBT.B.5"]
+        for assisted, response_kind, expected in ((True, "same", "inconclusive"),
+                                                   (False, "different", "not_supported"),
+                                                   (False, "empty", "inconclusive")):
+            with self.subTest(assisted=assisted, response_kind=response_kind):
+                profile = CourseProgress()
+                self.trigger(profile, lesson)
+                probe = profile.offer(lesson, "independent", now=1101)
+                if assisted:
+                    profile.help_used(lesson, "independent", probe)
+                response = (self.opposite(probe) if response_kind == "same" else
+                            Response(entries=["-999" if response_kind == "different" else ""]))
+                profile.record(lesson, "independent", False, response, now=1102, instance=probe)
+                self.assertEqual(profile.operation_episode(lesson).status, expected)
+                CourseProgress.from_data(profile.to_data())
+
+    def test_assisted_trigger_and_retry_do_not_start_episode(self):
+        lesson = self.lessons["1.NBT.C.4"]
+        profile = CourseProgress()
+        instance = profile.offer(lesson, "independent", now=1000)
+        profile.help_used(lesson, "independent", instance)
+        profile.record(lesson, "independent", False, self.opposite(instance), now=1001, instance=instance)
+        profile.record(lesson, "independent", False, self.opposite(instance), now=1002, instance=instance)
+        self.assertIsNone(profile.operation_episode(lesson))
+
+    def test_exhaustion_does_not_relabel_a_seen_problem(self):
+        lesson = self.lessons["3.NBT.A.2"]
+        profile = CourseProgress()
+        self.trigger(profile, lesson)
+        with patch("course_progress.parameter_pool", return_value=()):
+            with self.assertRaisesRegex(ValueError, "No unseen diagnostic"):
+                profile.offer(lesson, "independent", now=1101)
+        self.assertEqual(profile.operation_episode(lesson).status, "unavailable")
+        CourseProgress.from_data(profile.to_data())
+
+    def test_assisted_and_incorrect_retests_are_recorded_separately(self):
+        lesson = self.lessons["5.NBT.B.7"]
+        for assisted, correct, expected in ((True, True, "inconclusive"),
+                                             (False, False, "retest_incorrect")):
+            with self.subTest(assisted=assisted, correct=correct):
+                profile = CourseProgress()
+                self.trigger(profile, lesson)
+                probe = profile.offer(lesson, "independent", now=1101)
+                profile.record(lesson, "independent", False, self.opposite(probe), now=1102, instance=probe)
+                profile.operation_instruction_viewed(lesson, 1103)
+                profile.record(lesson, "guided", True, witness(lesson.guided), now=1104)
+                retest = profile.offer(lesson, "independent", now=1105)
+                if assisted:
+                    profile.help_used(lesson, "independent", retest)
+                response = witness(retest.task) if correct else Response(entries=["-999"])
+                profile.record(lesson, "independent", correct, response, now=1106, instance=retest)
+                self.assertEqual(profile.operation_episode(lesson).status, expected)
+                CourseProgress.from_data(profile.to_data())
+
+    def test_changed_generator_ends_pending_followup_without_reusing_old_math(self):
+        lesson = self.lessons["3.NBT.A.2"]
+        profile = CourseProgress()
+        self.trigger(profile, lesson)
+        with patch.dict("curriculum.assessments.FAMILY_STAGE_REVISIONS", {("binary", "independent"): 999}):
+            with self.assertRaisesRegex(ValueError, "changed"):
+                profile.offer(lesson, "independent", now=1101)
+        self.assertEqual(profile.operation_episode(lesson).status, "unavailable")
+        CourseProgress.from_data(profile.to_data())
+
+    def test_subtraction_and_decimal_application_use_exact_opposite_operation(self):
+        for key in ("3.NBT.A.2", "5.NBT.B.7"):
+            with self.subTest(key=key):
+                lesson, profile = self.lessons[key], CourseProgress()
+                parameters = next(p for p in parameter_pool(key) if p[0] == 1 and p[2] > 0)
+                initial = build(lesson, "application", parameters)
+                with patch("course_progress.choose", return_value=initial):
+                    trigger = profile.offer(lesson, "application", now=1000)
+                profile.record(lesson, "application", False, self.opposite(trigger), now=1001, instance=trigger)
+                self.assertEqual(profile.operation_episode(lesson).status, "probe")
+                probe = profile.offer(lesson, "application", now=1002)
+                self.assertEqual(probe.parameters[0], 1)
+                self.assertNotEqual(probe.mathematical_key, trigger.mathematical_key)
+                profile.record(lesson, "application", False, self.opposite(probe), now=1003, instance=probe)
+                self.assertEqual(profile.operation_episode(lesson).status, "instruction")
+
+
+class FoundationalDiagnosticTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.lessons = {lesson.id: lesson for lesson in load_course()}
+
+    @staticmethod
+    def signal(instance, pattern, variant):
+        p = instance.parameters
+        if pattern == "count_off_one":
+            return Response(entries=[str(p[0] + (-1 if variant == 0 else 1))])
+        if pattern == "opposite_operation":
+            a, b = p
+            form = ((a + b) * 7 + min(a, b) * 11) % 6
+            value = (a - b if form == 0 else b - a) if variant == 0 else a + b + a
+            return Response(entries=[str(value)])
+        if pattern == "omit_leftover":
+            a, b = p
+            return Response(entries=[str(10-a), str(a+b-10), "10"])
+        if pattern == "decimal_shift":
+            whole, numerator, _ = p
+            return Response(entries=[f"{whole}.{numerator:0{2 if variant == 0 else 3}d}"])
+        a, b = p
+        if instance.stage == "independent":
+            return Response(entries=[">" if a < b else "<"])
+        wrong = "Tony has more" if a < b else "Mia has more"
+        return Response(indices=[instance.task.cards.index(wrong)])
+
+    def test_six_objectives_complete_distinct_persisted_followups(self):
+        cases = (("K.CC.B.4b", 0, "independent"), ("K.CC.B.5", 1, "independent"),
+                 ("K.OA.A.2", 0, "independent"), ("K.OA.A.2", 1, "independent"),
+                 ("1.OA.B.3", 0, "independent"), ("2.NBT.A.4", 0, "independent"),
+                 ("2.NBT.A.4", 0, "application"), ("5.NBT.A.3a", 0, "independent"),
+                 ("5.NBT.A.3a", 1, "application"))
+        from course_progress import _diagnostic_eligible
+        for key, variant, stage in cases:
+            with self.subTest(key=key, variant=variant, stage=stage):
+                lesson, profile = self.lessons[key], CourseProgress()
+                pattern = DIAGNOSTIC_PATTERNS[key]
+                params = next(p for p in parameter_pool(key)
+                              if _diagnostic_eligible(BINDINGS[key].family, stage, p, pattern, variant))
+                initial = build(lesson, stage, params)
+                with patch("course_progress.choose", return_value=initial):
+                    trigger = profile.offer(lesson, stage, now=1000)
+                response = self.signal(trigger, pattern, variant)
+                self.assertFalse(check(trigger.task, response))
+                profile.record(lesson, stage, False, response, now=1001, instance=trigger)
+                episode = profile.operation_episode(lesson)
+                self.assertEqual((episode.pattern, episode.operation, episode.status), (pattern, variant, "probe"))
+                engine = LearnerIntelligence(LearnerProfile(), profile, tuple(self.lessons.values()))
+                self.assertEqual((engine.next_action(lesson.grade, 1002).lesson_id,
+                                  engine.next_action(lesson.grade, 1002).stage), (key, stage))
+                probe = profile.offer(lesson, stage, now=1002, rng=random.Random(3))
+                profile = CourseProgress.from_data(profile.to_data())
+                self.assertEqual(profile.offer(lesson, stage, now=1003), probe)
+                response = self.signal(probe, pattern, variant)
+                self.assertFalse(check(probe.task, response))
+                profile.record(lesson, stage, False, response, now=1004, instance=probe)
+                episode = profile.operation_episode(lesson)
+                self.assertEqual(episode.status, "instruction")
+                profile.studied(lesson, 1005)
+                profile.record(lesson, "guided", True, witness(lesson.guided), now=1006)
+                self.assertEqual(episode.status, "instruction")
+                profile.operation_instruction_viewed(lesson, 1007)
+                profile.record(lesson, "guided", True, witness(lesson.guided), now=1008)
+                self.assertEqual(episode.status, "retest")
+                retest = profile.offer(lesson, stage, now=1009, rng=random.Random(4))
+                self.assertEqual(len({trigger.mathematical_key, probe.mathematical_key, retest.mathematical_key}), 3)
+                profile.record(lesson, stage, True, witness(retest.task), now=1010, instance=retest)
+                self.assertEqual(episode.status, "transfer")
+                self.assertEqual(CourseProgress.from_data(profile.to_data()).to_data(), profile.to_data())
+                assert_delayed_path(self, profile, lesson, stage, 1011, self.lessons)
+
+    def test_unrelated_or_unusable_answers_do_not_confirm_a_pattern(self):
+        lesson = self.lessons["2.NBT.A.4"]
+        profile = CourseProgress()
+        from course_progress import _diagnostic_eligible
+        params = next(p for p in parameter_pool(lesson.id)
+                      if _diagnostic_eligible("compare_three_digit", "independent", p, "reverse_comparison", 0))
+        initial = build(lesson, "independent", params)
+        with patch("course_progress.choose", return_value=initial):
+            profile.offer(lesson, "independent", now=1000)
+        profile.record(lesson, "independent", False, self.signal(initial, "reverse_comparison", 0),
+                       now=1001, instance=initial)
+        probe = profile.offer(lesson, "independent", now=1002)
+        profile.record(lesson, "independent", False, Response(entries=["?"]), now=1003, instance=probe)
+        self.assertEqual(profile.operation_episode(lesson).status, "inconclusive")
+        CourseProgress.from_data(profile.to_data())
+
+    def test_expanded_diagnostic_signals_are_wrong_for_every_eligible_form(self):
+        from course_progress import _diagnostic_eligible, _diagnostic_matches
+        for key in ("K.CC.B.4b", "K.CC.B.5", "K.OA.A.2", "1.OA.B.3", "2.NBT.A.4", "5.NBT.A.3a"):
+            lesson, pattern = self.lessons[key], DIAGNOSTIC_PATTERNS[key]
+            for stage in ("independent", "application"):
+                for variant in (0, 1):
+                    for params in parameter_pool(key):
+                        if not _diagnostic_eligible(BINDINGS[key].family, stage, params, pattern, variant):
+                            continue
+                        instance = build(lesson, stage, params)
+                        response = self.signal(instance, pattern, variant)
+                        self.assertFalse(check(instance.task, response), (key, stage, params, variant))
+                        self.assertTrue(_diagnostic_matches(instance, response, pattern, variant))
+                        self.assertFalse(_diagnostic_matches(instance, witness(instance.task), pattern, variant))
+
+    def test_assisted_or_correct_probe_does_not_confirm_any_new_pattern(self):
+        from course_progress import _diagnostic_eligible
+        for key in ("K.CC.B.4b", "K.CC.B.5", "K.OA.A.2", "1.OA.B.3", "2.NBT.A.4", "5.NBT.A.3a"):
+            for assisted in (False, True):
+                with self.subTest(key=key, assisted=assisted):
+                    lesson, profile = self.lessons[key], CourseProgress()
+                    pattern, stage, variant = DIAGNOSTIC_PATTERNS[key], "independent", 0
+                    params = next(p for p in parameter_pool(key)
+                                  if _diagnostic_eligible(BINDINGS[key].family, stage, p, pattern, variant))
+                    initial = build(lesson, stage, params)
+                    with patch("course_progress.choose", return_value=initial):
+                        profile.offer(lesson, stage, now=1000)
+                    profile.record(lesson, stage, False, self.signal(initial, pattern, variant),
+                                   now=1001, instance=initial)
+                    probe = profile.offer(lesson, stage, now=1002, rng=random.Random(3))
+                    if assisted:
+                        profile.help_used(lesson, stage, probe)
+                    response = self.signal(probe, pattern, variant) if assisted else witness(probe.task)
+                    profile.record(lesson, stage, not assisted, response, now=1003, instance=probe)
+                    self.assertEqual(profile.operation_episode(lesson).status,
+                                     "inconclusive" if assisted else "not_supported")
+                    CourseProgress.from_data(profile.to_data())
+
+    def test_nonnumeric_or_wrong_format_probe_is_inconclusive(self):
+        from course_progress import _diagnostic_eligible
+        for key, invalid in (("5.NBT.A.3a", "1/2"), ("K.CC.B.5", "1/2"),
+                             ("1.OA.B.3", "")):
+            with self.subTest(key=key):
+                lesson, profile = self.lessons[key], CourseProgress()
+                pattern, stage = DIAGNOSTIC_PATTERNS[key], "independent"
+                params = next(p for p in parameter_pool(key)
+                              if _diagnostic_eligible(BINDINGS[key].family, stage, p, pattern, 0))
+                initial = build(lesson, stage, params)
+                with patch("course_progress.choose", return_value=initial):
+                    profile.offer(lesson, stage, now=1000)
+                profile.record(lesson, stage, False, self.signal(initial, pattern, 0), now=1001, instance=initial)
+                probe = profile.offer(lesson, stage, now=1002)
+                response = Response(entries=[invalid] * len(probe.task.answers))
+                profile.record(lesson, stage, False, response, now=1003, instance=probe)
+                self.assertEqual(profile.operation_episode(lesson).status, "inconclusive")
+
+    def test_small_kindergarten_pool_does_not_repeat_an_abandoned_retest(self):
+        from course_progress import _diagnostic_eligible
+        lesson, profile = self.lessons["K.OA.A.2"], CourseProgress()
+        pattern, stage, variant = "opposite_operation", "independent", 0
+        params = next(p for p in parameter_pool(lesson.id)
+                      if _diagnostic_eligible("kindergarten_story", stage, p, pattern, variant))
+        initial = build(lesson, stage, params)
+        with patch("course_progress.choose", return_value=initial):
+            profile.offer(lesson, stage, now=1000)
+        profile.record(lesson, stage, False, self.signal(initial, pattern, variant), now=1001, instance=initial)
+        abandoned = profile.offer(lesson, stage, now=1002, rng=random.Random(2))
+        probe = profile.offer(lesson, stage, now=1003, new=True, rng=random.Random(3))
+        self.assertNotEqual(probe.mathematical_key, abandoned.mathematical_key)
+        profile = CourseProgress.from_data(profile.to_data())
+        profile.record(lesson, stage, False, self.signal(probe, pattern, variant), now=1004, instance=probe)
+        profile.operation_instruction_viewed(lesson, 1005)
+        profile.record(lesson, "guided", True, witness(lesson.guided), now=1006)
+        with self.assertRaisesRegex(ValueError, "No unseen diagnostic"):
+            profile.offer(lesson, stage, now=1007)
+        self.assertEqual(profile.operation_episode(lesson).status, "unavailable")
+        self.assertEqual(CourseProgress.from_data(profile.to_data()).operation_episode(lesson).status, "unavailable")
+
+
+class CrossContextTransferTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.lessons = {lesson.id: lesson for lesson in load_course()}
+        cls.lesson = cls.lessons["2.NBT.B.5"]
+
+    def pending(self):
+        profile, lesson = CourseProgress(), self.lesson
+        profile.record(lesson, "application", True, witness(lesson.application), now=900)
+        params = next(p for p in parameter_pool(lesson.id) if p[0] == 0 and p[1] >= p[2] > 0)
+        trigger = build(lesson, "independent", params)
+        with patch("course_progress.choose", return_value=trigger):
+            profile.offer(lesson, "independent", now=1000)
+        profile.record(lesson, "independent", False, OperationDiagnosticTests.opposite(trigger),
+                       now=1001, instance=trigger)
+        probe = profile.offer(lesson, "independent", now=1002, rng=random.Random(3))
+        profile.record(lesson, "independent", False, OperationDiagnosticTests.opposite(probe),
+                       now=1003, instance=probe)
+        profile.operation_instruction_viewed(lesson, 1004)
+        profile.record(lesson, "guided", True, witness(lesson.guided), now=1005)
+        retest = profile.offer(lesson, "independent", now=1006, rng=random.Random(4))
+        profile.record(lesson, "independent", True, witness(retest.task), now=1007, instance=retest)
+        return profile
+
+    def test_incorrect_assisted_and_blank_transfer_require_guided_success_and_fresh_retry(self):
+        lesson = self.lesson
+        for mode, expected in (("incorrect", "incorrect"), ("assisted", "inconclusive"),
+                               ("blank", "inconclusive")):
+            with self.subTest(mode=mode):
+                profile = self.pending()
+                engine = LearnerIntelligence(LearnerProfile(), profile, tuple(self.lessons.values()))
+                self.assertFalse(profile.retention_due(lesson, 1007 + 2 * DAY))
+                self.assertNotIn(lesson.id, engine.reward_targets())
+                first = profile.offer(lesson, "application", now=1008, rng=random.Random(5))
+                if mode == "assisted":
+                    profile.help_used(lesson, "application", first)
+                    response, correct = witness(first.task), True
+                else:
+                    response, correct = Response(entries=["" if mode == "blank" else "-999"]), False
+                profile.record(lesson, "application", correct, response, now=1009, instance=first)
+                self.assertEqual(profile.operation_episode(lesson).status, "transfer_support")
+                self.assertEqual(profile.operation_episode(lesson).transfers[-1].outcome, expected)
+                self.assertEqual((profile.events[-1].purpose, profile.events[-1].diagnostic_result),
+                                 ("transfer", expected))
+                summary = replay_academy_events(profile.events)[(lesson.id, "application")]
+                self.assertEqual((summary.transfer_checks, summary.transfer_successes, summary.inconclusive_checks),
+                                 (1, 0, int(expected == "inconclusive")))
+                profile = CourseProgress.from_data(profile.to_data())
+                engine = LearnerIntelligence(LearnerProfile(), profile, tuple(self.lessons.values()))
+                self.assertEqual((engine.next_action(lesson.grade, 1010).lesson_id,
+                                  engine.next_action(lesson.grade, 1010).stage), (lesson.id, "guided"))
+                profile.record(lesson, "guided", False, Response(), now=1010)
+                self.assertEqual(profile.operation_episode(lesson).status, "transfer_support")
+                profile.record(lesson, "guided", True, witness(lesson.guided), now=1011)
+                self.assertEqual(profile.operation_episode(lesson).status, "transfer")
+                retry = profile.offer(lesson, "application", now=1012, rng=random.Random(6))
+                self.assertNotEqual(first.mathematical_key, retry.mathematical_key)
+                profile = CourseProgress.from_data(profile.to_data())
+                self.assertEqual(profile.offer(lesson, "application", now=1013), retry)
+                profile.record(lesson, "application", True, witness(retry.task), now=1014, instance=retry)
+                episode = CourseProgress.from_data(profile.to_data()).operation_episode(lesson)
+                self.assertEqual(episode.status, "transfer_complete")
+                self.assertEqual([attempt.outcome for attempt in episode.transfers], [expected, "correct"])
+                self.assertFalse(profile.retention_due(lesson, 1014 + DAY - 1))
+                self.assertTrue(profile.retention_due(lesson, 1014 + DAY))
+
+    def test_exhaustion_preserves_retest_and_blocks_unsupported_progress(self):
+        profile, lesson = self.pending(), self.lesson
+        with patch("course_progress.parameter_pool", return_value=()):
+            with self.assertRaisesRegex(ValueError, "No unseen diagnostic"):
+                profile.offer(lesson, "application", now=1008)
+        profile = CourseProgress.from_data(profile.to_data())
+        episode = profile.operation_episode(lesson)
+        self.assertEqual(episode.status, "transfer_unavailable")
+        self.assertEqual(profile.status(lesson), "Other-context check unavailable")
+        self.assertTrue(episode.retest_id)
+        self.assertEqual(episode.transfers, [])
+        self.assertFalse(profile.retention_due(lesson, 1008 + 2 * DAY))
+        self.assertNotIn(lesson.id, LearnerIntelligence(LearnerProfile(), profile, tuple(self.lessons.values())).reward_targets())
+        seen = {state.mathematical_key for state in profile.forms.values()}
+        later = next(candidate for p in parameter_pool(lesson.id)
+                     if p[0] == 0 and p[1] >= p[2] > 0
+                     and (candidate := build(lesson, "independent", p)).mathematical_key not in seen)
+        with patch("course_progress.choose", return_value=later):
+            profile.offer(lesson, "independent", new=True, now=1009)
+        profile.record(lesson, "independent", False, OperationDiagnosticTests.opposite(later),
+                       now=1010, instance=later)
+        self.assertEqual(profile.operation_episode(lesson).status, "transfer_unavailable")
+        self.assertEqual(LearnerIntelligence(LearnerProfile(), profile, tuple(self.lessons.values()))
+                         .next_action(lesson.grade, 1011).stage, "guided")
+        profile.record(lesson, "guided", True, witness(lesson.guided), now=1011)
+        self.assertEqual(profile.operation_episode(lesson).status, "transfer")
+        retry = profile.offer(lesson, "application", now=1012)
+        profile.record(lesson, "application", True, witness(retry.task), now=1013, instance=retry)
+        self.assertEqual(CourseProgress.from_data(profile.to_data()).operation_episode(lesson).status,
+                         "transfer_complete")
+
+    def test_every_eligible_transfer_form_has_a_usable_correct_construction(self):
+        from course_progress import _transfer_eligible, _transfer_usable
+        for key, pattern in DIAGNOSTIC_PATTERNS.items():
+            lesson, family = self.lessons[key], BINDINGS[key].family
+            stages = ("independent", "application") if key in OPERATION_OBJECTIVES | {"2.NBT.A.4", "5.NBT.A.3a"} else ("independent",)
+            for stage in stages:
+                target = "application" if stage == "independent" else "independent"
+                for variant in (0, 1):
+                    episode = OperationEpisode(stage, variant, "transfer", "a" * 64, 1, pattern=pattern)
+                    for params in parameter_pool(key):
+                        if not _transfer_eligible(family, params, episode):
+                            continue
+                        instance = build(lesson, target, params)
+                        response = witness(instance.task)
+                        self.assertTrue(check(instance.task, response), (key, target, params))
+                        self.assertTrue(_transfer_usable(instance, response), (key, target, params))
 
 
 class LearnerIntelligenceTests(unittest.TestCase):
@@ -44,6 +506,29 @@ class LearnerIntelligenceTests(unittest.TestCase):
         self.assertEqual(self.course.to_data(), {"lessons": {}, "study": {}, "forms": {}, "active": {}})
         self.assertEqual(self.engine.reward_targets(), ())
 
+    def test_foundational_pathway_recommends_unmet_prerequisites_without_locking_lessons(self):
+        graph = learning_graph()
+        self.assertEqual(len(FOUNDATIONAL_PATHWAY_OBJECTIVES), 13)
+        self.assertEqual({graph.objectives[key].grade for key in FOUNDATIONAL_PATHWAY_OBJECTIVES}, set(range(6)))
+        self.assertTrue(all(graph.objective_prerequisites.get(key) for key in FOUNDATIONAL_PATHWAY_OBJECTIVES))
+        target = self.engine.lessons["K.OA.A.2"]
+        for index, key in enumerate(("K.CC.B.4a", "K.CC.B.4b", "K.CC.B.5")):
+            action = self.engine._lesson_action(target, 1000 + index * 10)
+            self.assertEqual((action.lesson_id, action.stage), (key, "teaching"))
+            self.assertIn("Foundation", action.reason)
+            prerequisite = self.engine.lessons[key]
+            for offset, stage in enumerate(("independent", "application")):
+                self.course.record(prerequisite, stage, True, witness(prerequisite.task(stage)),
+                                   now=1001 + index * 10 + offset)
+            self.course = CourseProgress.from_data(self.course.to_data())
+            self.engine = LearnerIntelligence(self.story, self.course, self.lessons)
+        action = self.engine._lesson_action(target, 1031)
+        self.assertEqual((action.lesson_id, action.stage), (target.id, "teaching"))
+        for offset, stage in enumerate(("independent", "application")):
+            self.course.record(target, stage, True, witness(target.task(stage)), now=1040 + offset)
+        review = self.engine._lesson_action(target, 1041 + DAY + 1)
+        self.assertEqual((review.lesson_id, review.stage), (target.id, "retention"))
+
     def test_objective_evidence_preserves_source_and_latest_form_provenance(self):
         lesson = self.engine.lessons["1.OA.B.3"]
         key = skill_key(1, "Properties of Addition")
@@ -63,6 +548,9 @@ class LearnerIntelligenceTests(unittest.TestCase):
         self.assertTrue(evidence.story[0].evidence.assisted)
         self.assertFalse(evidence.story[0].evidence.responses[0].correct)
         self.assertEqual(len(evidence.academy), 1)
+        self.assertEqual(len(evidence.academy_events), 2)
+        self.assertEqual([event.source for event in evidence.academy_events], ["academy", "academy"])
+        self.assertEqual(evidence.academy_events[-1].form_id, instance.id)
         aggregate = evidence.academy[0]
         self.assertEqual((aggregate.stage, aggregate.evidence.attempts, aggregate.evidence.fresh_first_attempts),
                          ("independent", 2, 1))
@@ -77,6 +565,7 @@ class LearnerIntelligenceTests(unittest.TestCase):
         changed_lessons = tuple(changed if item.id == lesson.id else item for item in self.lessons)
         changed_engine = LearnerIntelligence(self.story, self.course, changed_lessons)
         self.assertEqual(changed_engine.evidence_for_objective(lesson.id).academy, ())
+        self.assertEqual(len(changed_engine.evidence_for_objective(lesson.id).academy_events), 2)
         with self.assertRaisesRegex(ValueError, "Unknown learning objective"):
             self.engine.evidence_for_objective("not-a-lesson")
 

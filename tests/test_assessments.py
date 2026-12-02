@@ -26,6 +26,106 @@ class FreshAssessmentTests(unittest.TestCase):
     def setUpClass(cls):
         cls.lessons = {lesson.id: lesson for lesson in load_course()}
 
+    def test_decimal_place_forms_use_exact_values_and_shared_exposure(self):
+        lesson = self.lessons["5.NBT.A.3a"]
+        binding = binding_for(lesson)
+        assert binding is not None
+        pool = parameter_pool(lesson.id)
+        keys = {mathematical_key(binding.family, p) for p in pool}
+        self.assertEqual(len(keys), len(pool))
+        self.assertTrue(keys.isdisjoint(mathematical_key(binding.family, p) for p in binding.excluded))
+        self.assertEqual(mathematical_key(binding.family, (1, 2, 100)),
+                         mathematical_key(binding.family, (1, 20, 1000)))
+        zero_digit = False
+        for parameters in pool:
+            forms = [build(lesson, stage, parameters) for stage in PARAMETER_STAGES]
+            self.assertEqual(len({form.mathematical_key for form in forms}), 1)
+            for form in forms:
+                self.assertTrue(witness_is_constructible(form.task, witness(form.task)))
+                self.assertFalse(check(form.task, Response(entries=["1/2"])))
+                with self.assertRaisesRegex(ValueError, "Independent mathematics"):
+                    validate(replace(form, task=replace(form.task, prompt=form.task.prompt + " Extra.")))
+            if forms[2].task.answers == ("0.00",):
+                zero_digit = True
+        self.assertTrue(zero_digit)
+        profile = CourseProgress()
+        abandoned = profile.offer(lesson, "independent", now=1000, rng=random.Random(3))
+        assert abandoned is not None
+        profile = CourseProgress.from_data(profile.to_data())
+        application = profile.offer(lesson, "application", now=1001, rng=random.Random(3))
+        assert application is not None
+        self.assertNotEqual(abandoned.mathematical_key, application.mathematical_key)
+
+    def test_grade_three_place_value_forms_share_facts_and_exclude_examples(self):
+        lesson = self.lessons["3.NBT.A.2"]
+        binding = binding_for(lesson)
+        assert binding is not None
+        pool = parameter_pool(lesson.id)
+        blocked = {mathematical_key(binding.family, p) for p in binding.excluded}
+        self.assertTrue(blocked.isdisjoint(mathematical_key(binding.family, p) for p in pool))
+        self.assertEqual({p[0] for p in pool}, {0, 1})
+        self.assertTrue(any(a == 0 or b == 0 for _, a, b in pool))
+        self.assertTrue(any(op == 1 and a == b for op, a, b in pool))
+        for op, a, b in pool:
+            answer = a + b if op == 0 else a - b
+            self.assertTrue(0 <= answer <= 1000)
+        profile = CourseProgress()
+        independent = profile.offer(lesson, "independent", now=1000, rng=random.Random(3))
+        assert independent is not None
+        profile.record(lesson, "independent", True, witness(independent.task), now=1001, instance=independent)
+        application = profile.offer(lesson, "application", now=1002, rng=random.Random(3))
+        assert application is not None
+        self.assertNotEqual(independent.mathematical_key, application.mathematical_key)
+        self.assertIn("cart", application.task.prompt)
+        profile.record(lesson, "application", True, witness(application.task), now=1003, instance=application)
+        retention = profile.offer(lesson, "retention", now=1003 + DAY + 1, rng=random.Random(3))
+        assert retention is not None
+        self.assertNotIn(retention.mathematical_key,
+                         {independent.mathematical_key, application.mathematical_key})
+        record = profile.record(lesson, "retention", True, witness(retention.task),
+                                now=1003 + DAY + 2, instance=retention)
+        self.assertTrue(record.delayed_at)
+        self.assertEqual(CourseProgress.from_data(profile.to_data()).to_data(), profile.to_data())
+
+    def test_decomposition_forms_require_distinct_pairs_and_share_whole_exposure(self):
+        lesson = self.lessons["K.OA.A.3"]
+        binding = binding_for(lesson)
+        assert binding is not None
+        pool = parameter_pool(lesson.id)
+        self.assertEqual(set(pool), {(2,), (3,), (4,), (5,), (10,)})
+        self.assertEqual(set(binding.excluded), {(6,), (7,), (8,), (9,)})
+        for (total,) in pool:
+            forms = [build(lesson, stage, (total,)) for stage in PARAMETER_STAGES]
+            self.assertEqual(len({form.mathematical_key for form in forms}), 1)
+            task = forms[0].task
+            for first in range(total + 1):
+                for second in range(total + 1):
+                    response = Response(entries=[str(first), str(total - first),
+                                                 str(second), str(total - second)])
+                    self.assertEqual(check(task, response),
+                                     sorted((first, total - first)) != sorted((second, total - second)))
+            for form in forms:
+                self.assertTrue(witness_is_constructible(form.task, witness(form.task)))
+                with self.assertRaisesRegex(ValueError, "Independent mathematics"):
+                    validate(replace(form, task=replace(form.task, prompt=form.task.prompt + " Extra.")))
+            self.assertEqual(forms[1].task.kind, "tiles")
+            with self.assertRaisesRegex(ValueError, "Independent mathematics"):
+                validate(replace(forms[1], task=replace(forms[1].task, counts=(0, total))))
+            self.assertFalse(check(task, Response(entries=["0", str(total), str(total), "0"])))
+
+        profile = CourseProgress()
+        authored = lesson.independent
+        profile.record(lesson, "independent", True, witness(authored), now=1000)
+        abandoned = profile.offer(lesson, "application", now=1001, rng=random.Random(1))
+        assert abandoned is not None
+        profile = CourseProgress.from_data(profile.to_data())
+        self.assertTrue(profile.evidence(lesson, "independent").first_unaided)
+        independent = profile.offer(lesson, "independent", now=1002, rng=random.Random(1))
+        assert independent is not None
+        self.assertNotEqual(abandoned.mathematical_key, independent.mathematical_key)
+        seen = {mathematical_key(binding.family, p) for p in pool}
+        self.assertIsNone(choose(lesson, "retention", seen, random.Random(1)))
+
     def test_make_ten_assessments_check_split_strategy_and_related_fact_without_reuse(self):
         lesson = self.lessons["1.OA.B.3"]
         binding = binding_for(lesson)
@@ -1006,6 +1106,8 @@ class FreshAssessmentTests(unittest.TestCase):
                 corrupted = replace(task, answers=("fewer" if task.answers[0] != "fewer" else "more",))
             elif instance.family == "compare_numerals":
                 corrupted = replace(task, answers=("0" if task.answers[0] == "equal" else "equal",))
+            elif instance.family == "decimal_place":
+                corrupted = replace(task, answers=("9.999",))
             elif instance.family == "row_array":
                 rows, columns = task.row_equation
                 wrong_columns = columns % 5 + 1
@@ -1540,7 +1642,7 @@ class FreshEvidenceTests(unittest.TestCase):
     def test_version_five_migration_preserves_fixed_history_without_inventing_fresh_success(self):
         self.profile.record(self.lesson, "independent", True, witness(self.lesson.independent), now=1000)
         old = self.profile.to_data()
-        del old["forms"], old["active"]
+        del old["forms"], old["active"], old["events"]
         record = old["lessons"][self.lesson.id]["independent"]
         for field in ("instance_id", "last_first_unaided", "fresh_first_attempts", "fresh_first_correct", "fresh_unaided"):
             del record[field]

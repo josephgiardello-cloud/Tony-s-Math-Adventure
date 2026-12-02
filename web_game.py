@@ -24,7 +24,7 @@ from classroom_security import ClassroomSecurity, validate_pin
 from course_progress import CourseProgress
 from curriculum.assessments import Assessment, binding_for, PARAMETER_STAGES
 from curriculum.course import CourseLesson, Response, STAGES, TASK_STAGES, Task, check, incorrect_feedback, load_course
-from diagnostics import ARRAY_SKILL
+from diagnostics import ARRAY_SKILL, OPERATION_STATUS_TEXT, diagnostic_text
 from expeditions import ExpeditionProgress, LOCATION_BY_KEY
 from learner_intelligence import LearnerIntelligence
 from learning import LearnerProfile
@@ -176,7 +176,7 @@ class BrowserGame:
         self.workspace = CourseWorkspace(self.lessons[key], stage, authored)
         ws = self.workspace
         if stage in TASK_STAGES:
-            if not authored and stage in PARAMETER_STAGES and binding_for(ws.lesson) is not None:
+            if not authored and stage in PARAMETER_STAGES:
                 try:
                     ws.assessment = self.course.offer(ws.lesson, stage, new=new)
                 except ValueError as error:
@@ -185,6 +185,12 @@ class BrowserGame:
             ws.reset()
         else:
             self.course.studied(ws.lesson)
+            if stage == "teaching":
+                episode = self.course.operation_episode(ws.lesson)
+                pending = episode is not None and episode.status == "instruction"
+                self.course.operation_instruction_viewed(ws.lesson)
+                if pending and episode is not None and episode.status == "unavailable":
+                    self.message, self.error = OPERATION_STATUS_TEXT["unavailable"], True
         self.persist()
         return ws
 
@@ -265,7 +271,8 @@ class BrowserGame:
             plan = self.intelligence().next_action(grade, time.time())
             if plan.source == "academy":
                 self.open_course(plan.lesson_id, plan.stage)
-                self.message = plan.reason
+                if not self.error:
+                    self.message = plan.reason
                 return self.course_url()+"#main"
             self.start_story(grade)
             assert self.story is not None
@@ -314,7 +321,9 @@ class BrowserGame:
                 if ws.solved:
                     raise ValueError("This form is already checked. Choose New problem or Reset for repeated practice.")
                 correct = check(ws.task, ws.response)
-                record = self.course.record(ws.lesson, ws.stage, correct, ws.response, instance=ws.assessment)
+                attempt_id = self.course.next_attempt_id(ws.lesson, ws.stage, ws.assessment)
+                record = self.course.record(ws.lesson, ws.stage, correct, ws.response,
+                                            instance=ws.assessment, attempt_id=attempt_id)
                 ws.solved = correct
                 if correct:
                     self.message = "Correct. " + ws.task.explanation
@@ -322,6 +331,9 @@ class BrowserGame:
                     self.course.help_used(ws.lesson, ws.stage, ws.assessment)
                     self.course.studied(ws.lesson)
                     self.message = incorrect_feedback(ws.task, ws.response)
+                episode = self.course.operation_episode(ws.lesson)
+                if episode is not None:
+                    self.message += " " + diagnostic_text(episode)
                 self.error = not correct
                 if correct and ws.stage == "retention" and record.delayed_at != record.last_at:
                     self.message += " This was practice, not a delayed-retention check."

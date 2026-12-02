@@ -21,6 +21,7 @@ from manipulatives import BaseTenBoard, BaseTenSpec, FractionStrip, FractionStri
 from storage import SaveError, SaveStore, new_save
 from course_progress import CourseProgress
 from course_ui import CourseTool
+from curriculum.course import Response
 from diagnostics import ARRAY_SIGNAL, ARRAY_SKILL
 
 
@@ -397,6 +398,119 @@ class GuidedGameIntegrationTests(unittest.TestCase):
         self.assertEqual(game.interaction.grade, 4)
         game.close_interaction()
 
+    def test_operation_diagnostic_runs_in_desktop_and_persists(self):
+        from curriculum.quality import witness
+        game = self.game
+        game.go("select")
+        game.focus = 1
+        game.handle_key(pygame.K_c)
+        tool = game.interaction
+        lesson = next(item for item in tool.lessons if item.id == "1.NBT.C.4")
+        for index in range(50):
+            if index:
+                tool.prepare(new=True)
+            else:
+                tool.open(lesson, 4)
+            _, a, b = tool.assessment.parameters
+            if a >= b and b:
+                break
+        else:
+            self.fail("No suitable operation form")
+        tool.response.entries = [str(a-b)]
+        tool.submit()
+        self.assertEqual(game.course_progress.operation_episode(lesson).status, "probe")
+        tool.perform("recommend")
+        tool = game.interaction
+        _, a, b = tool.assessment.parameters
+        tool.response.entries = [str(a-b)]
+        tool.submit()
+        self.assertEqual(game.course_progress.operation_episode(lesson).status, "instruction")
+        tool.perform("recommend")
+        tool = game.interaction
+        self.assertEqual(tool.stage, 1)
+        self.assertGreater(game.course_progress.operation_episode(lesson).teaching_at, 0)
+        game.draw()
+        tool.perform("recommend")
+        tool = game.interaction
+        self.assertEqual(tool.stage, 3)
+        tool.response = witness(tool.task)
+        tool.submit()
+        tool.perform("recommend")
+        tool = game.interaction
+        self.assertEqual(tool.stage, 4)
+        tool.response = witness(tool.task)
+        tool.submit()
+        self.assertIn("fresh check in the other lesson context", tool.evidence_text(lesson))
+        tool.perform("recommend")
+        tool = game.interaction
+        self.assertEqual(tool.stage, 5)
+        tool.response = witness(tool.task)
+        tool.submit()
+        saved = CourseProgress.from_data(SaveStore(game_ui.SAVE_PATH).load()["course"])
+        self.assertEqual(saved.operation_episode(lesson).status, "transfer_complete")
+
+    def test_operation_diagnostic_exhaustion_is_visible_in_desktop_recommendation(self):
+        game = self.game
+        lesson = game.intelligence().lessons["1.NBT.C.5"]
+        for _ in range(100):
+            instance = game.course_progress.offer(lesson, "independent", new=True)
+            op, a, b = instance.parameters
+            if op == 1 or a >= b:
+                break
+        else:
+            self.fail("No suitable operation form")
+        response = Response(entries=[str(a-b if op == 0 else a+b)])
+        game.course_progress.record(lesson, "independent", False, response, instance=instance)
+        game.go("select")
+        game.focus = 1
+        with patch("course_progress.parameter_pool", return_value=()):
+            game.recommend_learning()
+        self.assertIn("No unseen diagnostic", game.interaction.message)
+        self.assertTrue(game.interaction.error)
+        self.assertIsNone(game.interaction.assessment)
+        saved = CourseProgress.from_data(SaveStore(game_ui.SAVE_PATH).load()["course"])
+        self.assertEqual(saved.operation_episode(lesson).status, "unavailable")
+
+    def test_counting_followup_teaches_one_to_one_in_desktop(self):
+        from curriculum.quality import witness
+        game = self.game
+        game.go("select")
+        game.focus = 0
+        game.handle_key(pygame.K_c)
+        tool = game.interaction
+        lesson = next(item for item in tool.lessons if item.id == "K.CC.B.5")
+        tool.open(lesson, 4)
+        n, = tool.assessment.parameters
+        tool.response.entries = [str(n - 1)]
+        tool.submit()
+        tool.perform("recommend")
+        tool = game.interaction
+        n, = tool.assessment.parameters
+        tool.response.entries = [str(n - 1)]
+        tool.submit()
+        self.assertEqual(game.course_progress.operation_episode(lesson).pattern, "count_off_one")
+        tool.perform("recommend")
+        tool = game.interaction
+        self.assertEqual(tool.stage, 1)
+        with patch.object(tool, "reading") as reading:
+            game.draw()
+        self.assertIn("mark each object once", reading.call_args.args[1])
+        tool.perform("recommend")
+        tool = game.interaction
+        tool.response = witness(tool.task)
+        tool.submit()
+        tool.perform("recommend")
+        tool = game.interaction
+        tool.response = witness(tool.task)
+        tool.submit()
+        tool.perform("recommend")
+        tool = game.interaction
+        self.assertEqual(tool.stage, 5)
+        tool.response = witness(tool.task)
+        tool.submit()
+        saved = CourseProgress.from_data(SaveStore(game_ui.SAVE_PATH).load()["course"])
+        self.assertEqual(saved.operation_episode(lesson).status, "transfer_complete")
+
     def test_group_comparison_renders_and_accepts_desktop_response(self):
         game = self.game
         game.go("select")
@@ -483,6 +597,57 @@ class GuidedGameIntegrationTests(unittest.TestCase):
                     game.handle_key(pygame.K_RETURN)
             else:
                 tool.response = witness(tool.task)
+            tool.submit()
+            self.assertTrue(tool.solved)
+
+    def test_fresh_decomposition_model_renders_and_grades_in_desktop(self):
+        from curriculum.quality import witness
+        game = self.game
+        game.go("select")
+        game.handle_key(pygame.K_c)
+        tool = game.interaction
+        self.assertIsInstance(tool, CourseTool)
+        lesson = next(item for item in tool.lessons if item.id == "K.OA.A.3")
+        tool.open(lesson, 5)
+        self.assertEqual(tool.task.kind, "tiles")
+        game.draw()
+        tool.response = witness(tool.task)
+        tool.submit()
+        self.assertTrue(tool.solved)
+        self.assertTrue(game.course_progress.evidence(lesson, "application").first_unaided)
+
+    def test_grade_three_place_value_fresh_forms_render_in_desktop(self):
+        from curriculum.quality import witness
+        game = self.game
+        game.go("select")
+        game.handle_key(pygame.K_c)
+        tool = game.interaction
+        self.assertIsInstance(tool, CourseTool)
+        lesson = next(item for item in tool.lessons if item.id == "3.NBT.A.2")
+        seen = set()
+        for stage in (4, 5, 6):
+            tool.open(lesson, stage)
+            assert tool.assessment is not None
+            self.assertNotIn(tool.assessment.mathematical_key, seen)
+            seen.add(tool.assessment.mathematical_key)
+            game.draw()
+            tool.response = witness(tool.task)
+            tool.submit()
+            self.assertTrue(tool.solved)
+
+    def test_grade_five_decimal_place_fresh_forms_render_in_desktop(self):
+        from curriculum.quality import witness
+        game = self.game
+        game.go("select")
+        game.handle_key(pygame.K_c)
+        tool = game.interaction
+        self.assertIsInstance(tool, CourseTool)
+        lesson = next(item for item in tool.lessons if item.id == "5.NBT.A.3a")
+        for stage in (4, 5, 6):
+            tool.open(lesson, stage)
+            self.assertIsNotNone(tool.assessment)
+            game.draw()
+            tool.response = witness(tool.task)
             tool.submit()
             self.assertTrue(tool.solved)
 

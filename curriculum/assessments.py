@@ -40,6 +40,8 @@ BINDINGS = {
                         ((7,4),(8,5),(4,4),(9,2),(9,6),(2,6),(3,8),(5,4),(1,7),(10,8))),
     "K.OA.A.2": Binding("kindergarten_story", "a29a46f53016dd2cebf3c0b5ddb3161eb790745dfb110a36c73269f26a2e2bf4",
                         ((4,2),(5,3),(4,5),(6,3),(2,5),(6,4))),
+    "K.OA.A.3": Binding("decompose_whole", "25d3e5a018a117b4435ed7b71950ef92e7d9e00556bf023eaf7a1b4c70ed955c",
+                        ((6,), (7,), (8,), (9,))),
     "K.OA.A.5": Binding("binary", "4eb98d8d0b78cf8e9510444374f18f584664830c8f4de008f425c16a99757e9c", ((0,4,1),(1,5,2),(0,2,1),(1,4,2),(0,3,2),(0,1,3),(1,5,1),(0,2,2))),
     "K.NBT.A.1": Binding("teen", "745179126e7a29d2575f69adb39ac36d470425e4780b5e7595ac7869aa61ac73", ((14,),(15,),(16,),(18,))),
     "K.MD.B.3": Binding("sort_groups", "a546a821ec5fde75e40ed4bd5e02a531d4a681f282fd54679fc2f179bfea734b",
@@ -73,6 +75,8 @@ BINDINGS = {
                         ((4,9,0),(8,7,0),(6,9,0),(7,9,0),(8,9,0),(6,8,0))),
     "3.OA.A.4": Binding("group_unknown", "006b25e245c062f0c24373eadb69adc1ab315bbeb1b7c9e37db58280a4529507",
                         ((7,8,0),(9,6,0),(9,7,0),(6,8,0),(4,9,0),(8,9,0))),
+    "3.NBT.A.2": Binding("binary", "c249f911cacd71b556e2cd32dd2c906c5757f87c04883743a1793dd54fd5bcd5",
+                         ((0,425,367),(0,348,276),(1,905,478),(0,456,389),(1,700,265))),
     "3.NF.A.1": Binding("fraction_model", "f8351ca5550139a64a65e29ee1f803daf2e3d0a41c7a8fbdbb631abdc2840f53", ((3,8),(1,8),(3,4),(1,6),(5,8),(2,3))),
     "3.NF.A.3d": Binding("fraction_compare", "401914a8ae3a3df1f710920b3dcb303af0130b43d381fb011b875324da6284d5", ((2,6,5,6),(1,4,1,8),(2,8,5,8),(2,3,2,8),(3,4,3,8),(3,6,4,6))),
     "3.MD.C.7b": Binding("area", "957d834c3fb0b5909124ee44edc746b2f60083a638e6be7191921ad5b648eedc", ((6,4),(3,4),(7,4),(5,3),(2,2),(6,8),(6,3),(6,5))),
@@ -83,6 +87,8 @@ BINDINGS = {
     "4.NF.B.3a": Binding("fraction_add", "c554c02036f1f1954a362a4e7731fc44d8156295e982ae054d4f6d95193eb4aa", ((0,1,6,4,6),(0,2,8,3,8),(1,7,10,2,10),(0,4,6,1,6),(1,7,8,3,8))),
     "4.MD.A.3": Binding("rectangle", "52292553a557f2c1749121b97ad52a2ec456f44c3aca1cdf02401fe235e91de6", ((8,3),(9,4),(3,4),(5,5),(3,7))),
     "5.NBT.B.7": Binding("decimal", "e9b3dae67c5d2d150ee7ea6a373419da03abc9229f3e9f45f07f5ce56cf75002", ((0,235,140),(0,428,135),(1,800,347))),
+    "5.NBT.A.3a": Binding("decimal_place", "ccfc5d40660961f1d6ef688f37cc8ebbab84fc6fa395da1ceb7a7a7c5ac85568",
+                          ((4,263,1000),(3,407,1000),(6,25,1000),(2,8,100),(3,47,1000))),
     "5.NF.A.1": Binding("fraction_add", "0c15fc9dfc9ba0c02c423fc74d544f0bec40f2751d000d394220dc761b8a3760", ((0,2,3,3,4),(0,1,3,1,4),(1,5,6,1,4),(0,3,2,2,3),(1,9,4,5,8))),
     "5.NF.B.4a": Binding("fraction_times", "8621e01d1f2c38f976ae9d71445de84ddac507049d6542047625b32dc7cfa585", ((3,5,6),(2,3,4),(3,5,2),(1,4,6),(2,7,3))),
     "5.NF.B.4b": Binding("fraction_area", "ce2e9aacf1b0a288c19ce7dea1b9f5600bc329841b866f51fc1223af98bc75b8", ((1,2,1,4),(1,2,2,3),(1,2,3,4),(2,3,3,5),(2,5,1,3),(4,10,5,10))),
@@ -110,6 +116,8 @@ SCOPES = {
     "compare_numerals": "comparing written numbers from zero through ten using symbols, a marker story and true statements",
     "compare_three_digit": "comparing three-digit numerals and described hundreds, tens and ones, and identifying the decisive place",
     "kindergarten_story": "joining and separating within ten with unknown starts, changes or results, using dots, two-color story models and equations",
+    "decompose_whole": "finding two distinct pairs, constructing a two-color part-whole model and finding a missing part within ten",
+    "decimal_place": "writing decimal quantities from place-value names and identifying a hundredths digit's value",
     "number_line_move": "whole-number start and landing points and distances within 100, with steps of 1 through 12",
     "word_problem": "joining, separating and comparing stories within 20 with selected unknown starts, changes and differences",
     "make_ten_strategy": "splitting or grouping addends to make ten, selecting total-preserving strategies and checking related facts",
@@ -219,6 +227,9 @@ def mathematical_key(family: str, values: Parameters) -> str:
         canonical = tuple(sorted(sides))
     elif family == "row_array":
         canonical = tuple(sorted(values))
+    elif family == "decimal_place":
+        whole, numerator, denominator = values
+        canonical = (Fraction(whole) + Fraction(numerator, denominator),)
     elif family in ("compare_groups", "compare_numerals", "compare_three_digit", "kindergarten_story"):
         canonical = tuple(sorted(values))
     elif family in ("group_story", "group_unknown"):
@@ -285,6 +296,11 @@ def _raw_parameters(key: str) -> tuple[Parameters, ...]:
     if family == "kindergarten_story":
         return tuple((b, a) if (a * 7 + b * 11) % 2 else (a, b)
                      for a in range(11) for b in range(a, 11) if a + b <= 10)
+    if family == "decompose_whole":
+        return tuple((n,) for n in range(2, 11))
+    if family == "decimal_place":
+        return tuple((whole, numerator, denominator) for whole in range(7)
+                     for denominator in (100, 1000) for numerator in range(1, 50))
     if family == "compare_three_digit":
         pairs = ([(100*h + 10*t + u, 100*(h + 1) + 10*(9 - t) + 9 - u)
                   for h in range(1, 9) for t in (0, 3, 6, 9) for u in (0, 2, 5, 8)]
@@ -360,6 +376,8 @@ def _raw_parameters(key: str) -> tuple[Parameters, ...]:
             a_values, b_values, limit, operations = range(11, 100, 3), range(2, 90, 3), 100, (0, 1)
         elif key == "2.NBT.B.7":
             a_values, b_values, limit, operations = range(101, 900, 13), range(11, 500, 17), 1000, (0, 1)
+        elif key == "3.NBT.A.2":
+            a_values, b_values, limit, operations = range(0, 1001, 29), range(0, 1001, 31), 1000, (0, 1)
         elif family == "decimal":
             a_values, b_values, limit, operations = range(121, 9000, 157), range(14, 2000, 73), 10000, (0, 1)
         else:
@@ -476,6 +494,52 @@ def _entry(prompt: str, hint: str, labels: tuple[str, ...], answers: tuple[objec
 
 def _render(family: str, p: Parameters, stage: str, grade: int) -> Task:
     app = stage == "application"
+    if family == "decimal_place":
+        whole, numerator, denominator = p
+        places = 2 if denominator == 100 else 3
+        number = f"{whole}.{numerator:0{places}d}"
+        name = "hundredths" if denominator == 100 else "thousandths"
+        hint = "Use place-value positions and zeros as placeholders."
+        if stage == "retention":
+            digit = (numerator * (1000 // denominator) // 10) % 10
+            return Task.from_data({
+                "kind": "entry", "prompt": f"In {number}, what is the value of the digit in the hundredths place? Write a decimal.",
+                "hint": hint, "explanation": f"The digit {digit} in the hundredths place has value {digit}/100.",
+                "labels": ["digit value"], "answers": [f"0.{digit:02d}"], "answer_formats": ["decimal"],
+            })
+        prompt = (f"A trail sign lists {whole} and {numerator} {name} kilometers. Write this distance as a decimal."
+                  if app else f"Write {whole} and {numerator} {name} as a decimal.")
+        return Task.from_data({
+            "kind": "entry", "prompt": prompt, "hint": hint,
+            "explanation": f"{whole} plus {numerator}/{denominator} is {number}.",
+            "labels": ["decimal"], "answers": [number], "answer_formats": ["decimal"],
+        })
+    if family == "decompose_whole":
+        total, = p
+        hint = "Both parts together must make the whole. A part can be zero."
+        if stage == "independent":
+            return Task.from_data({
+                "kind": "entry",
+                "prompt": f"Split {total} counters into two parts in two different ways. Use two pairs that are not just reversed.",
+                "hint": hint, "explanation": f"Each pair must make {total}, and the pairs must be different.",
+                "labels": ["first way: part 1", "first way: part 2", "second way: part 1", "second way: part 2"],
+                "answers": ["0", str(total), "1", str(total - 1)],
+                "answer_formats": ["numeral"] * 4, "decomposition_total": total,
+            })
+        part = total // 2
+        if app:
+            return Task.from_data({
+                "kind": "tiles",
+                "prompt": f"Tony packs {total} eggs in two baskets. Paint {part} BLUE and the rest GOLD.",
+                "hint": hint, "explanation": f"{part} and {total - part} make {total}.",
+                "columns": 5, "rows": 2, "counts": [part, total - part],
+            })
+        return Task.from_data({
+            "kind": "entry", "prompt": "Find the missing part.",
+            "hint": hint, "explanation": f"{part} and {total - part} make {total}.",
+            "labels": [f"{total} = {part} + __"], "answers": [str(total - part)],
+            "answer_formats": ["numeral"],
+        })
     if family == "make_ten_strategy":
         if len(p) == 3:
             a, b, c = p

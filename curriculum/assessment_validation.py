@@ -7,6 +7,8 @@ import math
 import re
 from typing import TYPE_CHECKING
 
+from .course import numeric_value
+
 if TYPE_CHECKING:
     from .assessments import Assessment
 
@@ -48,8 +50,91 @@ def _validate_sort_groups(problem: Assessment) -> None:
         raise ValueError(f"Independent mathematics check failed: {problem.lesson_id}/{problem.stage}")
 
 
+def _validate_decompose_whole(problem: Assessment) -> None:
+    task = problem.task
+    total, = problem.parameters
+    valid = (problem.lesson_id == "K.OA.A.3" and 2 <= total <= 10
+             and problem.stage in ("independent", "application", "retention"))
+    if problem.stage == "independent":
+        match = re.fullmatch(
+            r"Split (\d+) counters into two parts in two different ways\. Use two pairs that are not just reversed\.",
+            task.prompt)
+        numbers = tuple(int(answer) for answer in task.answers if answer.isdigit())
+        valid = (valid and match is not None and int(match[1]) == total
+                 and task.kind == "entry" and task.decomposition_total == total
+                 and task.labels == ("first way: part 1", "first way: part 2",
+                                     "second way: part 1", "second way: part 2")
+                 and task.answer_formats == ("numeral",) * 4 and len(numbers) == 4
+                 and numbers[0] + numbers[1] == total and numbers[2] + numbers[3] == total
+                 and sorted(numbers[:2]) != sorted(numbers[2:]))
+    elif problem.stage == "application":
+        match = re.fullmatch(r"Tony packs (\d+) eggs in two baskets\. Paint (\d+) BLUE and the rest GOLD\.",
+                             task.prompt)
+        valid = (valid and match is not None and int(match[1]) == total and int(match[2]) <= total
+                 and task.kind == "tiles" and (task.columns, task.rows) == (5, 2)
+                 and task.counts == (int(match[2]), total - int(match[2]))
+                 and task.layout == "rectangle" and not task.dynamic_grid
+                 and not task.row_counts and not task.column_counts
+                 and not task.vertical_split and not task.blue_tens_rows)
+    else:
+        match = re.fullmatch(r"(\d+) = (\d+) \+ __", task.labels[0]) if len(task.labels) == 1 else None
+        valid = (valid and task.kind == "entry" and task.prompt == "Find the missing part."
+                 and match is not None and int(match[1]) == total
+                 and int(match[2]) <= total
+                 and task.answers == (str(total - int(match[2])),)
+                 and task.answer_formats == ("numeral",) and task.decomposition_total is None)
+    if task.kind == "entry":
+        valid = (valid and not task.one_to_one and not task.row_equation
+                 and not task.answer_denominators and not task.answer_multiples
+                 and not task.collection and not task.collection_groups)
+    if not valid:
+        raise ValueError(f"Independent mathematics check failed: {problem.lesson_id}/{problem.stage}")
+
+
+def _validate_decimal_place(problem: Assessment) -> None:
+    task = problem.task
+    whole, numerator, denominator = problem.parameters
+    answer = numeric_value(task.answers[0]) if len(task.answers) == 1 else None
+    valid = (problem.lesson_id == "5.NBT.A.3a" and 0 <= whole <= 6 and 1 <= numerator < denominator
+             and denominator in (100, 1000) and problem.stage in ("independent", "application", "retention")
+             and task.kind == "entry" and len(task.answers) == 1
+             and task.answer_formats == ("decimal",) and not task.answer_denominators
+             and not task.answer_multiples and not task.one_to_one and task.decomposition_total is None
+             and not task.row_equation and not task.collection and not task.collection_groups)
+    if problem.stage == "retention":
+        match = re.fullmatch(r"In (\d+\.\d{2,3}), what is the value of the digit in the hundredths place\? Write a decimal\.",
+                             task.prompt)
+        if match is None:
+            valid = False
+        else:
+            given = match[1]
+            digit = int(given.split(".")[1][1])
+            valid = (valid and Fraction(given) == whole + Fraction(numerator, denominator)
+                     and task.labels == ("digit value",) and answer == Fraction(digit, 100))
+    else:
+        pattern = (r"A trail sign lists (\d+) and (\d+) (hundredths|thousandths) kilometers\. Write this distance as a decimal\."
+                   if problem.stage == "application"
+                   else r"Write (\d+) and (\d+) (hundredths|thousandths) as a decimal\.")
+        match = re.fullmatch(pattern, task.prompt)
+        if match is None:
+            valid = False
+        else:
+            named_denominator = 100 if match[3] == "hundredths" else 1000
+            given = int(match[1]) + Fraction(int(match[2]), named_denominator)
+            valid = (valid and (int(match[1]), int(match[2]), named_denominator) == problem.parameters
+                     and task.labels == ("decimal",) and answer == given)
+    if not valid:
+        raise ValueError(f"Independent mathematics check failed: {problem.lesson_id}/{problem.stage}")
+
+
 def validate(problem: Assessment) -> None:
     task, p, family = problem.task, problem.parameters, problem.family
+    if family == "decimal_place":
+        _validate_decimal_place(problem)
+        return
+    if family == "decompose_whole":
+        _validate_decompose_whole(problem)
+        return
     if family == "make_ten_strategy":
         if len(p) == 3:
             a, b, c = p

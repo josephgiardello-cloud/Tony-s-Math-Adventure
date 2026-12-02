@@ -147,6 +147,121 @@ class BrowserLearningTests(unittest.TestCase):
         self.action("story_answer", question=self.game.story.question_id, answer=q.answer)
         self.assertEqual(self.game.learner.progress(ARRAY_SKILL).diagnostics[-1].status, "retest_correct")
 
+    def test_operation_diagnostic_recommendation_teaching_and_retest_survive_restart(self):
+        for index in range(50):
+            ws = self.game.open_course("1.NBT.C.4", "independent", new=index > 0)
+            op, a, b = ws.assessment.parameters
+            if a >= b and b:
+                break
+        else:
+            self.fail("No suitable operation form")
+        self.assertEqual(op, 0)
+        self.action("course_check", entry0=a-b)
+        self.assertEqual(self.game.course.operation_episode(ws.lesson).status, "probe")
+        self.action("recommend", grade=1)
+        probe_ws = self.game.workspace
+        self.assertNotEqual(probe_ws.assessment.mathematical_key, ws.assessment.mathematical_key)
+        _, a, b = probe_ws.assessment.parameters
+        self.action("course_check", entry0=a-b)
+        self.assertEqual(self.game.course.operation_episode(ws.lesson).status, "instruction")
+        self.game = BrowserGame(self.path)
+        self.action("recommend", grade=1)
+        self.assertEqual(self.game.workspace.stage, "teaching")
+        from web_views import lesson as lesson_view
+        self.assertIn("Adding combines amounts", lesson_view(self.game, self.game.workspace))
+        self.action("recommend", grade=1)
+        guided = self.game.workspace
+        self.assertEqual(guided.stage, "guided")
+        self.game.action(dict(fields_for(guided.task, witness(guided.task)),
+                              action=["course_check"], workspace=[guided.token]))
+        self.action("recommend", grade=1)
+        retest = self.game.workspace
+        self.assertEqual(retest.stage, "independent")
+        self.assertNotIn(retest.assessment.mathematical_key,
+                         {ws.assessment.mathematical_key, probe_ws.assessment.mathematical_key})
+        self.game.action(dict(fields_for(retest.task, witness(retest.task)),
+                              action=["course_check"], workspace=[retest.token]))
+        self.assertEqual(BrowserGame(self.path).course.operation_episode(ws.lesson).status, "transfer")
+        self.action("recommend", grade=1)
+        transfer = self.game.workspace
+        self.assertEqual(transfer.stage, "application")
+        self.game.action(dict(fields_for(transfer.task, witness(transfer.task)),
+                              action=["course_check"], workspace=[transfer.token]))
+        self.assertEqual(BrowserGame(self.path).course.operation_episode(ws.lesson).status, "transfer_complete")
+        from web_views import parent
+        self.assertIn("fresh other-context check was correct", parent(self.game, 1))
+
+    def test_operation_diagnostic_exhaustion_is_visible_in_browser_recommendation(self):
+        lesson = self.game.lessons["1.NBT.C.5"]
+        for _ in range(100):
+            instance = self.game.course.offer(lesson, "independent", new=True)
+            op, a, b = instance.parameters
+            if op == 1 or a >= b:
+                break
+        else:
+            self.fail("No suitable operation form")
+        response = Response(entries=[str(a-b if op == 0 else a+b)])
+        self.game.course.record(lesson, "independent", False, response, instance=instance)
+        with patch("course_progress.parameter_pool", return_value=()):
+            self.action("recommend", grade=1)
+        self.assertIn("No unseen diagnostic", self.game.message)
+        self.assertTrue(self.game.error)
+        self.assertIsNone(self.game.workspace.assessment)
+        self.assertEqual(BrowserGame(self.path).course.operation_episode(lesson).status, "unavailable")
+
+    def test_comparison_followup_teaches_place_value_in_browser(self):
+        ws = self.game.open_course("2.NBT.A.4", "independent")
+        for _ in range(100):
+            a, b = ws.assessment.parameters
+            if a != b:
+                break
+            ws = self.game.open_course("2.NBT.A.4", "independent", new=True)
+        else:
+            self.fail("No unequal comparison")
+        self.action("course_check", entry0=">" if a < b else "<")
+        self.action("recommend", grade=2)
+        ws = self.game.workspace
+        a, b = ws.assessment.parameters
+        self.action("course_check", entry0=">" if a < b else "<")
+        self.assertEqual(self.game.course.operation_episode(ws.lesson).pattern, "reverse_comparison")
+        self.game = BrowserGame(self.path)
+        self.action("recommend", grade=2)
+        from web_views import lesson as lesson_view
+        self.assertIn("check which person has more", lesson_view(self.game, self.game.workspace))
+        self.action("recommend", grade=2)
+        guided = self.game.workspace
+        self.game.action(dict(fields_for(guided.task, witness(guided.task)),
+                              action=["course_check"], workspace=[guided.token]))
+        self.action("recommend", grade=2)
+        retest = self.game.workspace
+        self.game.action(dict(fields_for(retest.task, witness(retest.task)),
+                              action=["course_check"], workspace=[retest.token]))
+        self.assertEqual(BrowserGame(self.path).course.operation_episode(ws.lesson).status, "transfer")
+        self.action("recommend", grade=2)
+        transfer = self.game.workspace
+        self.assertEqual(transfer.stage, "application")
+        wrong = Response(indices=[(transfer.task.answer[0] + 1) % len(transfer.task.cards)])
+        self.game.action(dict(fields_for(transfer.task, wrong),
+                              action=["course_check"], workspace=[transfer.token]))
+        self.assertEqual(BrowserGame(self.path).course.operation_episode(ws.lesson).status, "transfer_support")
+        self.game = BrowserGame(self.path)
+        self.action("recommend", grade=2)
+        guided = self.game.workspace
+        self.assertEqual(guided.stage, "guided")
+        self.game.action(dict(fields_for(guided.task, witness(guided.task)),
+                              action=["course_check"], workspace=[guided.token]))
+        self.action("recommend", grade=2)
+        retry = self.game.workspace
+        self.assertEqual(retry.stage, "application")
+        self.assertNotEqual(retry.assessment.mathematical_key, transfer.assessment.mathematical_key)
+        self.game.action(dict(fields_for(retry.task, witness(retry.task)),
+                              action=["course_check"], workspace=[retry.token]))
+        episode = BrowserGame(self.path).course.operation_episode(ws.lesson)
+        self.assertEqual(episode.status, "transfer_complete")
+        self.assertEqual([attempt.outcome for attempt in episode.transfers], ["incorrect", "correct"])
+        from web_views import parent
+        self.assertIn("Other-context first responses: 2", parent(self.game, 2))
+
     def test_three_digit_story_comparison_retry_records_possible_error(self):
         key = ma.skill_key(2, "Compare Three-Digit")
         with patch.object(ma.LearnerProfile, "select", return_value=ma.Selection(CATALOG[key], "Practice")):
@@ -257,6 +372,51 @@ class BrowserLearningTests(unittest.TestCase):
         self.action("course_check",entry0="0",entry1="7",entry2="3",entry3="4")
         self.assertTrue(ws.solved)
         self.assertTrue(self.game.course.evidence(ws.lesson,ws.stage).first_unaided)
+
+    def test_fresh_decomposition_accepts_different_pairs_and_a_tile_model(self):
+        ws = self.game.open_course("K.OA.A.3", "independent")
+        assert ws.assessment is not None
+        total, = ws.assessment.parameters
+        self.action("course_check", entry0="0", entry1=str(total),
+                    entry2=str(total), entry3="0")
+        self.assertFalse(ws.solved)
+        self.action("course_check", entry0=str(total), entry1="0",
+                    entry2=str(total - 1), entry3="1")
+        self.assertTrue(ws.solved)
+        self.assertFalse(self.game.course.evidence(ws.lesson, ws.stage).first_unaided)
+        model = self.game.open_course("K.OA.A.3", "application")
+        assert model.assessment is not None
+        self.assertNotEqual(ws.assessment.mathematical_key, model.assessment.mathematical_key)
+        self.assertIn("Gold / pattern 2", response_controls(model))
+        self.game.action(dict(fields_for(model.task, witness(model.task)),
+                              action=["course_check"], workspace=[model.token]))
+        self.assertTrue(model.solved)
+
+    def test_grade_three_place_value_fresh_application_and_retention(self):
+        seen = set()
+        for stage in ("independent", "application", "retention"):
+            ws = self.game.open_course("3.NBT.A.2", stage)
+            assert ws.assessment is not None
+            self.assertNotIn(ws.assessment.mathematical_key, seen)
+            seen.add(ws.assessment.mathematical_key)
+            if stage == "application":
+                self.assertIn("cart", ws.task.prompt)
+            self.game.action(dict(fields_for(ws.task, witness(ws.task)),
+                                  action=["course_check"], workspace=[ws.token]))
+            self.assertTrue(ws.solved)
+
+    def test_grade_five_decimal_place_forms_use_browser_decimal_fields(self):
+        seen = set()
+        for stage in ("independent", "application", "retention"):
+            ws = self.game.open_course("5.NBT.A.3a", stage)
+            assert ws.assessment is not None
+            self.assertNotIn(ws.assessment.mathematical_key, seen)
+            seen.add(ws.assessment.mathematical_key)
+            self.action("course_check", entry0="1/2")
+            self.assertFalse(ws.solved)
+            self.game.action(dict(fields_for(ws.task, witness(ws.task)),
+                                  action=["course_check"], workspace=[ws.token]))
+            self.assertTrue(ws.solved)
 
     def test_kindergarten_sorts_mixed_items_and_orders_groups(self):
         ws=self.game.open_course("K.MD.B.3","independent",authored=True)
@@ -752,7 +912,10 @@ class BrowserLearningTests(unittest.TestCase):
         progress=restored.learner.progress(ma.skill_key(0,s.question.skill))
         self.assertEqual(progress.questions,1)
         self.assertEqual(progress.independent_correct,0)
-        self.assertIn("First-attempt correct",render_page(restored,"/parent",{}))
+        html=render_page(restored,"/parent",{})
+        self.assertIn("First-attempt correct",html)
+        self.assertIn("Sample weight:",html)
+        self.assertIn("not a probability of mastery",html)
 
     def test_non_drag_block_and_fraction_models_preserve_values_and_assistance(self):
         self.game.start_story(1)

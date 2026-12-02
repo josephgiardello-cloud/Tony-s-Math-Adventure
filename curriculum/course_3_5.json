@@ -663,8 +663,8 @@
     "standards": [
       "3.NBT.A.2"
     ],
-    "title": "Add and subtract within 1",
-    "discover": "Add and subtract within 1. Begin with a concrete case, name the quantities and their relationship, then connect that reasoning to a second representation.",
+    "title": "Add and subtract within 1,000",
+    "discover": "Add and subtract within 1,000. Begin with a concrete case, name the quantities and their relationship, then connect that reasoning to a second representation.",
     "teaching": [
       "Align hundreds, tens, and ones; regroup ten of one place as one of the next place.",
       "Use place-value strategies or an algorithm for totals within 1,000, then estimate or use subtraction/addition to check."
@@ -718,7 +718,7 @@
         "435"
       ]
     },
-    "misconception": "Do not choose an operation from a keyword alone; identify the quantities and how they relate.",
+    "misconception": "When regrouping, ten of one place has the same value as one of the next place. Keep that value when adding or subtracting.",
     "support_note": "The game assesses finite in-game responses; it cannot fully assess unrestricted written explanations, learner-generated models, or open-ended proof."
   },
   {

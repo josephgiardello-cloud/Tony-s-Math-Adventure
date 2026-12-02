@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 import math_adventure as ma
 from curriculum.arithmetic import PREREQUISITES
-from learning import CATALOG, DAY, LearnerProfile, Selection, skill_key
+from learning import CATALOG, DAY, HISTORY_LIMIT, RECENT_LIMIT, LearnerProfile, Selection, skill_key
 from manipulatives import ArithmeticSpec
 
 
@@ -37,6 +37,79 @@ def observe(profile, key=GENERIC, *, correct=True, assisted=False, now: float = 
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_evidence_evaluation_keeps_repeats_assistance_and_small_samples_distinct(self):
+        learner = LearnerProfile()
+
+        def record(index, fact, *, correct=True, assisted=False, representation="pictures", structure="join"):
+            learner.record(GENERIC, str(index), timestamp=1000 + index, prompt=f"problem {index}",
+                           solution="2", explanation="count", difficulty=1, representation=representation,
+                           structure=structure, fingerprint=f"prompt-{index}", mathematical_key=f"{fact:064x}",
+                           assisted=assisted, retention=False, answer="2" if correct else "1",
+                           correct=correct, seconds=1, finished=True)
+
+        record(0, 1)
+        first = learner.progress(GENERIC).evaluate_evidence()
+        self.assertEqual((first.recent_distinct, first.recent_independent), (1, 1))
+        self.assertLess(first.confidence, .2)
+        self.assertFalse(learner.progress(GENERIC).demonstrated(CATALOG[GENERIC]))
+        record(1, 1, representation="equations")
+        record(2, 2, assisted=True, structure="separate")
+        evaluation = learner.progress(GENERIC).evaluate_evidence()
+        self.assertEqual((evaluation.recent_distinct, evaluation.recent_independent), (2, 1))
+        self.assertEqual(evaluation.representations, ("equations", "pictures"))
+        self.assertEqual(evaluation.structures, ("join",))
+        self.assertLess(evaluation.estimate, first.estimate)
+
+    def test_evidence_history_tracks_improvement_and_survives_restart(self):
+        learner = LearnerProfile()
+        for i in range(RECENT_LIMIT + 10):
+            learner.record(GENERIC, str(i), timestamp=1000 + i, prompt=f"problem {i}",
+                           solution="2", explanation="count", difficulty=1, representation="pictures",
+                           structure="join", fingerprint=f"prompt-{i}", mathematical_key=f"{i + 1:064x}",
+                           assisted=False, retention=False, answer="1" if i < 20 else "2", correct=i >= 20,
+                           seconds=1, finished=True)
+        progress = learner.progress(GENERIC)
+        evaluation = progress.evaluate_evidence()
+        self.assertEqual(len(progress.history), 10)
+        self.assertEqual((evaluation.earlier_distinct, evaluation.recent_distinct), (26, 8))
+        self.assertEqual((evaluation.earlier_independent, evaluation.recent_independent), (6, 8))
+        self.assertGreater(evaluation.estimate, .5)
+        restored = LearnerProfile.from_data(learner.to_data())
+        self.assertEqual(restored.progress(GENERIC).evaluate_evidence(), evaluation)
+        selection = restored.select(3, random.Random(1), 2000, [])
+        self.assertEqual(selection.evidence, restored.progress(selection.spec.key).evaluate_evidence())
+
+    def test_old_error_on_repeated_fact_does_not_permanently_override_recent_success(self):
+        learner = LearnerProfile()
+        for i in range(26):
+            fact = 1 if i in (0, 25) else i + 1
+            learner.record(GENERIC, str(i), timestamp=1000 + i, prompt=f"problem {i}",
+                           solution="2", explanation="count", difficulty=1, representation="pictures",
+                           structure="join", fingerprint=f"prompt-{i}", mathematical_key=f"{fact:064x}",
+                           assisted=False, retention=False, answer="1" if i == 0 else "2", correct=i != 0,
+                           seconds=1, finished=True)
+        evaluation = learner.progress(GENERIC).evaluate_evidence()
+        self.assertEqual(evaluation.earlier_distinct + evaluation.recent_distinct, 25)
+        self.assertEqual(evaluation.recent_independent, evaluation.recent_distinct)
+        self.assertEqual(evaluation.earlier_independent, evaluation.earlier_distinct)
+
+    def test_history_is_bounded_and_legacy_totals_are_not_invented(self):
+        learner = LearnerProfile()
+        for i in range(HISTORY_LIMIT + RECENT_LIMIT + 2):
+            learner.record(GENERIC, str(i), timestamp=1000 + i, prompt=f"problem {i}",
+                           solution="2", explanation="count", difficulty=1, representation="pictures",
+                           structure="join", fingerprint=f"prompt-{i}", mathematical_key=f"{i + 1:064x}",
+                           assisted=False, retention=False, answer="2", correct=True, seconds=1, finished=True)
+        progress = learner.progress(GENERIC)
+        self.assertEqual(len(progress.history), HISTORY_LIMIT)
+        self.assertEqual(progress.evaluate_evidence().unretained_questions, 2)
+        data = learner.to_data()
+        del data[GENERIC]["history"]
+        legacy = LearnerProfile.from_data(data).progress(GENERIC).evaluate_evidence()
+        self.assertEqual(legacy.unretained_questions, HISTORY_LIMIT + 2)
+        self.assertEqual(legacy.earlier_distinct, RECENT_LIMIT - 8)
+        self.assertEqual(legacy.recent_distinct, 8)
+
     def test_counting_pathway_uses_quantity_identity_and_representation_diversity(self):
         key = skill_key(0, "Count Objects")
         spec = CATALOG[key]
@@ -479,6 +552,27 @@ class EvidenceTests(unittest.TestCase):
 
 
 class SchedulingTests(unittest.TestCase):
+    def test_support_selection_considers_older_retained_evidence(self):
+        other = next(spec for spec in CATALOG.values()
+                     if spec.grade == 3 and spec.key != GENERIC and not spec.prerequisites)
+        learner = LearnerProfile()
+        for key in (GENERIC, other.key):
+            for i in range(30):
+                correct = i < 6 and key == GENERIC or 6 <= i < 28
+                learner.record(key, f"{key}-{i}", timestamp=1000 + i, prompt=f"problem {i}",
+                               solution="2", explanation="count", difficulty=1, representation="pictures",
+                               structure="join", fingerprint=f"prompt-{i}", mathematical_key=f"{i + 1:064x}",
+                               assisted=False, retention=False, answer="2" if correct else "1", correct=correct,
+                               seconds=1, finished=True)
+        for key in (GENERIC, other.key):
+            learner.progress(key).next_review = 5000
+        self.assertEqual(learner.progress(GENERIC).readiness, learner.progress(other.key).readiness)
+        with patch("learning.CATALOG", {GENERIC: CATALOG[GENERIC], other.key: other}):
+            selection = learner.select(3, random.Random(1), 2000, [])
+        self.assertEqual(selection.spec.key, other.key)
+        self.assertEqual(selection.evidence, learner.progress(other.key).evaluate_evidence())
+        self.assertIn("retained distinct", selection.reason)
+
     def test_due_review_beats_unseen_skills_and_still_allows_exploration(self):
         learner = LearnerProfile()
         for i in range(8):

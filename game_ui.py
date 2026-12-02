@@ -1070,7 +1070,8 @@ class Game:
                 self.interaction.open(lesson, STAGES.index(action.stage))
                 self.interaction.focus = next(i for i, item in enumerate(self.interaction.available) if item.id == lesson.id)
                 self.interaction.page = self.interaction.focus // 8
-                self.interaction.message = action.reason
+                if not self.interaction.error:
+                    self.interaction.message = action.reason
 
     def open_academy(self) -> None:
         if self.interaction is not None:
@@ -1693,6 +1694,11 @@ class Game:
             action.reason,
         ]
         if progress.attempts:
+            evaluation = progress.evaluate_evidence()
+            details.append(f"Selection evidence: {evaluation.recent_independent}/{evaluation.recent_distinct} recent, "
+                           f"{evaluation.earlier_independent}/{evaluation.earlier_distinct} earlier unaided distinct examples")
+            details.append(f"Sample weight {evaluation.confidence:.0%}, not mastery; "
+                           f"{evaluation.unretained_questions} older questions lack details")
             details.append(f"Average response: {progress.seconds / progress.attempts:.1f}s (not scored)")
         if row["trend"] is not None:
             details.append(f"Unaided first-try change: {row['trend']:+.0f} points (last 4 vs previous 4)")

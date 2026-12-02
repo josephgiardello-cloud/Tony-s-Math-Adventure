@@ -17,6 +17,8 @@ from diagnostics import ARRAY_SIGNAL, ARRAY_SKILL, DIAGNOSTIC_LIMIT, DiagnosticE
 
 DAY = 86400
 RECENT_LIMIT = 24
+HISTORY_LIMIT = 128
+EVALUATION_RECENT = 8
 REVIEW_DAYS = (1, 3, 7, 14, 30)
 JSONValue: TypeAlias = Union[dict[str, "JSONValue"], list["JSONValue"], str, int, float, bool, None]
 MISCONCEPTIONS = {
@@ -193,6 +195,20 @@ class Evidence:
         return bool(self.responses and self.responses[0].correct and not self.assisted)
 
 
+@dataclass(frozen=True)
+class EvidenceEvaluation:
+    earlier_distinct: int
+    earlier_independent: int
+    recent_distinct: int
+    recent_independent: int
+    unretained_questions: int
+    representations: tuple[str, ...]
+    structures: tuple[str, ...]
+    delayed_successes: int
+    confidence: float
+    estimate: float | None
+
+
 @dataclass
 class SkillProgress:
     questions: int = 0
@@ -208,14 +224,16 @@ class SkillProgress:
     review_stage: int = 0
     errors: dict[str, int] = field(default_factory=lambda: dict[str, int]())
     recent: list[Evidence] = field(default_factory=lambda: list[Evidence]())
+    history: list[Evidence] = field(default_factory=lambda: list[Evidence]())
     diagnostics: list[DiagnosticEpisode] = field(default_factory=lambda: list[DiagnosticEpisode]())
 
-    @property
-    def distinct_recent(self) -> list[Evidence]:
+    @classmethod
+    def _distinct(cls, observations: list[Evidence], *, latest_order: bool = False,
+                  recent_ids: set[str] | None = None) -> list[Evidence]:
         groups: list[list[Evidence]] = []
-        for evidence in self.recent:
+        for evidence in observations:
             matches = [i for i, group in enumerate(groups) if any(
-                self._same_question(item, evidence.fingerprint, evidence.mathematical_key) for item in group)]
+                cls._same_question(item, evidence.fingerprint, evidence.mathematical_key) for item in group)]
             if not matches:
                 groups.append([evidence])
                 continue
@@ -223,7 +241,43 @@ class SkillProgress:
             for index in reversed(matches[1:]):
                 group.extend(groups.pop(index))
             group.append(evidence)
-        return [next((item for item in group if not item.independent), group[0]) for group in groups]
+            if latest_order:
+                groups.append(groups.pop(matches[0]))
+        result: list[Evidence] = []
+        for group in groups:
+            recent_group = [item for item in group if recent_ids is not None and item.question_id in recent_ids]
+            eligible = recent_group or group
+            result.append(next((item for item in eligible if not item.independent), eligible[0]))
+        return result
+
+    @property
+    def distinct_recent(self) -> list[Evidence]:
+        return self._distinct(self.recent)
+
+    def evaluate_evidence(self) -> EvidenceEvaluation:
+        retained = self.history + self.recent
+        distinct = self._distinct(retained, latest_order=True,
+                                  recent_ids={item.question_id for item in self.recent})
+        earlier, recent = distinct[:-EVALUATION_RECENT], distinct[-EVALUATION_RECENT:]
+        earlier_success = sum(item.independent for item in earlier)
+        recent_success = sum(item.independent for item in recent)
+        count = len(distinct)
+        confidence = count / (count + 5)
+        estimate = None
+        if count:
+            earlier_rate = (earlier_success + 1) / (len(earlier) + 2)
+            recent_rate = (recent_success + 1) / (len(recent) + 2)
+            earlier_weight = len(earlier) / (len(earlier) + 5)
+            recent_weight = 2 * len(recent) / (len(recent) + 5)
+            weighted = (earlier_weight * earlier_rate + recent_weight * recent_rate) / (
+                earlier_weight + recent_weight)
+            estimate = .5 + confidence * (weighted - .5)
+        return EvidenceEvaluation(
+            len(earlier), earlier_success, len(recent), recent_success,
+            self.questions - len(retained),
+            tuple(sorted({item.representation for item in retained if item.independent and item.representation})),
+            tuple(sorted({item.structure for item in retained if item.independent and item.structure})),
+            sum(item.retention and item.independent for item in retained), confidence, estimate)
 
     @staticmethod
     def _same_question(evidence: Evidence, fingerprint: str, mathematical_key: str) -> bool:
@@ -300,6 +354,7 @@ class Selection:
     reason: str
     representation: str | None = None
     excluded_mathematical_keys: tuple[str, ...] = ()
+    evidence: EvidenceEvaluation | None = None
 
 
 class SkillReport(TypedDict):
@@ -341,18 +396,20 @@ class LearnerProfile:
             chosen = min(due, key=lambda s: self.progress(s.key).next_review)
             reason = "Delayed review" if self.progress(chosen.key).is_retention(chosen, now) else "Revisit"
         elif weak and (total % 3 != 2 or not unseen):
-            chosen = min(weak, key=lambda s: self.progress(s.key).readiness or 0.0)
-            reason = "Supported practice"
+            chosen = min(weak, key=lambda s: self.progress(s.key).evaluate_evidence().estimate or 0.0)
+            reason = "Supported practice, using retained distinct examples"
         elif unseen:
             chosen, reason = rng.choice(unseen), "Explore a new skill"
         else:
             chosen = min(available, key=lambda s: (
-                self.progress(s.key).readiness or 0.0, self.progress(s.key).recent[-1].timestamp))
-            reason = "Build confidence"
+                self.progress(s.key).evaluate_evidence().estimate or 0.0,
+                self.progress(s.key).recent[-1].timestamp))
+            reason = "Build confidence, using retained distinct examples"
         foundation = self.prerequisite_for(chosen)
         if foundation is not None and foundation.key not in recent[-3:]:
-            return Selection(foundation, f"Foundation for {chosen.name}")
-        return Selection(chosen, reason)
+            return Selection(foundation, f"Foundation for {chosen.name}",
+                             evidence=self.progress(foundation.key).evaluate_evidence())
+        return Selection(chosen, reason, evidence=self.progress(chosen.key).evaluate_evidence())
 
     def prerequisite_for(self, spec: SkillSpec) -> SkillSpec | None:
         foundation = spec
@@ -385,6 +442,8 @@ class LearnerProfile:
         _mathematical_key(mathematical_key)
         evidence = next((e for e in progress.recent if e.question_id == question_id), None)
         first = evidence is None
+        if first and any(item.question_id == question_id for item in progress.history):
+            raise ValueError("question has already been recorded in history")
         repeated = first and progress.has_seen(fingerprint, mathematical_key)
         episode = progress.diagnostics[-1] if progress.diagnostics else None
         if diagnostic_phase and (not first or key != ARRAY_SKILL or episode is None
@@ -399,7 +458,9 @@ class LearnerProfile:
             evidence = Evidence(question_id, timestamp, prompt, solution, explanation, difficulty,
                                 representation, structure, assisted, retention, fingerprint, mathematical_key)
             progress.recent.append(evidence)
-            del progress.recent[:-RECENT_LIMIT]
+            if len(progress.recent) > RECENT_LIMIT:
+                progress.history.append(progress.recent.pop(0))
+                del progress.history[:-HISTORY_LIMIT]
             progress.questions += 1
             progress.first_correct += int(correct)
             progress.independent_correct += int(correct and not assisted)
@@ -542,53 +603,57 @@ class LearnerProfile:
             progress.diagnostics = [DiagnosticEpisode.from_data(item) for item in diagnostics]
             if any(item.status in ("probe", "instruction", "retest") for item in progress.diagnostics[:-1]):
                 raise ValueError("Only the latest diagnostic may be active")
-            recent = raw.get("recent")
-            if not isinstance(recent, list) or len(recent) > RECENT_LIMIT:
-                raise ValueError("invalid recent evidence")
-            for item in recent:
-                if not isinstance(item, dict):
-                    raise ValueError("invalid question evidence")
-                difficulty = item.get("difficulty")
-                if type(difficulty) is not int or not 1 <= difficulty <= CATALOG[key].max_difficulty:
-                    raise ValueError("invalid question difficulty")
-                assisted, retention = item.get("assisted"), item.get("retention")
-                if type(assisted) is not bool or type(retention) is not bool:
-                    raise ValueError("invalid evidence flags")
-                timestamp = _number(item.get("timestamp"))
-                if timestamp > 253402300799:
-                    raise ValueError("evidence date is out of range")
-                evidence = Evidence(question_id=_text(item.get("question_id")), timestamp=timestamp,
-                                    prompt=_text(item.get("prompt")), solution=_text(item.get("solution")),
-                                    explanation=_text(item.get("explanation")),
-                                    representation=_text(item.get("representation")),
-                                    structure=_text(item.get("structure")),
-                                    fingerprint=_text(item.get("fingerprint")),
-                                    mathematical_key=_mathematical_key(item.get("mathematical_key", "")),
-                                    difficulty=difficulty, assisted=assisted, retention=retention)
-                responses = item.get("responses")
-                if not isinstance(responses, list) or not 1 <= len(responses) <= 2:
-                    raise ValueError("invalid response list")
-                for response in responses:
-                    if not isinstance(response, dict) or type(response.get("correct")) is not bool:
-                        raise ValueError("invalid response")
-                    category = _text(response.get("misconception"))
-                    if category and category not in MISCONCEPTIONS:
-                        raise ValueError("invalid misconception")
-                    correct = response.get("correct")
-                    if not isinstance(correct, bool):
-                        raise ValueError("invalid response result")
-                    evidence.responses.append(Response(_text(response.get("answer")), correct,
-                                                       _number(response.get("seconds")), category))
-                if len(evidence.responses) == 2 and evidence.responses[0].correct:
-                    raise ValueError("attempt after a correct response")
-                progress.recent.append(evidence)
-            if len({e.question_id for e in progress.recent}) != len(progress.recent):
+            for name, limit in (("history", HISTORY_LIMIT), ("recent", RECENT_LIMIT)):
+                items = raw.get(name, [] if name == "history" else None)
+                if not isinstance(items, list) or len(items) > limit:
+                    raise ValueError(f"invalid {name} evidence")
+                destination = progress.history if name == "history" else progress.recent
+                for item in items:
+                    if not isinstance(item, dict):
+                        raise ValueError("invalid question evidence")
+                    difficulty = item.get("difficulty")
+                    if type(difficulty) is not int or not 1 <= difficulty <= CATALOG[key].max_difficulty:
+                        raise ValueError("invalid question difficulty")
+                    assisted, retention = item.get("assisted"), item.get("retention")
+                    if type(assisted) is not bool or type(retention) is not bool:
+                        raise ValueError("invalid evidence flags")
+                    timestamp = _number(item.get("timestamp"))
+                    if timestamp > 253402300799:
+                        raise ValueError("evidence date is out of range")
+                    evidence = Evidence(question_id=_text(item.get("question_id")), timestamp=timestamp,
+                                        prompt=_text(item.get("prompt")), solution=_text(item.get("solution")),
+                                        explanation=_text(item.get("explanation")),
+                                        representation=_text(item.get("representation")),
+                                        structure=_text(item.get("structure")),
+                                        fingerprint=_text(item.get("fingerprint")),
+                                        mathematical_key=_mathematical_key(item.get("mathematical_key", "")),
+                                        difficulty=difficulty, assisted=assisted, retention=retention)
+                    responses = item.get("responses")
+                    if not isinstance(responses, list) or not 1 <= len(responses) <= 2:
+                        raise ValueError("invalid response list")
+                    for response in responses:
+                        if not isinstance(response, dict) or type(response.get("correct")) is not bool:
+                            raise ValueError("invalid response")
+                        category = _text(response.get("misconception"))
+                        if category and category not in MISCONCEPTIONS:
+                            raise ValueError("invalid misconception")
+                        correct = response.get("correct")
+                        if not isinstance(correct, bool):
+                            raise ValueError("invalid response result")
+                        evidence.responses.append(Response(_text(response.get("answer")), correct,
+                                                           _number(response.get("seconds")), category))
+                    if len(evidence.responses) == 2 and evidence.responses[0].correct:
+                        raise ValueError("attempt after a correct response")
+                    destination.append(evidence)
+            retained = progress.history + progress.recent
+            if len({e.question_id for e in retained}) != len(retained):
                 raise ValueError("duplicate question evidence")
             if (len(progress.recent) != min(RECENT_LIMIT, progress.questions) or
-                    sum(len(e.responses) for e in progress.recent) > progress.attempts or
-                    sum(e.responses[0].correct for e in progress.recent) > progress.first_correct or
-                    sum(e.independent for e in progress.recent) > progress.independent_correct or
-                    sum(r.seconds for e in progress.recent for r in e.responses) > progress.seconds + .001):
+                    len(retained) > progress.questions or
+                    sum(len(e.responses) for e in retained) > progress.attempts or
+                    sum(e.responses[0].correct for e in retained) > progress.first_correct or
+                    sum(e.independent for e in retained) > progress.independent_correct or
+                    sum(r.seconds for e in retained for r in e.responses) > progress.seconds + .001):
                 raise ValueError("evidence exceeds saved totals")
             skills[key] = progress
         return cls(skills)

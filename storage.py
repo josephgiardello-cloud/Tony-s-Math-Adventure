@@ -14,7 +14,7 @@ from expeditions import ExpeditionProgress
 from course_progress import CourseProgress
 from accessibility import AccessibilitySettings
 
-SCHEMA_VERSION = 9
+SCHEMA_VERSION = 15
 
 
 class SaveError(Exception):

@@ -14,10 +14,10 @@ from course_progress import CourseProgress, StageEvidence
 from curriculum.course import CourseLesson, TASK_STAGES
 from curriculum.core import multiplication_identity
 from curriculum.extension_scope import ALGEBRA_I
-from diagnostics import ARRAY_LESSON, ARRAY_SKILL
+from diagnostics import ARRAY_LESSON, ARRAY_SKILL, diagnostic_text
 from learner_evidence import LearnerEvidence, evidence_for_objective
 from learning import CATALOG, LearnerProfile, Selection, SkillProgress, SkillSpec
-from learning_graph import learning_graph
+from learning_graph import FOUNDATIONAL_PATHWAY_OBJECTIVES, learning_graph
 
 
 @lru_cache(maxsize=1)
@@ -97,6 +97,18 @@ class LearnerIntelligence:
     def _lesson_action(self, lesson: CourseLesson, now: float) -> LearningAction:
         def action(stage: str, reason: str) -> LearningAction:
             return LearningAction("academy", lesson.grade, reason, lesson.id, stage)
+        diagnostic = self._operation_action(lesson)
+        if diagnostic is not None:
+            return diagnostic
+        if (lesson.id in FOUNDATIONAL_PATHWAY_OBJECTIVES
+                and not (current_unaided(self.academy.evidence(lesson, "independent"))
+                         and current_unaided(self.academy.evidence(lesson, "application")))):
+            for key in learning_graph().objective_prerequisites.get(lesson.id, ()):
+                prerequisite = self.lessons[key]
+                if not (current_unaided(self.academy.evidence(prerequisite, "independent"))
+                        and current_unaided(self.academy.evidence(prerequisite, "application"))):
+                    foundation = self._lesson_action(prerequisite, now)
+                    return replace(foundation, reason=f"Foundation for {lesson.id}: {foundation.reason}")
         if self._support(lesson):
             for key in learning_graph().objective_prerequisites.get(lesson.id, ()):
                 prerequisite = self.lessons.get(key)
@@ -137,6 +149,19 @@ class LearnerIntelligence:
                                   skill_key=key)
         return action("retention", "Both checks are recorded. Optional practice is available; only a due review counts as delayed.")
 
+    def _operation_action(self, lesson: CourseLesson) -> LearningAction | None:
+        episode = self.academy.operation_episode(lesson)
+        if episode is None or episode.status not in ("probe", "instruction", "retest", "transfer",
+                                                      "transfer_support", "transfer_unavailable"):
+            return None
+        if episode.status == "instruction":
+            stage = "guided" if episode.teaching_at else "teaching"
+        elif episode.status in ("transfer_support", "transfer_unavailable"):
+            stage = "guided"
+        else:
+            stage = episode.transfer_stage if episode.status == "transfer" else episode.stage
+        return LearningAction("academy", lesson.grade, diagnostic_text(episode), lesson.id, stage)
+
     def for_skill(self, key: str, now: float) -> LearningAction:
         self._time(now)
         self._sync_array_followup()
@@ -149,6 +174,11 @@ class LearnerIntelligence:
                                       "this is not a diagnosis.", ARRAY_LESSON, stage, key)
             if episode is not None and episode.status == "retest":
                 return LearningAction("story", 2, "Try a fresh array after guided practice.", skill_key=key)
+        lessons = self.linked(key)
+        for lesson in lessons:
+            action = self._operation_action(lesson)
+            if action is not None:
+                return action
         spec = CATALOG[key]
         progress = self.story.skills.get(key)
         if progress is not None and progress.needs_support:
@@ -160,7 +190,6 @@ class LearnerIntelligence:
                     return replace(action, reason=f"Foundation for {spec.name}: {action.reason}", skill_key=foundation.key)
                 return LearningAction("story", foundation.grade, f"Revisit the foundation for {spec.name}.",
                                       skill_key=foundation.key)
-        lessons = self.linked(key)
         for lesson in lessons:
             if (self._support(lesson) or self.academy.retention_due(lesson, now)
                     or any(self._needs_fresh_confirmation(lesson, stage) for stage in ("independent", "application"))):
@@ -189,6 +218,10 @@ class LearnerIntelligence:
                    if lesson.grade == grade and lesson.track == track]
         if not lessons:
             raise ValueError("Unknown instructional grade or route")
+        for lesson in lessons:
+            diagnostic = self._operation_action(lesson)
+            if diagnostic is not None:
+                return diagnostic
         if track == "algebra":
             order = {key: i for i, key in enumerate(dict.fromkeys(
                 standard for unit in ALGEBRA_I for standard in unit.standards))}
@@ -270,6 +303,9 @@ class LearnerIntelligence:
     def reward_targets(self) -> tuple[str, ...]:
         result: list[str] = []
         for lesson in self.core:
+            episode = self.academy.operation_episode(lesson)
+            if episode is not None and episode.status in ("transfer", "transfer_support", "transfer_unavailable"):
+                continue
             if self._support(lesson):
                 continue
             independent, application, retention = (
