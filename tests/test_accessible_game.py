@@ -23,9 +23,9 @@ from curriculum.quality import witness
 from learning import CATALOG
 from manipulatives import BaseTenSpec, FractionStrip, FractionStripSpec
 import math_adventure as ma
-from storage import SaveStore, new_save, validate_save
+from storage import SaveError, SaveStore, new_save, validate_save
 from web_game import BrowserGame, BrowserServer
-from web_views import plot_preview, render_page, response_controls
+from web_views import plot_preview, render_page, response_controls, story
 
 
 def fields_for(task, response):
@@ -104,6 +104,11 @@ class BrowserLearningTests(unittest.TestCase):
         if self.game.workspace:
             fields.setdefault("workspace",[self.game.workspace.token])
         return self.game.action(fields)
+
+    def test_story_progress_uses_the_selected_route_length(self):
+        for location, length in ((None, 6), ("0:1", 10)):
+            self.game.story = ma.MathSession(grade=0, seed=2, location_id=location)
+            self.assertIn(f"Chapter progress: 0 of {length}.", story(self.game))
 
     def test_every_authored_response_mode_is_constructible_and_uses_same_grader(self):
         seen=set()
@@ -666,6 +671,48 @@ class BrowserLearningTests(unittest.TestCase):
         self.assertEqual(self.game.profile_id, "default")
         self.assertEqual(SaveStore(self.path).load()["stars"], 99)
 
+    def test_clear_results_preserves_identity_preferences_and_other_players(self):
+        identifier = self.game.classroom.create("Reader")
+        self.game.start_story(0)
+        story_session = self.game.story
+        self.action("story_answer", question=story_session.question_id, answer=story_session.question.answer)
+        ws = self.game.open_course("K.OA.A.1", "guided", authored=True)
+        self.game.action(dict(fields_for(ws.task, witness(ws.task)), action=["course_check"], workspace=[ws.token]))
+        self.assertTrue(self.game.learner.skills)
+        self.assertTrue(self.game.course.records)
+        self.game.saved["stars"] = 12
+        self.game.settings = AccessibilitySettings(text_scale=2)
+        self.game.persist()
+        other_store, other, _ = self.game.classroom.load(identifier)
+        other["stars"] = 7
+        other_store.write(other)
+        self.game.clear_profile_results(identifier)
+        _, cleared, name = self.game.classroom.load(identifier)
+        self.assertEqual((name, cleared["stars"]), ("Reader", 0))
+        self.assertEqual(self.game.saved["stars"], 12)
+        old_context = self.game.profile_context
+        self.game.story = ma.MathSession(grade=0, seed=3)
+        self.game.clear_profile_results("default")
+        self.assertEqual(self.game.saved["stars"], 0)
+        self.assertEqual(self.game.settings.text_scale, 2)
+        self.assertFalse(self.game.learner.skills)
+        self.assertFalse(self.game.course.records)
+        self.assertFalse(self.game.expeditions.skills)
+        self.assertIsNone(self.game.story)
+        self.assertIsNone(self.game.workspace)
+        self.assertNotEqual(self.game.profile_context, old_context)
+        self.assertEqual(SaveStore(self.path).load()["stars"], 0)
+        self.assertTrue(self.game.store.backup.exists())
+
+    def test_clear_active_results_rejects_stale_saves(self):
+        other = SaveStore(self.path)
+        data = other.load()
+        data["stars"] = 99
+        other.write(data)
+        with self.assertRaises(SaveError):
+            self.game.clear_profile_results("default")
+        self.assertEqual(SaveStore(self.path).load()["stars"], 99)
+
 
 class BrowserHTTPTests(unittest.TestCase):
     def setUp(self):
@@ -780,6 +827,28 @@ class BrowserHTTPTests(unittest.TestCase):
         self.assertEqual(self.request("GET", "/parent", headers={"Cookie":learner_cookie})[0], 200)
         self.assertEqual(self.request("POST", "/security",
             {"action":"recover","code":self.recovery,"password":"new password 789","confirm":"new password 789"}, headers)[0], 400)
+
+    def test_clear_results_requires_teacher_and_confirmation_and_locks_active_learner(self):
+        game = self.server.game
+        game.saved["stars"] = 9
+        game.persist()
+        context = game.profile_context
+        headers = {"Cookie":self.cookie,"Origin":f"http://127.0.0.1:{self.port}",
+                   "Content-Type":"application/x-www-form-urlencoded"}
+        fields = {"action":"clear_results","profile":"default","confirm":"RESET","profile_context":context}
+        self.assertEqual(self.request("POST", "/security", fields, headers)[0], 400)
+        status, response, _ = self.request("POST", "/security",
+            {"action":"teacher_login","password":"test password 123"}, headers)
+        self.assertEqual(status, 303)
+        headers["Cookie"] += "; " + response["Set-Cookie"].split(";")[0]
+        self.assertEqual(self.request("POST", "/security", dict(fields, confirm="no"), headers)[0], 400)
+        self.assertEqual(SaveStore(game.store.path).load()["stars"], 9)
+        self.assertEqual(self.request("POST", "/security", fields, headers)[0], 303)
+        self.assertEqual(SaveStore(game.store.path).load()["stars"], 0)
+        self.assertEqual(self.request("GET", "/parent", headers={"Cookie":self.cookie})[0], 303)
+        self.assertNotEqual(game.profile_context, context)
+        self.assertTrue(self.server.security.verify_pin("default", "123456"))
+        self.assertEqual(self.request("POST", "/security", fields, headers)[0], 400)
 
     def test_failed_pin_attempts_are_temporarily_limited(self):
         headers = {"Cookie":self.launch_cookie,"Origin":f"http://127.0.0.1:{self.port}",

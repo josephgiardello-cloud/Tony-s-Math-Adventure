@@ -48,13 +48,13 @@ class ExpeditionProgressTests(unittest.TestCase):
 
 
 class ExpeditionStoryTests(unittest.TestCase):
-    def test_every_location_has_a_distinct_six_step_story_without_changing_the_base_world(self):
+    def test_every_location_has_a_distinct_ten_step_story_without_changing_the_base_world(self):
         self.assertEqual(len(LOCATIONS), 27)
         self.assertEqual(len({loc.collectible for loc in LOCATIONS}), 27)
         for location in LOCATIONS:
             with self.subTest(location=location.key):
                 base = dict(ma.WORLDS[location.grade])
-                self.assertEqual(len(location.beats), ma.QUESTIONS_PER_CHAPTER)
+                self.assertEqual(len(location.beats), ma.QUESTIONS_PER_EXPEDITION)
                 self.assertLessEqual(len(location.intro), 160)
                 self.assertLessEqual(len(location.finale), 160)
                 self.assertTrue(all(0 < len(beat) <= 120 for beat in location.beats))
@@ -62,15 +62,18 @@ class ExpeditionStoryTests(unittest.TestCase):
                 self.assertEqual(session.title, location.name)
                 self.assertEqual(session.story_line, location.intro)
                 self.assertEqual(session.world["id"], base["id"])
-                for beat in location.beats:
+                for index, beat in enumerate(location.beats):
                     self.assertEqual(session.submit(session.question.answer), "correct")
                     self.assertEqual(session.story_line, beat)
+                    self.assertEqual(session.chapter_complete, index == 9)
                     if not session.chapter_complete:
                         session.next_question()
                 self.assertEqual(session.world["finale"], location.finale)
+                self.assertEqual(session.chapter_rating, 3)
                 self.assertEqual(ma.WORLDS[location.grade], base)
                 session.set_grade((location.grade + 1) % 9)
                 self.assertIsNone(session.location)
+                self.assertEqual(session.chapter_length, ma.QUESTIONS_PER_CHAPTER)
                 self.assertEqual(session.title, ma.WORLDS[session.grade]["name"])
         for grade in range(9):
             self.assertEqual([loc.required for loc in LOCATIONS if loc.grade == grade], [1, 2, 3])
@@ -79,6 +82,15 @@ class ExpeditionStoryTests(unittest.TestCase):
         for key in ("missing", "1:1"):
             with self.assertRaises(ValueError):
                 ma.MathSession(grade=0, seed=2, location_id=key)
+
+    def test_rating_scales_with_the_selected_story_length(self):
+        for location, three_star, two_star in ((None, 15, 9), ("0:1", 25, 15)):
+            session = ma.MathSession(grade=0, seed=2, location_id=location)
+            for stars, rating in ((three_star, 3), (three_star - 1, 2),
+                                  (two_star, 2), (two_star - 1, 1)):
+                with self.subTest(location=location, stars=stars):
+                    session.chapter_stars = stars
+                    self.assertEqual(session.chapter_rating, rating)
 
 
 if __name__ == "__main__":

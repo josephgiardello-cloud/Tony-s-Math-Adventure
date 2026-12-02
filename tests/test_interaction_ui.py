@@ -1,5 +1,6 @@
 import os
 import random
+from dataclasses import replace
 from pathlib import Path
 import tempfile
 import unittest
@@ -14,9 +15,10 @@ from expeditions import LOCATION_BY_KEY, ExpeditionProgress
 from interaction_ui import BaseTenTool
 from learning import CATALOG, LearnerProfile, Selection, skill_key
 from lesson_ui import PlaceValueLessonTool
+from players_ui import PlayersTool
 from lessons import ArithmeticLesson
 from manipulatives import BaseTenBoard, BaseTenSpec, FractionStrip, FractionStripBoard, FractionStripSpec
-from storage import SaveStore, new_save
+from storage import SaveError, SaveStore, new_save
 from course_progress import CourseProgress
 from course_ui import CourseTool
 
@@ -32,6 +34,19 @@ class BaseTenInteractionTests(unittest.TestCase):
 
     def tool(self, spec: BaseTenSpec = BaseTenSpec(tens=1, ones=4, maximum=99)):
         return BaseTenTool(BaseTenBoard(spec), lambda size: pygame.font.Font(None, size), "Build a number.")
+
+    def test_tool_text_fits_long_words_in_a_small_area(self):
+        tool = self.tool()
+        area = pygame.Rect(10, 20, 120, 70)
+        drawn = []
+
+        class CaptureSurface:
+            def blit(self, image, position):
+                drawn.append(image.get_rect(topleft=position))
+
+        tool.text(CaptureSurface(), "extraordinaryunbrokenmathematicalword " * 3, area, 28)
+        self.assertTrue(drawn)
+        self.assertTrue(all(area.contains(rect) for rect in drawn))
 
     def test_dragging_trades_only_on_release_and_never_loses_value(self):
         for spec, large, small, remainder in ((BaseTenSpec(tens=1, ones=4, maximum=99), 10, 1, 4),
@@ -241,6 +256,69 @@ class GuidedGameIntegrationTests(unittest.TestCase):
         self.game.go("play")
         self.game.fade = 0
 
+    def test_generated_story_text_fits_its_gameplay_areas(self):
+        text = game_ui.TEXT
+        for spec in CATALOG.values():
+            for seed in range(3):
+                q = ma.generate_question(spec.grade, random.Random(seed), skill=spec.name)
+                for content, sizes, width, height in (
+                    (q.prompt, (64, 58, 52, 46, 40), 1090, 150),
+                    (q.explanation, (40, 36, 32, 28), 570, 110),
+                    *((choice, (66,), 360, 130) for choice in q.choices),
+                ):
+                    size, lines = text.fit(content, sizes, width, height)
+                    with self.subTest(skill=spec.name, seed=seed, content=content):
+                        self.assertEqual("".join(lines).replace(" ", ""), "".join(content.split()))
+                        self.assertTrue(all(text.width(line, size) <= width for line in lines))
+                        actual_height = ((len(lines) - 1) * int(size * 1.18) +
+                                         max((text.render(line, size).get_height() for line in lines), default=0))
+                        self.assertLessEqual(actual_height, height)
+
+    def test_long_feedback_is_not_cut_off_and_stays_inside_its_text_area(self):
+        game = self.game
+        content = ("A long explanation shows each step and keeps every important detail visible. " * 5
+                   + "extraordinaryunbrokenmathematicalword" * 3)
+        game.session.question = replace(game.session.question, explanation=content)
+        game.feedback = "wrong"
+        area = pygame.Rect(730, 428, 1110, 252)
+        drawn = []
+        original = game_ui.blit_text
+
+        def capture(surface, text, size, color, pos, **kwargs):
+            rect = original(surface, text, size, color, pos, **kwargs)
+            if color == game_ui.INK:
+                drawn.append((text, rect))
+            return rect
+
+        with patch.object(game_ui, "blit_text", side_effect=capture):
+            game.draw_feedback(pygame.Surface((1920, 1080)), area)
+        self.assertEqual("".join(line for line, _ in drawn).replace(" ", ""), "".join(content.split()))
+        bounds = pygame.Rect(area.x + 200, area.y + 112, area.right - 340 - (area.x + 200), 110)
+        self.assertTrue(all(bounds.contains(rect) for _, rect in drawn))
+
+    def test_sampled_diagram_labels_fit_their_clipped_panels(self):
+        area = pygame.Rect(730, 428, 1110, 252)
+        surface = pygame.Surface((1920, 1080))
+        original = game_ui.blit_text
+        drawn = []
+
+        def capture(*args, **kwargs):
+            rect = original(*args, **kwargs)
+            drawn.append((args[1], rect))
+            return rect
+
+        with patch.object(game_ui, "blit_text", side_effect=capture):
+            for spec in CATALOG.values():
+                for seed in range(3):
+                    q = ma.generate_question(spec.grade, random.Random(seed), skill=spec.name)
+                    if not q.visual:
+                        continue
+                    drawn.clear()
+                    game_ui.draw_visual(surface, area, q.visual, ma.WORLDS[spec.grade]["accent"])
+                    for label, rect in drawn:
+                        with self.subTest(skill=spec.name, seed=seed, label=label):
+                            self.assertTrue(area.contains(rect), f"{rect} outside {area}")
+
     def test_academy_routes_text_events_and_local_evidence_without_changing_story_results(self):
         game = self.game
         game.course_progress = CourseProgress()
@@ -324,7 +402,7 @@ class GuidedGameIntegrationTests(unittest.TestCase):
         self.assertEqual({k: p for k, p in game.learner.skills.items() if p.questions},
                          {k: p for k, p in prior.skills.items() if p.questions})
         game.on_button("go")
-        for _ in range(ma.QUESTIONS_PER_CHAPTER):
+        for _ in range(ma.QUESTIONS_PER_EXPEDITION):
             game.choose(game.session.question.choices.index(game.session.question.answer))
             game.advance()
         self.assertEqual(game.state, "complete")
@@ -762,6 +840,84 @@ class GuidedGameIntegrationTests(unittest.TestCase):
         self.assertIsNone(game.fraction_tool)
         self.assertIsNone(game.interaction)
         self.assertFalse(game.session.assisted)
+
+
+class PlayerManagementTests(unittest.TestCase):
+    def test_desktop_setup_create_switch_and_password_protected_reset(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "game.json"
+            with patch.dict(os.environ, SDL_VIDEODRIVER="dummy", SDL_AUDIODRIVER="dummy"), \
+                    patch.object(game_ui, "Speaker", autospec=True), patch.object(game_ui, "SAVE_PATH", str(path)):
+                game = game_ui.Game()
+                self.addCleanup(pygame.quit)
+                game.save["stars"] = 9
+                game.persist()
+                game.open_players()
+                tool = game.interaction
+                self.assertIsInstance(tool, PlayersTool)
+                game.handle_key(pygame.K_n)
+                self.assertEqual(tool.mode, "setup")
+                for index, value in enumerate(("adult password 123", "adult password 123", "123456")):
+                    game.handle_event(pygame.event.Event(pygame.TEXTINPUT, text=value))
+                    if index < 2:
+                        game.handle_key(pygame.K_TAB)
+                game.handle_key(pygame.K_RETURN)
+                self.assertEqual(tool.mode, "recovery")
+                self.assertTrue(tool.recovery)
+                tool.activate("back")
+                tool.activate("create")
+                tool.values = ["Player A", "654321", "wrong password"]
+                with self.assertLogs(level="ERROR"):
+                    tool.activate("submit")
+                self.assertEqual(len(game.classroom.profiles()), 1)
+                tool.values[2] = "adult password 123"
+                tool.activate("submit")
+                self.assertEqual(tool.mode, "choose")
+                identifier = next(p.identifier for p in game.classroom.profiles() if p.name == "Player A")
+                self.assertTrue(game.classroom_security.verify_pin(identifier, "654321"))
+                tool.selected = next(i for i, p in enumerate(tool.profiles) if p.identifier == identifier)
+                tool.activate("select")
+                game.finish_interaction_input()
+                self.assertEqual(game.profile_id, identifier)
+                self.assertEqual(game.save["stars"], 0)
+                game.save["stars"] = 15
+                game.persist()
+                game.open_players()
+                tool = game.interaction
+                self.assertIsInstance(tool, PlayersTool)
+                self.assertEqual(tool.profiles[tool.selected].identifier, identifier)
+                tool.selected = next(i for i, p in enumerate(tool.profiles) if p.identifier == identifier)
+                tool.activate("reset")
+                tool.values = ["wrong password", "RESET"]
+                with self.assertLogs(level="ERROR"):
+                    tool.activate("submit")
+                self.assertEqual(game.save["stars"], 15)
+                tool.values = ["adult password 123", "RESET"]
+                tool.activate("submit")
+                self.assertEqual(game.save["stars"], 0)
+                self.assertEqual(game.profile_id, identifier)
+                self.assertEqual(SaveStore(path).load()["stars"], 9)
+                self.assertEqual(game.classroom.load(identifier)[1]["stars"], 0)
+                self.assertTrue(game.classroom_security.verify_pin(identifier, "654321"))
+
+    def test_desktop_reset_rejects_external_changes_and_blocks_unsaved_switch(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "game.json"
+            with patch.dict(os.environ, SDL_VIDEODRIVER="dummy", SDL_AUDIODRIVER="dummy"), \
+                    patch.object(game_ui, "Speaker", autospec=True), patch.object(game_ui, "SAVE_PATH", str(path)):
+                game = game_ui.Game()
+                self.addCleanup(pygame.quit)
+                other = SaveStore(path)
+                data = other.load()
+                data["stars"] = 33
+                other.write(data)
+                with self.assertRaises(SaveError):
+                    game.clear_profile_results("default")
+                self.assertEqual(SaveStore(path).load()["stars"], 33)
+                with self.assertLogs(level="ERROR"):
+                    game.persist()
+                with self.assertRaisesRegex(ValueError, "not safely saved"):
+                    game.select_profile("default")
 
 
 if __name__ == "__main__":

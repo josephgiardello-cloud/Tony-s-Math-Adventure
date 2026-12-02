@@ -157,6 +157,16 @@ class BrowserGame:
         self.notice = store.notice
         self.profile_context = secrets.token_urlsafe(24)
 
+    def clear_profile_results(self, identifier: str) -> None:
+        if self.persistence_failed:
+            raise ValueError(f"Current progress is not safely saved. Resolve the save notice before clearing results. {self.notice}")
+        if identifier == self.profile_id:
+            self.classroom.clear_results(self.store, self.saved)
+            self.select_profile(identifier)
+        else:
+            store, data, _ = self.classroom.load(identifier)
+            self.classroom.clear_results(store, data)
+
     def open_course(self, key: str, stage: str, authored: bool = False, new: bool = False) -> CourseWorkspace:
         if key not in self.lessons or stage not in STAGES:
             raise ValueError("Choose an existing lesson and instructional stage")
@@ -671,15 +681,25 @@ class BrowserHandler(BaseHTTPRequestHandler):
             self.send_content(200, recovery_code(code).encode(),
                               extra_cookie=self.access_cookie("tony_teacher", token, 900))
             return
-        if command not in ("profile_create", "pin_reset"):
+        if command not in ("profile_create", "pin_reset", "clear_results"):
             raise ValueError("Unknown classroom access action.")
         context = value(fields, "profile_context")
         if not context.isascii() or not secrets.compare_digest(context, game.profile_context):
             raise ValueError("The learner changed in another tab. Reload the classroom overview.")
-        pin = value(fields, "pin" if command == "profile_create" else "replacement_pin")
-        validate_pin(pin)
         if game.persistence_failed:
             raise ValueError("Current progress is not safely saved. Resolve the save notice before changing access.")
+        if command == "clear_results":
+            if value(fields, "confirm") != "RESET":
+                raise ValueError("Type RESET to confirm clearing this learner's results.")
+            identifier = value(fields, "profile")
+            game.clear_profile_results(identifier)
+            if identifier == game.profile_id:
+                server.learner_key = ""
+            game.message = "Learner results cleared. Profile, PIN, and accessibility settings were kept."
+            self.send_content(303, b"", location="/profiles#feedback")
+            return
+        pin = value(fields, "pin" if command == "profile_create" else "replacement_pin")
+        validate_pin(pin)
         old_revision = security.fingerprint()
         if command == "profile_create":
             identifier = game.classroom.create(value(fields, "name"))

@@ -705,10 +705,10 @@ def _lshape(ui, surface, inner, visual, accent):
 
 def _box(ui, surface, inner, visual, accent):
     _, length, width, height = visual
-    cell = min(inner.w * .5 / (length + width * .5), inner.h * .8 / (height + width * .5), 44)
+    cell = min(inner.w * .5 / (length + width * .5), inner.h * .65 / (height + width * .5), 44)
     depth = (width * cell * .5, -width * cell * .5)
     front = pygame.Rect(0, 0, length * cell, height * cell)
-    front.center = (inner.centerx - depth[0] / 2, inner.centery - depth[1] / 2)
+    front.center = (inner.centerx - depth[0] / 2, inner.centery - depth[1] / 2 - 8)
     top = [front.topleft, front.topright, (front.right + depth[0], front.top + depth[1]), (front.left + depth[0], front.top + depth[1])]
     side = [front.topright, front.bottomright, (front.right + depth[0], front.bottom + depth[1]), (front.right + depth[0], front.top + depth[1])]
     pygame.draw.polygon(surface, lighten(accent, .2), top)
@@ -812,7 +812,7 @@ def _angle_pair(ui, surface, inner, visual, accent):
         arc_label(ui, surface, vertex, -tilt, tilt, 50, f"{label(known)}°", INK, gap=44)
         arc_label(ui, surface, vertex, 180 - tilt, 180 + tilt, 50, "x", RED, gap=36)
     elif kind in ("transversal", "same_side"):
-        y_top, y_bottom = inner.y + 40, inner.bottom - 40
+        y_top, y_bottom = inner.y + 76, inner.bottom - 40
         for y in (y_top, y_bottom):
             pygame.draw.line(surface, INK, (inner.x + 60, y), (inner.right - 60, y), 5)
             for x in (inner.right - 120, inner.right - 100):

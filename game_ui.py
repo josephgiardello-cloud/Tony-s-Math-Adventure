@@ -12,6 +12,7 @@ import hashlib
 import logging
 import math
 import os
+from pathlib import Path
 import random
 import subprocess
 import sys
@@ -27,6 +28,8 @@ except ImportError:
 
 import math_adventure as ma
 import visuals
+from classroom import LocalClassroom
+from classroom_security import ClassroomSecurity
 from fraction_ui import FractionStripTool
 from interaction_ui import BaseTenTool, MathTool, Point
 from learning import CATALOG, MISCONCEPTIONS, LearnerProfile, Selection
@@ -40,6 +43,8 @@ from course_ui import CourseTool
 from curriculum.course import STAGES, load_course
 from learner_intelligence import LearnerIntelligence
 from accessible_math import speakable as speakable
+from text_layout import wrap_text
+from players_ui import PlayersTool
 
 W, H = 1920, 1080
 FPS = 60
@@ -180,25 +185,17 @@ class Text:
         return surf
 
     def wrap(self, text, size, max_width):
-        lines, current = [], ""
-        for word in text.split():
-            trial = f"{current} {word}".strip()
-            if not current or self.width(trial, size) <= max_width:
-                current = trial
-            else:
-                lines.append(current)
-                current = word
-        if current:
-            lines.append(current)
-        return lines
+        return wrap_text(text, lambda value: self.width(value, size), max_width)
 
     def fit(self, text, sizes, max_width, max_height, spacing=1.18):
-        for size in sizes:
+        candidates = tuple(sizes) + tuple(range(sizes[-1] - 1, 0, -1))
+        for size in candidates:
             lines = self.wrap(text, size, max_width)
-            if len(lines) * size * spacing <= max_height:
+            height = ((len(lines) - 1) * int(size * spacing) +
+                      max((self.render(line, size).get_height() for line in lines), default=0))
+            if height <= max_height and all(self.width(line, size) <= max_width for line in lines):
                 return size, lines
-        size = sizes[-1]
-        return size, self.wrap(text, size, max_width)
+        return 1, self.wrap(text, 1, max_width)
 
 
 def blit_text(surface, text, size, color, pos, anchor="center", outline=0, outline_color=INK, alpha=255):
@@ -381,7 +378,6 @@ class Button:
         if self.hover > 0.05 or self.state == "correct":
             pygame.draw.rect(surface, WHITE, rect, 5, border_radius=self.radius)
 
-        content_x = rect.centerx
         if self.key_label:
             badge = (rect.x + 52, rect.centery)
             marked = self.state in ("correct", "wrong")
@@ -389,18 +385,19 @@ class Button:
             blit_text(surface, self.key_label, 34, WHITE if marked else darken(base, 0.45), badge)
         if self.state in ("correct", "wrong"):
             draw_icon(surface, "check" if self.state == "correct" else "cross", (rect.right - 62, rect.centery), 54, WHITE)
-        if self.icon and self.label:
-            label_w = TEXT.render(self.label, self.size, text_color).get_width()
-            total = 62 + label_w
-            draw_icon(surface, self.icon, (rect.centerx - total / 2 + 26, rect.centery), 52, text_color)
-            content_x = rect.centerx + 31
-        elif self.icon:
+        if self.icon and not self.label:
             draw_icon(surface, self.icon, rect.center, int(min(rect.w, rect.h) * .52), text_color)
         if self.label:
-            size = self.size
-            while size > 26 and TEXT.width(self.label, size) > rect.w - (200 if self.key_label else 40):
-                size -= 4
-            blit_text(surface, self.label, size, text_color, (content_x, rect.centery - 2))
+            left = rect.left + (100 if self.key_label else 20)
+            right = rect.right - (100 if self.key_label or self.state in ("correct", "wrong") else 20)
+            if self.icon:
+                draw_icon(surface, self.icon, (left + 26, rect.centery), 52, text_color)
+                left += 62
+            size, lines = TEXT.fit(self.label, (self.size,), right - left, rect.h - 20)
+            line_h = int(size * 1.18)
+            for i, line in enumerate(lines):
+                blit_text(surface, line, size, text_color,
+                          ((left + right) / 2, rect.centery + (i - (len(lines) - 1) / 2) * line_h - 2))
 
 
 class Particles:
@@ -715,6 +712,12 @@ class Game:
             pass
         self.sound = Sound()
         self.speaker = Speaker()
+        self.classroom = LocalClassroom(Path(SAVE_PATH))
+        self.classroom_security = ClassroomSecurity(Path(SAVE_PATH))
+        self.profile_id = "default"
+        self.profile_name = "Default learner"
+        self.persistence_failed = False
+        self.player_auth_failures = []
         self.store = SaveStore(SAVE_PATH)
         self.save_notice = ""
         try:
@@ -722,6 +725,7 @@ class Game:
             self.save_notice = self.store.notice
         except SaveError as error:
             logging.error("Cannot load learning progress: %s", error)
+            self.persistence_failed = True
             self.save = new_save()
             self.save_notice = f"Practice is temporary; saving is disabled. {error}"
         self.learner = LearnerProfile.from_data(self.save["learning"])
@@ -798,6 +802,7 @@ class Game:
         self.buttons = {}
         if state == "select":
             self.buttons = {
+                "players": Button((40, 28, 300, 72), "Players", WHITE, INK, size=34),
                 "parent": Button((1560, 28, 320, 72), "Parent report", WHITE, INK, size=34),
                 "expeditions": Button((50, 154, 340, 64), "Expeditions", GOLD, INK, size=32),
                 "academy": Button((415, 154, 340, 64), "Math Academy", GREEN, WHITE, size=32),
@@ -887,9 +892,54 @@ class Game:
         try:
             self.store.write(self.save)
             self.save_notice = self.store.notice
+            self.persistence_failed = False
         except SaveError as error:
             logging.error("Progress was not saved: %s", error)
+            self.persistence_failed = True
             self.save_notice = f"Progress is not saved. {error}"
+
+    def select_profile(self, identifier):
+        if self.persistence_failed:
+            raise ValueError(f"Current progress is not safely saved. {self.save_notice}")
+        store, data, name = self.classroom.load(identifier)
+        self.store, self.save = store, data
+        self.profile_id, self.profile_name = identifier, name
+        self.learner = LearnerProfile.from_data(data["learning"])
+        self.expeditions = ExpeditionProgress.from_data(data["expeditions"])
+        self.course_progress = CourseProgress.from_data(data["course"])
+        self.session = None
+        self.recent_unlocks = ()
+        self.save_notice = store.notice
+
+    def clear_profile_results(self, identifier):
+        if self.persistence_failed:
+            raise ValueError(f"Current progress is not safely saved. {self.save_notice}")
+        if identifier == self.profile_id:
+            self.classroom.clear_results(self.store, self.save)
+            self.select_profile(identifier)
+        else:
+            store, data, _ = self.classroom.load(identifier)
+            self.classroom.clear_results(store, data)
+
+    def verify_player_admin(self, password):
+        now = time.monotonic()
+        self.player_auth_failures = [when for when in self.player_auth_failures if now - when < 60]
+        if len(self.player_auth_failures) >= 5:
+            raise ValueError("Too many password attempts. Wait one minute and try again.")
+        if not self.classroom_security.verify_teacher(password):
+            self.player_auth_failures.append(now)
+            raise ValueError("Incorrect adult password.")
+        self.player_auth_failures.clear()
+
+    def open_players(self):
+        if self.interaction is not None:
+            return
+        self.interaction = PlayersTool(
+            self.classroom, self.classroom_security, lambda size: TEXT.font(size, symbol=True),
+            lambda: (self.profile_id, self.profile_name), self.select_profile,
+            self.clear_profile_results, self.verify_player_admin,
+            lambda: not self.persistence_failed)
+        pygame.key.start_text_input()
 
     def world_best(self, world_id):
         return self.save.get("worlds", {}).get(world_id, {}).get("best", 0)
@@ -995,7 +1045,7 @@ class Game:
 
     def recommend_learning(self, selected_skill: bool = False) -> None:
         engine, now = self.intelligence(), time.time()
-        if isinstance(self.interaction, CourseTool):
+        if isinstance(self.interaction, (CourseTool, PlayersTool)):
             grade = 9 if self.interaction.track == "algebra" else self.interaction.grade
             action = engine.next_action(grade, now, self.interaction.track)
         elif self.state == "parent" and selected_skill:
@@ -1159,6 +1209,8 @@ class Game:
             self.report_grade = self.focus
             self.report_page = self.report_index = 0
             self.go("parent")
+        elif name == "players":
+            self.open_players()
         elif name == "academy":
             self.open_academy()
         elif name == "recommend":
@@ -1300,7 +1352,9 @@ class Game:
             self.persist()
             self.go("select")
         elif self.state == "select":
-            if key == pygame.K_c:
+            if key == pygame.K_u:
+                self.on_button("players")
+            elif key == pygame.K_c:
                 self.on_button("academy")
             elif key == pygame.K_n:
                 self.on_button("recommend")
@@ -1457,7 +1511,10 @@ class Game:
             twinkle = (math.sin(self.t * 3 + i) + 1) / 2
             draw_star(surface, (sx, sy + 10), 4 + 6 * twinkle, (255, 255, 230), None)
         blit_text(surface, ma.GAME_TITLE, 104, GOLD, (W / 2, 100), outline=8)
-        blit_text(surface, "Pick a world below!", 34, WHITE, (1250, 186), anchor="midleft", outline=3)
+        label = f"{self.profile_name}: pick a world!"
+        size, lines = TEXT.fit(label, (34, 30, 26), 610, 56)
+        for i, line in enumerate(lines):
+            blit_text(surface, line, size, WHITE, (1220, 168 + i * int(size * 1.18)), anchor="topleft", outline=3)
 
         order = sorted(range(len(ma.WORLDS)), key=lambda k: self.card_hover[k])
         for i in order:
@@ -1683,45 +1740,45 @@ class Game:
 
         chips_y = 770
         if self.session.location is not None:
-            blit_text(surface, "Optional mission - six story steps", 36, WHITE,
+            blit_text(surface, "Optional mission - ten story steps", 36, WHITE,
                       (900, chips_y), anchor="topleft", outline=3)
             blit_text(surface, "Adaptive practice; normal hints and retry rules.", 28, WHITE,
                       (900, chips_y + 58), anchor="topleft", outline=2)
             return
-        blit_text(surface, "You'll practice:", 36, WHITE, (900, chips_y), anchor="topleft", outline=3)
-        x, y = 900, chips_y + 60
-        for skill in ma.GRADE_SKILLS[world["grade"]]:
-            width = TEXT.width(skill, 28) + 36
-            if x + width > 1340:
-                x, y = 900, y + 58
-            chip = pygame.Rect(x, y, width, 48)
-            panel(surface, chip, WHITE, 24, alpha=225)
-            blit_text(surface, skill, 28, darken(world["accent"], .45), chip.center)
-            x += width + 12
+        blit_text(surface, "Skills include:", 36, WHITE, (900, chips_y), anchor="topleft", outline=3)
+        grade_skills = ma.GRADE_SKILLS[world["grade"]]
+        skills = ", ".join(grade_skills[:5])
+        if len(grade_skills) > 5:
+            skills += f", and {len(grade_skills) - 5} more."
+        size, lines = TEXT.fit(skills, (28, 26, 24, 22, 20), 430, 180)
+        for i, line in enumerate(lines):
+            blit_text(surface, line, size, WHITE, (900, chips_y + 60 + i * int(size * 1.18)),
+                      anchor="topleft", outline=2)
 
     def draw_progress(self, surface, center_y):
         session = self.session
         accent = session.world["accent"]
-        steps = ma.QUESTIONS_PER_CHAPTER
+        steps = session.chapter_length
         left, right = 640, 1300
         gap = (right - left) / steps
         pygame.draw.line(surface, (255, 255, 255), (left, center_y), (right, center_y), 14)
         done_x = left + gap * min(session.story_progress, steps)
         pygame.draw.line(surface, GOLD, (left, center_y), (done_x, center_y), 14)
+        radius = min(30, int(gap / 2) - 4)
         for i in range(steps):
             cx = left + gap * i
             if i < session.story_progress:
-                pygame.draw.circle(surface, GOLD, (cx, center_y), 30)
-                pygame.draw.circle(surface, WHITE, (cx, center_y), 30, 5)
-                draw_star(surface, (cx, center_y), 17, WHITE, None)
+                pygame.draw.circle(surface, GOLD, (cx, center_y), radius)
+                pygame.draw.circle(surface, WHITE, (cx, center_y), radius, 5)
+                draw_star(surface, (cx, center_y), radius * .57, WHITE, None)
             elif i == session.story_progress:
-                pulse = 30 + math.sin(self.t * 5) * 4
+                pulse = radius + math.sin(self.t * 5) * 4
                 pygame.draw.circle(surface, WHITE, (cx, center_y), pulse)
                 pygame.draw.circle(surface, accent, (cx, center_y), pulse - 8)
-                blit_text(surface, str(i + 1), 32, WHITE, (cx, center_y))
+                blit_text(surface, str(i + 1), min(32, radius), WHITE, (cx, center_y))
             else:
-                pygame.draw.circle(surface, (255, 255, 255), (cx, center_y), 24)
-                blit_text(surface, str(i + 1), 28, (170, 165, 190), (cx, center_y))
+                pygame.draw.circle(surface, (255, 255, 255), (cx, center_y), radius - 6)
+                blit_text(surface, str(i + 1), min(28, radius - 2), (170, 165, 190), (cx, center_y))
         # finish flag
         fx = right
         pygame.draw.line(surface, WHITE, (fx, center_y + 34), (fx, center_y - 46), 7)
@@ -1771,12 +1828,19 @@ class Game:
         panel(surface, card, (255, 253, 247), 44, alpha=240)
         pygame.draw.rect(surface, WHITE, card, 6, border_radius=44)
 
-        tag_w = TEXT.width(q.skill, 30) + 44
+        tag_w = min(TEXT.width(q.skill, 30) + 44, 430)
         tag = pygame.Rect(card.x + 32, card.y + 30, tag_w, 56)
         pygame.draw.rect(surface, lighten(world["accent"], .7), tag, border_radius=28)
-        blit_text(surface, q.skill, 30, darken(world["accent"], .45), tag.center)
+        skill_size, skill_lines = TEXT.fit(q.skill, (30, 26, 22), tag.w - 24, tag.h - 10)
+        for i, line in enumerate(skill_lines):
+            blit_text(surface, line, skill_size, darken(world["accent"], .45),
+                      (tag.centerx, tag.centery + (i - (len(skill_lines) - 1) / 2) * int(skill_size * 1.18)))
         chapter_text = f"Chapter {session.chapter}" + (f"  ·  {q.standard}" if q.standard else "")
-        blit_text(surface, chapter_text, 30, (150, 140, 175), (tag.right + 24, tag.centery), anchor="midleft")
+        chapter_size, chapter_lines = TEXT.fit(chapter_text, (30, 26, 22), 1520 - tag.right - 40, 56)
+        for i, line in enumerate(chapter_lines):
+            blit_text(surface, line, chapter_size, (150, 140, 175),
+                      (tag.right + 24, tag.centery + (i - (len(chapter_lines) - 1) / 2) * int(chapter_size * 1.18)),
+                      anchor="midleft")
         for name in ("hint", "read"):
             self.buttons[name].rect.y = card.y + 26
 
@@ -1833,7 +1897,7 @@ class Game:
             blit_text(surface, "Let's learn it!", 54, darken(GOLD_DARK, .3), (text_x, area.y + 40), anchor="topleft")
         size, lines = TEXT.fit(q.explanation, (40, 36, 32, 28), area.right - 340 - text_x, 110)
         y = area.y + 112
-        for line in lines[:3]:
+        for line in lines:
             blit_text(surface, line, size, INK, (text_x, y), anchor="topleft")
             y += int(size * 1.15)
 
@@ -1876,7 +1940,7 @@ class Game:
 
         stats = (
             (f"{session.chapter_stars}", "stars"),
-            (f"{session.chapter_first_try}/{ma.QUESTIONS_PER_CHAPTER}", "first try"),
+            (f"{session.chapter_first_try}/{session.chapter_length}", "first try"),
             (f"{session.best_streak}", "best streak"),
         )
         for k, (value, label) in enumerate(stats):
@@ -1934,6 +1998,9 @@ class Game:
     def handle_event(self, event: pygame.event.Event) -> bool:
         if event.type == pygame.QUIT:
             return False
+        if isinstance(self.interaction, PlayersTool) and event.type == pygame.TEXTINPUT:
+            self.interaction.text_input(event.text)
+            return True
         if isinstance(self.interaction, CourseTool):
             if event.type == pygame.TEXTINPUT:
                 self.interaction.text_input(event.text)

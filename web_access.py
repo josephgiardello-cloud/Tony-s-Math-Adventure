@@ -25,7 +25,7 @@ def access(profiles: list[LocalProfile], configured: bool) -> str:
             '<p>Set a teacher password and a six-digit PIN for the existing Default learner. '
             'Other existing profiles must receive a PIN from the teacher before they can be opened.</p>'
             '<p>The next page shows a one-time recovery code. Save it somewhere safe before continuing. '
-            'These controls do not encrypt local files or protect the Pygame app.</p>'
+            'These controls do not encrypt local files; desktop player selection does not require a PIN.</p>'
             '<form method="post" action="/security">'
             + _secret("password", "Teacher password (10 to 128 characters)", 'minlength="10" maxlength="128" autocomplete="new-password"')
             + _secret("confirm", "Confirm teacher password", 'minlength="10" maxlength="128" autocomplete="new-password"')
@@ -90,5 +90,16 @@ def teacher_controls(context: str, profiles: list[LocalProfile]) -> str:
            + '</select>'
            + _secret("replacement_pin", "Replacement learner PIN (six digits)", 'inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="off"')
            + button("Set learner PIN", "pin_reset") + '</form>'
+           '<h2>Clear learner results</h2>'
+           '<p>Clears the selected learner’s stars, rewards, story and Academy results, and adaptive history. '
+           'Their profile, PIN and accessibility settings remain. A backup may retain old results. '
+           'Close other game windows first; this cannot be undone in the game.</p>'
+           '<form method="post" action="/security">' + hidden("profile_context", context)
+           + '<label for="clear_profile">Learner to reset</label><select id="clear_profile" name="profile">'
+           + "".join(f'<option value="{escape(p.identifier,quote=True)}">{escape(p.name)}</option>'
+                     for p in profiles if not p.error)
+           + '</select>'
+           + input_field("confirm", "Type RESET to confirm", extra='required pattern="RESET" autocomplete="off"')
+           + button("Clear results", "clear_results") + '</form>'
            '<p><a href="/access">Choose a learner</a></p>')
     return out

@@ -458,7 +458,7 @@ def story(game: BrowserGame) -> str:
         return '<p>No story is active. <a href="/">Choose a grade and world</a>.</p>'
     q=s.question
     out=f'<h2>{grade_name(s.grade)}: {e(s.title)}</h2><p>{e(s.story_line)}</p>'
-    out+=f'<p>Chapter progress: {s.story_progress} of {ma.QUESTIONS_PER_CHAPTER}. Skills are chosen from your story and Academy evidence.</p>'
+    out+=f'<p>Chapter progress: {s.story_progress} of {s.chapter_length}. Skills are chosen from your story and Academy evidence.</p>'
     out+=f'<p>Skill: {e(q.skill)}. Standard: {e(q.standard)}. Authored difficulty: {q.difficulty}.</p>'
     if s.chapter_complete:
         out+=f'<h3>Chapter completed</h3><p>{e(s.world["finale"])}</p>'
@@ -541,7 +541,7 @@ def profiles(game: BrowserGame, grade: int) -> str:
     from web_access import teacher_controls
     learners = game.classroom.profiles()
     out = ('<p>One learner is active at a time for all tabs. Saved progress and accessibility preferences stay separate. '
-           'Use nicknames rather than full names. Local files are not encrypted; the legacy Pygame app bypasses these controls.</p>'
+           'Use nicknames rather than full names. Local files are not encrypted; desktop player selection does not require a PIN.</p>'
            '<h2>Local learners</h2><ul>')
     for learner in learners:
         out += f'<li>{e(learner.name)}'
@@ -643,4 +643,4 @@ def help_page() -> str:
             'This interface does not replace individualized school accommodations. The legacy Pygame interface is not screen-reader accessible.</p>'
             '<h2>Privacy and devices</h2><p>This interface makes no external resource or speech-service requests. Optional read-aloud selects only browser-reported local voices. '
             'Windows can run the Python server offline. Chromebook access requires an allowed Linux environment or a trusted-network host; '
-            'a managed Chromebook may not support Linux. Browser PINs and teacher passwords do not encrypt local files or protect the Pygame app.</p>')
+            'a managed Chromebook may not support Linux. Local files are not encrypted, and desktop player selection does not require a PIN.</p>')

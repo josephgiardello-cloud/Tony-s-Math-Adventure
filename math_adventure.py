@@ -37,6 +37,7 @@ GAME_VERSION = "0.5.0"
 PLAYER_NAME = "Tony"
 
 QUESTIONS_PER_CHAPTER = 6
+QUESTIONS_PER_EXPEDITION = 10
 MAX_TRIES = 2
 STARS_FIRST_TRY = 3
 STARS_SECOND_TRY = 1
@@ -337,8 +338,8 @@ def generate_question(grade: int, rng: random.Random | None = None, skill: str |
 
 
 # ---------------------------------------------------------------------------
-# Session: one chapter = QUESTIONS_PER_CHAPTER correct answers; each correct
-# answer advances the world's story by one beat. Two tries per question.
+# Each correct answer advances the current chapter or expedition by one beat.
+# Two tries per question.
 # ---------------------------------------------------------------------------
 @dataclass
 class MathSession:
@@ -401,14 +402,18 @@ class MathSession:
         return 0.0 if not self.attempts else 100.0 * self.correct / self.attempts
 
     @property
+    def chapter_length(self) -> int:
+        return QUESTIONS_PER_EXPEDITION if self.location_id is not None else QUESTIONS_PER_CHAPTER
+
+    @property
     def chapter_complete(self) -> bool:
-        return self.story_progress >= QUESTIONS_PER_CHAPTER
+        return self.story_progress >= self.chapter_length
 
     @property
     def chapter_rating(self) -> int:
         """1-3 trophy stars for the finished chapter."""
-        best = QUESTIONS_PER_CHAPTER * STARS_FIRST_TRY
-        if self.chapter_stars >= best * 5 // 6:
+        best = self.chapter_length * STARS_FIRST_TRY
+        if self.chapter_stars * 6 >= best * 5:
             return 3
         if self.chapter_stars >= best // 2:
             return 2
@@ -418,7 +423,7 @@ class MathSession:
     def story_line(self) -> str:
         if self.story_progress == 0:
             return self.world["intro"]
-        return self.world["beats"][min(self.story_progress, QUESTIONS_PER_CHAPTER) - 1]
+        return self.world["beats"][min(self.story_progress, self.chapter_length) - 1]
 
     def next_question(self) -> None:
         """Balance new skills, support and due reviews using persisted evidence."""

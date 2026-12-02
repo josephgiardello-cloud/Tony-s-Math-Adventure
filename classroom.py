@@ -86,3 +86,12 @@ class LocalClassroom:
             return identifier
         except OSError as error:
             raise SaveError(f"Could not create learner profile: {error}") from error
+
+    @staticmethod
+    def clear_results(store: SaveStore, data: dict[str, JSONValue]) -> dict[str, JSONValue]:
+        fresh = new_save()
+        fresh["accessibility"] = data["accessibility"]
+        if "classroom_name" in data:
+            fresh["classroom_name"] = data["classroom_name"]
+        store.write(fresh)
+        return fresh

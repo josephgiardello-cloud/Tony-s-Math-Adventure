@@ -16,6 +16,7 @@ from curriculum.assessments import Assessment, PARAMETER_STAGES, binding_for
 from curriculum.extension_scope import ALGEBRA_I
 from interaction_ui import Point, ToolText
 from representations import CartesianGraph, GridConstruction, NumberAxis, PixelRect, clock_hands, clock_point, number_axis_labels
+from text_layout import wrap_text
 
 
 INK = (46, 36, 88)
@@ -762,15 +763,8 @@ class CourseTool(ToolText):
         font = self.font(34)
         lines: list[str] = []
         for paragraph in content.split("\n"):
-            current = ""
-            for word in paragraph.split():
-                trial = f"{current} {word}".strip()
-                if current and font.size(trial)[0] > area.w:
-                    lines.append(current)
-                    current = word
-                else:
-                    current = trial
-            lines.extend((current, ""))
+            lines.extend(wrap_text(paragraph, lambda value: font.size(value)[0], area.w))
+            lines.append("")
         line_height = font.get_linesize() + 10
         self.max_scroll = max(0, len(lines) * line_height - area.h)
         self.scroll = min(self.scroll, self.max_scroll)

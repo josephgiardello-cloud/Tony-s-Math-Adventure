@@ -9,6 +9,7 @@ import pygame
 
 from manipulatives import BaseTenBoard, ManipulationError, PLACE_NAMES
 from representations import BaseTenRepresentation, GridTransform
+from text_layout import wrap_text
 
 Point = tuple[float, float]
 Action = tuple[str, int]
@@ -48,23 +49,14 @@ class ToolText:
 
     def text(self, surface: pygame.Surface, text: str, rect: pygame.Rect, size: int = 28,
              color: tuple[int, int, int] = INK, center: bool = False) -> None:
-        fitted = max(16, size)
+        fitted = size
         while True:
             font = self.font(fitted)
-            lines: list[str] = []
-            line = ""
-            for word in text.split():
-                trial = f"{line} {word}".strip()
-                if line and font.size(trial)[0] > rect.w:
-                    lines.append(line)
-                    line = word
-                else:
-                    line = trial
-            if line:
-                lines.append(line)
-            if len(lines) * font.get_linesize() <= rect.h or fitted <= 16:
+            lines = wrap_text(text, lambda value: font.size(value)[0], rect.w)
+            if (len(lines) * font.get_linesize() <= rect.h
+                    and all(font.size(line)[0] <= rect.w for line in lines)) or fitted <= 1:
                 break
-            fitted = max(16, fitted - 2)
+            fitted = max(1, fitted - 1)
         y = rect.centery - len(lines) * font.get_linesize() // 2 if center else rect.y
         for line in lines:
             image = font.render(line, True, color)
