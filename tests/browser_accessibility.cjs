@@ -319,8 +319,8 @@ async function main() {
     const setupContext = await browser.newContext({ javaScriptEnabled: false, viewport: { width: 320, height: 900 } });
     const setupPage = await setupContext.newPage();
     await setupPage.goto(`${setupConfig.base}/?key=${setupConfig.key}`);
-    await setupPage.getByLabel("Teacher password (10 to 128 characters)").fill("another fixture password");
-    await setupPage.getByLabel("Confirm teacher password").fill("another fixture password");
+    await setupPage.getByLabel("Admin password (7 to 128 characters)").fill("abc1234");
+    await setupPage.getByLabel("Confirm admin password").fill("abc1234");
     await setupPage.getByLabel("Default learner PIN (six digits)").fill("123456");
     await Promise.all([setupPage.waitForNavigation(), setupPage.getByRole("button", { name: "Set up access" }).press("Enter")]);
     assert.match(await setupPage.locator("main").textContent(), /Recovery code:/);

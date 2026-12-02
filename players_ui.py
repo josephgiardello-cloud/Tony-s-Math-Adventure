@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 import logging
+import time
 
 import pygame
 
@@ -31,6 +32,9 @@ class PlayersTool(ToolText):
         self.message = ""
         self.error = False
         self.recovery = ""
+        self.pending_action: str | None = None
+        self.admin_until = 0.0
+        self.admin_revision = b""
         self.pressed: str | None = None
         self.refresh()
         self.selected = next((i for i, profile in enumerate(self.profiles)
@@ -47,25 +51,35 @@ class PlayersTool(ToolText):
             self.profiles = []
             self.message, self.error = str(error), True
 
+    def admin_active(self) -> bool:
+        return (time.monotonic() < self.admin_until
+                and self.admin_revision == self.security.fingerprint())
+
     def start(self, mode: str) -> None:
         if not self.can_manage():
             raise ValueError("Current progress is not safely saved. Resolve the save warning first.")
         if not self.security.configured():
+            self.pending_action = mode if mode != "admin" else None
             self.mode = "setup"
-            self.fields = [("Adult password (10-128 characters)", "password", True, 128),
-                           ("Confirm adult password", "confirm", True, 128),
+            self.fields = [("Admin password (7-128 characters)", "password", True, 128),
+                           ("Confirm admin password", "confirm", True, 128),
                            ("Default player PIN for browser (six digits)", "pin", True, 6)]
+        elif not self.admin_active():
+            self.admin_until, self.admin_revision = 0, b""
+            self.pending_action = mode if mode != "admin" else None
+            self.mode = "login"
+            self.fields = [("Admin password", "password", True, 128)]
         elif mode == "create":
             self.mode = mode
             self.fields = [("Player nickname", "name", False, 40),
-                           ("Player PIN for browser (six digits)", "pin", True, 6),
-                           ("Adult password", "password", True, 128)]
-        else:
+                           ("Player PIN for browser (six digits)", "pin", True, 6)]
+        elif mode == "reset":
             if not self.profiles or self.profiles[self.selected].error:
                 raise ValueError("Choose a readable player first.")
             self.mode = mode
-            self.fields = [("Adult password", "password", True, 128),
-                           ("Type RESET to confirm", "confirm", False, 5)]
+            self.fields = [("Type RESET to confirm", "confirm", False, 5)]
+        else:
+            return
         self.values = [""] * len(self.fields)
         self.field = 0
         self.message, self.error = "", False
@@ -80,12 +94,14 @@ class PlayersTool(ToolText):
                 ("select", "Play as selected", pygame.Rect(1120, 250, 600, 86)),
                 ("create", "Create player", pygame.Rect(1120, 365, 600, 86)),
                 ("reset", "Clear selected results", pygame.Rect(1120, 480, 600, 86)),
+                ("admin", "Sign out admin" if time.monotonic() < self.admin_until else "Admin setup / sign in",
+                 pygame.Rect(1120, 595, 600, 86)),
                 ("close", "Back to worlds", pygame.Rect(1120, 820, 600, 80)),
             ])
             return result
         if self.mode == "recovery":
             return [("back", "I saved the recovery code", pygame.Rect(530, 780, 860, 86))]
-        return [("submit", "Continue" if self.mode == "setup" else
+        return [("submit", "Continue" if self.mode in ("setup", "login") else
                  "Create player" if self.mode == "create" else "Clear results",
                  pygame.Rect(1030, 800, 570, 86)),
                 ("back", "Cancel", pygame.Rect(320, 800, 570, 86))]
@@ -96,26 +112,46 @@ class PlayersTool(ToolText):
             raise ValueError("Current progress is not safely saved. Resolve the save warning first.")
         if self.mode == "setup":
             if data["password"] != data["confirm"]:
-                raise ValueError("The adult passwords do not match.")
+                raise ValueError("The admin passwords do not match.")
             self.recovery = self.security.initialize(data["password"], data["pin"])
+            self.admin_revision = self.security.fingerprint()
+            self.admin_until = time.monotonic() + 900
             self.values = []
             self.fields = []
             self.mode = "recovery"
             return
+        if self.mode == "login":
+            self.verify_admin(data["password"])
+            self.admin_revision = self.security.fingerprint()
+            self.admin_until = time.monotonic() + 900
+            self.values, self.fields = [], []
+            self.mode = "choose"
+            pending, self.pending_action = self.pending_action, None
+            if pending:
+                self.start(pending)
+            else:
+                self.message, self.error = "Admin signed in for up to 15 minutes or until this screen closes.", False
+            return
+        if not self.admin_active():
+            self.admin_until, self.admin_revision = 0, b""
+            raise ValueError("Admin access expired or changed. Cancel and sign in again.")
         if self.mode == "create":
             validate_pin(data["pin"])
-            self.verify_admin(data["password"])
             identifier = self.classroom.create(data["name"])
             try:
                 self.security.set_pin(identifier, data["pin"])
             except (SaveError, OSError) as error:
+                self.mode, self.fields, self.values = "choose", [], []
+                self.refresh()
                 raise SaveError(f"Player created, but the browser PIN was not saved. Set it in the browser teacher overview. {error}") from error
+            self.admin_revision = self.security.fingerprint()
             self.refresh()
-            self.message = "Player created. Select the player to begin."
+            self.selected = next(i for i, profile in enumerate(self.profiles) if profile.identifier == identifier)
+            self.page = self.selected // 6
+            self.message = "Player created and selected. Choose Play to begin."
         elif self.mode == "reset":
             if data["confirm"] != "RESET":
                 raise ValueError("Type RESET to confirm clearing this player's results.")
-            self.verify_admin(data["password"])
             name = self.profiles[self.selected].name
             self.clear(self.profiles[self.selected].identifier)
             self.message = f"Results cleared for {name}. Profile and settings were kept."
@@ -141,13 +177,23 @@ class PlayersTool(ToolText):
                 self.close_requested = True
             elif action in ("create", "reset"):
                 self.start(action)
+            elif action == "admin":
+                if time.monotonic() < self.admin_until:
+                    self.admin_until, self.admin_revision = 0, b""
+                    self.message, self.error = "Admin signed out.", False
+                else:
+                    self.start("admin")
             elif action == "submit":
                 self.submit()
             elif action == "back":
+                pending = self.pending_action if self.mode == "recovery" else None
+                self.pending_action = None
                 self.mode = "choose"
                 self.fields, self.values, self.recovery = [], [], ""
                 self.message, self.error = "", False
                 self.refresh()
+                if pending:
+                    self.start(pending)
             elif action == "close":
                 self.close_requested = True
         except (SaveError, ValueError, OSError) as error:
@@ -170,7 +216,10 @@ class PlayersTool(ToolText):
             elif key == pygame.K_BACKSPACE:
                 self.values[self.field] = self.values[self.field][:-1]
             elif key in (pygame.K_RETURN, pygame.K_KP_ENTER):
-                self.activate("submit")
+                if self.field + 1 < len(self.fields):
+                    self.field += 1
+                else:
+                    self.activate("submit")
         elif self.mode == "recovery" and key in (pygame.K_RETURN, pygame.K_KP_ENTER):
             self.activate("back")
         elif self.mode == "choose" and self.profiles:
@@ -213,7 +262,7 @@ class PlayersTool(ToolText):
     def draw(self, surface: pygame.Surface) -> None:
         pygame.draw.rect(surface, (245, 246, 255), (40, 40, 1840, 1000), border_radius=32)
         pygame.draw.rect(surface, (100, 90, 180), (40, 40, 1840, 1000), 5, border_radius=32)
-        title = {"choose": "Players", "setup": "Set up adult access", "recovery": "Save your recovery code",
+        title = {"choose": "Players", "setup": "Set up admin access", "login": "Admin sign in", "recovery": "Save your recovery code",
                  "create": "Create a player", "reset": "Clear player results"}[self.mode]
         self.text(surface, title, pygame.Rect(140, 70, 1600, 70), 54)
         if self.mode == "choose":
@@ -221,7 +270,10 @@ class PlayersTool(ToolText):
                       "Keys: Up/Down select, Enter play, N create, R reset.",
                       pygame.Rect(140, 155, 1640, 70), 28)
         elif self.mode == "setup":
-            self.text(surface, "Use the same adult password and default PIN for the browser. Save the recovery code shown next.",
+            self.text(surface, "Choose an admin password and a six-digit PIN for the default player in the browser. Longer passwords are safer.",
+                      pygame.Rect(320, 155, 1280, 100), 30)
+        elif self.mode == "login":
+            self.text(surface, "Sign in once to manage players. Access ends after 15 minutes or when Players closes.",
                       pygame.Rect(320, 155, 1280, 100), 30)
         elif self.mode == "recovery":
             self.text(surface, "Save this code privately. It is shown only once and can reset the adult password in the browser.",

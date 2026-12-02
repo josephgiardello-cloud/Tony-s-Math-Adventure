@@ -841,7 +841,10 @@ class BrowserHTTPTests(unittest.TestCase):
             {"action":"teacher_login","password":"test password 123"}, headers)
         self.assertEqual(status, 303)
         headers["Cookie"] += "; " + response["Set-Cookie"].split(";")[0]
-        self.assertEqual(self.request("POST", "/security", dict(fields, confirm="no"), headers)[0], 400)
+        status, _, body = self.request("POST", "/security", dict(fields, confirm="no"), headers)
+        self.assertEqual(status, 400)
+        self.assertIn('href="/profiles#feedback"', body)
+        self.assertNotIn("previous answer has not been graded", body)
         self.assertEqual(SaveStore(game.store.path).load()["stars"], 9)
         self.assertEqual(self.request("POST", "/security", fields, headers)[0], 303)
         self.assertEqual(SaveStore(game.store.path).load()["stars"], 0)
@@ -930,8 +933,13 @@ class BrowserSetupHTTPTests(unittest.TestCase):
             status, body = request("GET", "/access")
             self.assertEqual(status, 200)
             self.assertIn("Set up classroom access", body)
-            status, body = request("POST", "/security", {"action":"setup","password":"teacher password test",
-                                                        "confirm":"teacher password test","pin":"123456"})
+            self.assertIn('minlength="7"', body)
+            status, body = request("POST", "/security", {"action":"setup","password":"abc123",
+                                                        "confirm":"abc123","pin":"123456"})
+            self.assertEqual(status, 400)
+            self.assertIn('href="/access"', body)
+            status, body = request("POST", "/security", {"action":"setup","password":"abc1234",
+                                                        "confirm":"abc1234","pin":"123456"})
             self.assertEqual(status, 200)
             match = re.search(r"<code>([^<]+)</code>", body)
             self.assertIsNotNone(match)

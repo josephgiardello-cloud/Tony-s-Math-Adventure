@@ -53,11 +53,14 @@ def lesson_url(key: str, stage: str = "discover", authored: bool = False, *, con
     return "/lesson?" + urlencode({"id":key,"stage":stage,"authored":int(authored),"profile_context":context})
 
 
-def error_page(message: str, back: str = "/") -> str:
+def error_page(message: str, back: str = "/", *, security: bool = False) -> str:
+    guidance = ("Review the message and return to the relevant access screen." if security else
+                "Your previous answer has not been graded by this rejected action.")
+    label = "Return to access screen" if security else "Return to the game"
     return ('<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">'
             '<title>Action needs attention - Tony\'s Math Adventure</title><link rel="stylesheet" href="/web.css"><link rel="stylesheet" href="/preferences.css"><script defer src="/web.js"></script></head>'
             f'<body><main><h1>Action needs attention</h1><p role="alert">{e(message)}</p>'
-            f'<p>Your previous answer has not been graded by this rejected action.</p><a href="{e(back,quote=True)}">Return to the game</a></main></body></html>')
+            f'<p>{guidance}</p><a href="{e(back,quote=True)}">{label}</a></main></body></html>')
 
 
 def render_page(game: BrowserGame, path: str, fields: Fields) -> str:

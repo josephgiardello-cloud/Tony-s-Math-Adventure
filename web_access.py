@@ -22,13 +22,14 @@ def _secret(name: str, label: str, extra: str) -> str:
 def access(profiles: list[LocalProfile], configured: bool) -> str:
     if not configured:
         return page("Set up classroom access",
-            '<p>Set a teacher password and a six-digit PIN for the existing Default learner. '
+            '<p>Set one shared admin password and a six-digit PIN for the existing Default learner. '
             'Other existing profiles must receive a PIN from the teacher before they can be opened.</p>'
+            '<p>Passwords of 7 to 128 characters are accepted; a longer, unique password is safer.</p>'
             '<p>The next page shows a one-time recovery code. Save it somewhere safe before continuing. '
             'These controls do not encrypt local files; desktop player selection does not require a PIN.</p>'
             '<form method="post" action="/security">'
-            + _secret("password", "Teacher password (10 to 128 characters)", 'minlength="10" maxlength="128" autocomplete="new-password"')
-            + _secret("confirm", "Confirm teacher password", 'minlength="10" maxlength="128" autocomplete="new-password"')
+            + _secret("password", "Admin password (7 to 128 characters)", 'minlength="7" maxlength="128" autocomplete="new-password"')
+            + _secret("confirm", "Confirm admin password", 'minlength="7" maxlength="128" autocomplete="new-password"')
             + _secret("pin", "Default learner PIN (six digits)", 'inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="off"')
             + button("Set up access", "setup") + '</form>')
     options = "".join(f'<option value="{escape(p.identifier,quote=True)}">{escape(p.name)}</option>'
@@ -55,8 +56,8 @@ def recovery() -> str:
                 '<p>Enter the unused recovery code and choose a new teacher password. '
                 'A replacement recovery code will be shown once.</p><form method="post" action="/security">'
                 + _secret("code", "Recovery code", 'maxlength="128" autocomplete="off"')
-                + _secret("password", "New teacher password (10 to 128 characters)", 'minlength="10" maxlength="128" autocomplete="new-password"')
-                + _secret("confirm", "Confirm new teacher password", 'minlength="10" maxlength="128" autocomplete="new-password"')
+                + _secret("password", "New admin password (7 to 128 characters)", 'minlength="7" maxlength="128" autocomplete="new-password"')
+                + _secret("confirm", "Confirm new admin password", 'minlength="7" maxlength="128" autocomplete="new-password"')
                 + button("Recover teacher access", "recover") + '</form>'
                 '<p><a href="/teacher-login">Back to teacher sign in</a></p>')
 
@@ -72,17 +73,19 @@ def recovery_code(code: str) -> str:
 
 
 def teacher_controls(context: str, profiles: list[LocalProfile]) -> str:
-    out = ('<p>Teacher access expires after 15 minutes. Sign out when finished. '
+    out = ('<h2>Manage players</h2><p>Choose an action: <a href="#add-player">Add a player</a>, '
+           '<a href="#change-pin">change a PIN</a>, or <a href="#clear-player">clear results</a>.</p>'
+           '<p>Admin access expires after 15 minutes. Sign out when finished. '
            'A learner must enter their own PIN; changing the active learner PIN immediately locks that learner. '
            'Replacing the recovery code invalidates the previous code.</p>'
            '<form method="post" action="/security">' + button("Sign out teacher", "teacher_logout") + '</form>'
            '<form method="post" action="/security">' + button("Replace recovery code", "rotate_recovery") + '</form>'
-           '<h2>Add a learner</h2><form method="post" action="/security">'
+           '<h2 id="add-player">Add a learner</h2><form method="post" action="/security">'
            + hidden("profile_context", context)
            + input_field("name", "Learner nickname", extra='maxlength="40" required')
            + _secret("pin", "New learner PIN (six digits)", 'inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="off"')
            + button("Create learner", "profile_create") + '</form>'
-           '<h2>Set or reset a learner PIN</h2><form method="post" action="/security">'
+           '<h2 id="change-pin">Set or reset a learner PIN</h2><form method="post" action="/security">'
            + hidden("profile_context", context)
            + '<label for="profile">Learner</label><select id="profile" name="profile">'
            + "".join(f'<option value="{escape(p.identifier,quote=True)}">{escape(p.name)}</option>'
@@ -90,7 +93,7 @@ def teacher_controls(context: str, profiles: list[LocalProfile]) -> str:
            + '</select>'
            + _secret("replacement_pin", "Replacement learner PIN (six digits)", 'inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="off"')
            + button("Set learner PIN", "pin_reset") + '</form>'
-           '<h2>Clear learner results</h2>'
+           '<h2 id="clear-player">Clear learner results</h2>'
            '<p>Clears the selected learner’s stars, rewards, story and Academy results, and adaptive history. '
            'Their profile, PIN and accessibility settings remain. A backup may retain old results. '
            'Close other game windows first; this cannot be undone in the game.</p>'

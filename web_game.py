@@ -784,6 +784,7 @@ class BrowserHandler(BaseHTTPRequestHandler):
         if not self.authorized() or self.headers.get("Origin") != f"http://{self.headers.get('Host')}":
             self.send_content(403,error_page("This action must come from the authorized game window.").encode())
             return
+        fields: Fields = {}
         try:
             if self.path not in ("/action", "/timing", "/security") or self.headers.get_content_type() != "application/x-www-form-urlencoded":
                 raise ValueError("Unsupported game request")
@@ -815,6 +816,15 @@ class BrowserHandler(BaseHTTPRequestHandler):
         except (ValueError, KeyError, SaveError) as error:
             if self.path == "/timing":
                 self.send_content(409,str(error).encode(),"text/plain; charset=utf-8")
+                return
+            if self.path == "/security":
+                actions = fields.get("action", [])
+                command = actions[0] if len(actions) == 1 else ""
+                back = ("/teacher-login" if command == "teacher_login" else
+                        "/recover" if command == "recover" else
+                        "/profiles#feedback" if command in ("profile_create", "pin_reset", "clear_results", "rotate_recovery") else
+                        "/access")
+                self.send_content(400, error_page(str(error), back, security=True).encode())
                 return
             with self.app_server.game.lock:
                 self.app_server.game.message, self.app_server.game.error = str(error), True

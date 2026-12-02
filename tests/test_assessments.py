@@ -26,6 +26,93 @@ class FreshAssessmentTests(unittest.TestCase):
     def setUpClass(cls):
         cls.lessons = {lesson.id: lesson for lesson in load_course()}
 
+    def test_grade_three_group_families_vary_structure_without_reusing_facts(self):
+        for key in ("3.OA.A.3", "3.OA.A.4"):
+            lesson = self.lessons[key]
+            binding = binding_for(lesson)
+            assert binding is not None
+            pool = parameter_pool(key)
+            self.assertGreaterEqual(len(pool), 45)
+            self.assertEqual({p[2] for p in pool}, set(range(6)))
+            blocked = {mathematical_key(binding.family, p) for p in binding.excluded}
+            identities = {mathematical_key(binding.family, p) for p in pool}
+            self.assertEqual(len(identities), len(pool))
+            self.assertTrue(blocked.isdisjoint(identities))
+            for stage in PARAMETER_STAGES:
+                forms = [build(lesson, stage, p).task for p in pool]
+                if key == "3.OA.A.3" and stage == "independent":
+                    self.assertEqual({task.kind for task in forms}, {"tiles"})
+                elif stage == "application" or key == "3.OA.A.3":
+                    self.assertEqual({task.labels[0] for task in forms}, {"shells", "centimeters", "rows"})
+                else:
+                    self.assertEqual({(task.prompt.split()[2], task.prompt.replace(".", "").split().index("?"))
+                                      for task in forms},
+                                     {("*", 1), ("*", 3), ("*", 5),
+                                      ("/", 1), ("/", 3), ("/", 5)})
+            for a, b, variant in pool:
+                self.assertEqual(mathematical_key(binding.family, (a, b, variant)),
+                                 mathematical_key(binding.family, (b, a, (variant + 1) % 6)))
+                forms = [build(lesson, stage, (a, b, variant)) for stage in PARAMETER_STAGES]
+                self.assertEqual(len({form.mathematical_key for form in forms}), 1)
+                for form in forms:
+                    with self.subTest(lesson=key, stage=form.stage, parameters=form.parameters):
+                        response = witness(form.task)
+                        self.assertTrue(witness_is_constructible(form.task, response))
+                        self.assertTrue(check(form.task, response))
+                        with self.assertRaisesRegex(ValueError, "Independent mathematics"):
+                            validate(replace(form, task=replace(form.task, prompt=form.task.prompt + " Extra.")))
+                        if form.task.kind == "entry":
+                            with self.assertRaisesRegex(ValueError, "Independent mathematics"):
+                                validate(replace(form, task=replace(form.task, answers=("999",))))
+                            with self.assertRaisesRegex(ValueError, "Independent mathematics"):
+                                validate(replace(form, task=replace(form.task, one_to_one=True)))
+                        else:
+                            with self.assertRaisesRegex(ValueError, "Independent mathematics"):
+                                validate(replace(form, task=replace(form.task, counts=(a*b-1,))))
+            self.assertEqual(build(lesson, "independent", pool[0]).task.kind,
+                             "tiles" if key.endswith(".3") else "entry")
+
+    def test_grade_three_group_exposures_and_evidence_stay_separate_across_stages(self):
+        for key in ("3.OA.A.3", "3.OA.A.4"):
+            lesson = self.lessons[key]
+            profile = CourseProgress()
+            abandoned = profile.offer(lesson, "independent", now=1000, rng=random.Random(1))
+            first = profile.offer(lesson, "independent", now=1001, new=True, rng=random.Random(1))
+            assert abandoned is not None and first is not None
+            self.assertNotEqual(abandoned.mathematical_key, first.mathematical_key)
+            profile.help_used(lesson, "independent", first)
+            result = profile.record(lesson, "independent", True, witness(first.task), now=1002, instance=first)
+            self.assertEqual((result.fresh_first_attempts, result.fresh_unaided), (1, 0))
+            independent = profile.offer(lesson, "independent", now=1003, new=True, rng=random.Random(1))
+            assert independent is not None
+            profile.record(lesson, "independent", True, witness(independent.task), now=1004, instance=independent)
+            application = profile.offer(lesson, "application", now=1005, rng=random.Random(1))
+            assert application is not None
+            profile.record(lesson, "application", True, witness(application.task), now=1006, instance=application)
+            retention = profile.offer(lesson, "retention", now=1006 + DAY + 1, rng=random.Random(1))
+            assert retention is not None
+            self.assertEqual(len({form.mathematical_key for form in
+                                  (abandoned, first, independent, application, retention)}), 5)
+            result = profile.record(lesson, "retention", True, witness(retention.task),
+                                    now=1006 + DAY + 2, instance=retention)
+            self.assertEqual(result.delayed_at, 1006 + DAY + 2)
+
+    def test_related_group_lessons_share_exposure_and_example_exclusions(self):
+        first, second = (self.lessons[key] for key in ("3.OA.A.3", "3.OA.A.4"))
+        first_binding, second_binding = binding_for(first), binding_for(second)
+        assert first_binding is not None and second_binding is not None
+        self.assertEqual({mathematical_key(first_binding.family, p) for p in first_binding.excluded},
+                         {mathematical_key(second_binding.family, p) for p in second_binding.excluded})
+        profile = CourseProgress()
+        abandoned = profile.offer(first, "application", now=1000, rng=random.Random(3))
+        assert abandoned is not None
+        profile = CourseProgress.from_data(profile.to_data())
+        other = profile.offer(second, "application", now=1001, rng=random.Random(3))
+        assert other is not None
+        self.assertNotEqual(abandoned.mathematical_key, other.mathematical_key)
+        self.assertEqual(mathematical_key("group_story", (3, 5, 0)),
+                         mathematical_key("group_unknown", (5, 3, 5)))
+
     def test_row_array_forms_require_equations_and_share_facts_across_stages(self):
         lesson = self.lessons["2.OA.C.4"]
         binding = binding_for(lesson)

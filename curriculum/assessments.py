@@ -47,6 +47,10 @@ BINDINGS = {
     "2.MD.C.8": Binding("coin_money", "9c7faf49a34d4a58f00777d2e1ac1c11288607d69f64523c5c81d911620d0671", ((0,3,0,2),(0,2,0,3),(1,0,2,0),(1,2,1,0),(1,0,1,0))),
     "3.OA.A.1": Binding("multiply", "6e347530a99dd22e36f315663737787aa02b1a08a74cc2de4982300344061e27", ((4,6),(3,4),(5,5),(7,2))),
     "3.OA.A.2": Binding("divide", "a277b0e8a5485e5a734cd3aa3dd8b2a2332aef46e7b7b425f3256ae564b6d25b", ((35,5),(56,7),(77,7),(60,6),(56,8))),
+    "3.OA.A.3": Binding("group_story", "8f56345c57bf550487f7d6b44d707ebc63254294e93f23ef67592a221fff6a82",
+                        ((4,9,0),(8,7,0),(6,9,0),(7,9,0),(8,9,0),(6,8,0))),
+    "3.OA.A.4": Binding("group_unknown", "006b25e245c062f0c24373eadb69adc1ab315bbeb1b7c9e37db58280a4529507",
+                        ((7,8,0),(9,6,0),(9,7,0),(6,8,0),(4,9,0),(8,9,0))),
     "3.NF.A.1": Binding("fraction_model", "f8351ca5550139a64a65e29ee1f803daf2e3d0a41c7a8fbdbb631abdc2840f53", ((3,8),(1,8),(3,4),(1,6),(5,8),(2,3))),
     "3.NF.A.3d": Binding("fraction_compare", "401914a8ae3a3df1f710920b3dcb303af0130b43d381fb011b875324da6284d5", ((2,6,5,6),(1,4,1,8),(2,8,5,8),(2,3,2,8),(3,4,3,8),(3,6,4,6))),
     "3.MD.C.7b": Binding("area", "957d834c3fb0b5909124ee44edc746b2f60083a638e6be7191921ad5b648eedc", ((6,4),(3,4),(7,4),(5,3),(2,2),(6,8),(6,3),(6,5))),
@@ -86,6 +90,8 @@ SCOPES = {
     "binary": "addition and subtraction in the lesson's grade-level number range",
     "teen": "constructing a full ten and extra ones, interpreting a story, and recording a missing addend",
     "multiply": "whole-number products", "divide": "whole-number equal sharing and grouping",
+    "group_story": "equal-group arrays and one-step multiplication, sharing and grouping stories within 100",
+    "group_unknown": "unknown factors, products, dividends, divisors and quotients in nonzero whole-number facts within 100",
     "fraction_model": "constructing proper fractions with equal-part strips",
     "fraction_compare": "proper fractions of the same whole; grade 3 uses unequal shared-numerator or shared-denominator pairs, grade 4 uses different numerators and denominators up to 12 with a supported common unit or half benchmark",
     "fraction_area": "proper fractional rectangle sides tiled with square units, counting tiles and calculating area",
@@ -174,6 +180,10 @@ def mathematical_key(family: str, values: Parameters) -> str:
         canonical = tuple(sorted(values))
     elif family == "row_array":
         canonical = tuple(sorted(values))
+    elif family in ("group_story", "group_unknown"):
+        a, b, _ = values
+        canonical = tuple(sorted((a, b)))
+        family = "group_fact"
     elif family in ("binary", "decimal"):
         op, a, b = values
         canonical = (op, *sorted((a, b))) if op == 0 else values
@@ -230,6 +240,9 @@ def _raw_parameters(key: str) -> tuple[Parameters, ...]:
     if family == "row_array":
         return tuple((a, b) if (a+b) % 2 == 0 else (b, a)
                      for a in range(1, 6) for b in range(a, 6))
+    if family in ("group_story", "group_unknown"):
+        return tuple((a, b, (a * 7 + b * 11) % 6)
+                     for a in range(1, 11) for b in range(a, 11))
     if family == "ruler_difference":
         return tuple(((longer + shorter) % 2, longer, shorter) if longer % 2
                      else ((longer + shorter) % 2, shorter, longer)
@@ -443,6 +456,33 @@ def _render(family: str, p: Parameters, stage: str, grade: int) -> Task:
                                "labels": [f"A ({unit})", f"B ({unit})", f"difference ({unit})"],
                                "answers": [str(a), str(b), str(longer-shorter)],
                                "answer_formats": ["numeral"] * 3, "ruler": {"unit": unit, "lengths": [a, b]}})
+    if family in ("group_story", "group_unknown"):
+        a, b, variant = p
+        total = a * b
+        if family == "group_story" and stage == "independent":
+            return Task.from_data({"kind": "tiles",
+                                   "prompt": f"Build an array with {a} rows and {b} counters in each row.",
+                                   "hint": "Paint every cell in each row to show equal groups.",
+                                   "explanation": f"{a} rows of {b} show {a} × {b} = {total} counters.",
+                                   "columns": b, "rows": a, "counts": [total], "layout": "rectangle"})
+        if stage == "application" or family == "group_story":
+            kind = (variant + (1 if stage == "retention" else 0)) % 3
+            if kind == 0:
+                return _entry(f"Tony packs {a} bags with {b} shells in each bag. How many shells altogether?",
+                              "Multiply the number of bags by the shells in each bag.", ("shells",), (total,))
+            if kind == 1:
+                return _entry(f"A {total} cm ribbon is cut into {a} equal pieces. How many centimeters in each piece?",
+                              "Divide the total length by the number of equal pieces.", ("centimeters",), (b,))
+            return _entry(f"Tony plants {total} seeds with {b} seeds in each row. How many equal rows?",
+                          "Divide the total seeds by the number in one row.", ("rows",), (a,))
+        kind = (variant + (3 if stage == "retention" else 0)) % 6
+        equations = ((f"? * {b} = {total}", a), (f"{a} * ? = {total}", b),
+                     (f"{a} * {b} = ?", total), (f"? / {a} = {b}", total),
+                     (f"{total} / ? = {b}", a), (f"{total} / {a} = ?", b))
+        equation, answer = equations[kind]
+        return _entry(f"Complete {equation}.",
+                      "Use a related multiplication or division fact, then check the equation.",
+                      ("missing number",), (answer,))
     if family == "row_array":
         rows, columns = p
         row_word = "row" if rows == 1 else "rows"

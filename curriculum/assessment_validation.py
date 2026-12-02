@@ -12,6 +12,56 @@ if TYPE_CHECKING:
 
 def validate(problem: Assessment) -> None:
     task, p, family = problem.task, problem.parameters, problem.family
+    if family in ("group_story", "group_unknown"):
+        a, b, variant = p
+        valid = (problem.lesson_id == ("3.OA.A.3" if family == "group_story" else "3.OA.A.4")
+                 and problem.stage in ("independent", "application", "retention")
+                 and 1 <= a <= 10 and 1 <= b <= 10 and 0 <= variant < 6)
+        if task.kind == "entry":
+            valid = (valid and not task.one_to_one and task.decomposition_total is None
+                     and not task.row_equation and not task.answer_denominators
+                     and not task.answer_formats and not task.answer_multiples)
+        if family == "group_story" and problem.stage == "independent":
+            match = re.fullmatch(r"Build an array with (\d+) rows and (\d+) counters in each row\.", task.prompt)
+            valid = (valid and match is not None and tuple(map(int, match.groups())) == (a, b)
+                     and task.kind == "tiles" and task.rows == a and task.columns == b
+                     and task.counts == (a * b,) and task.layout == "rectangle"
+                     and not task.dynamic_grid and not task.row_counts and not task.column_counts
+                     and not task.vertical_split and not task.blue_tens_rows)
+        elif problem.stage == "application" or family == "group_story":
+            kind = (variant + (1 if problem.stage == "retention" else 0)) % 3
+            patterns = (
+                r"Tony packs (\d+) bags with (\d+) shells in each bag\. How many shells altogether\?",
+                r"A (\d+) cm ribbon is cut into (\d+) equal pieces\. How many centimeters in each piece\?",
+                r"Tony plants (\d+) seeds with (\d+) seeds in each row\. How many equal rows\?",
+            )
+            match = re.fullmatch(patterns[kind], task.prompt)
+            expected_givens = ((a, b), (a * b, a), (a * b, b))[kind]
+            expected_label = ("shells", "centimeters", "rows")[kind]
+            expected_answer = (a * b, b, a)[kind]
+            valid = (valid and match is not None and tuple(map(int, match.groups())) == expected_givens
+                     and task.kind == "entry" and task.labels == (expected_label,)
+                     and len(task.answers) == 1 and Fraction(task.answers[0]) == expected_answer)
+        else:
+            match = re.fullmatch(r"Complete (\?|\d+) ([*/]) (\?|\d+) = (\?|\d+)\.", task.prompt)
+            kind = (variant + (3 if problem.stage == "retention" else 0)) % 6
+            if match and task.kind == "entry" and task.labels == ("missing number",) and len(task.answers) == 1:
+                left, operation, right, result = match.groups()
+                parts = (left, right, result)
+                expected_slot = (0, 1, 2, 0, 1, 2)[kind]
+                valid = (valid and parts.count("?") == 1 and parts[expected_slot] == "?"
+                         and operation == ("*" if kind < 3 else "/"))
+                if valid:
+                    values = tuple(Fraction(task.answers[0]) if item == "?" else Fraction(item) for item in parts)
+                    expected = (Fraction(a), Fraction(b), Fraction(a*b)) if operation == "*" else (
+                        Fraction(a*b), Fraction(a), Fraction(b))
+                    valid = values == expected and (values[0] * values[1] == values[2] if operation == "*"
+                                                    else values[1] != 0 and values[0] / values[1] == values[2])
+            else:
+                valid = False
+        if not valid:
+            raise ValueError(f"Independent mathematics check failed: {problem.lesson_id}/{problem.stage}")
+        return
     if family == "fraction_compare":
         a, b, c, d = p
         expected = "<" if a*d < c*b else ">" if a*d > c*b else "="

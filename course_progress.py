@@ -286,8 +286,10 @@ class CourseProgress:
         valid = current is not None and current.definition == definition(lesson, stage)
         if valid and current is not None and not new and not current.completed:
             return self._resume(lesson, current)
+        related_group = lesson.id in ("3.OA.A.3", "3.OA.A.4")
         seen = {state.mathematical_key for state in self.forms.values()
-                if state.lesson_id == lesson.id and state.family != "fixed"}
+                if state.family != "fixed" and (state.lesson_id == lesson.id or
+                   (related_group and state.lesson_id in ("3.OA.A.3", "3.OA.A.4")))}
         instance = choose(lesson, stage, seen, rng)
         if instance is None:
             if valid and current is not None:

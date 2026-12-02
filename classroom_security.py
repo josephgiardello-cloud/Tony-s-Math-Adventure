@@ -29,8 +29,8 @@ class SecurityData(TypedDict):
 
 
 def _password(password: str) -> None:
-    if not 10 <= len(password) <= 128 or not password.strip():
-        raise ValueError("The teacher password must be 10 to 128 characters and cannot be all spaces.")
+    if not 7 <= len(password) <= 128 or not password.strip():
+        raise ValueError("The admin password must be 7 to 128 characters and cannot be all spaces.")
 
 
 def validate_pin(pin: str) -> None:

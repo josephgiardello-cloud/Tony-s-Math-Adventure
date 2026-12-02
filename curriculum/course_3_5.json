@@ -138,15 +138,14 @@
     "standards": [
       "3.OA.A.3"
     ],
-    "title": "Solve multiplication and division word problems within 100 involving e",
-    "discover": "Solve multiplication and division word problems within 100 involving e. Begin with a concrete case, name the quantities and their relationship, then connect that reasoning to a second representation.",
+    "title": "Equal-group multiplication and division problems",
+    "discover": "Imagine 4 bags with 9 counters in each. Arrange counters in 4 equal rows of 9, then connect the array to 4 × 9 = 36.",
     "teaching": [
-      "Identify what is known, what is asked, and which relation connects them before calculating.",
-      "Solve in story order; check the result with estimation, an inverse operation, or the meaning of any remainder.",
-      "Keep multiplication and division facts within 100.",
-      "Use multiplication or division facts within 100."
+      "Name the number of groups, the number in each group, and the total. An array can show one row for each group.",
+      "When the groups and their size are known, multiply to find the total. When the total and either group quantity are known, divide to find the missing quantity.",
+      "Check that the result makes sense in the story and use a related multiplication fact to check division."
     ],
-    "worked": "A team has 4 packs of 9 tokens and spends 6: first 4×9=36, then 36−6=30 tokens remain. Each step matches the story.",
+    "worked": "Four packs hold 9 tokens each. Four equal rows of 9 show 4 × 9 = 36 tokens. Sharing 36 tokens equally among 4 packs gives 9 per pack.",
     "guided": {
       "kind": "entry",
       "prompt": "A tray has 8 rows of 7 cups. How many cups?",
@@ -205,12 +204,12 @@
     "standards": [
       "3.OA.A.4"
     ],
-    "title": "Find an unknown whole number in any position of a multiplication or di",
-    "discover": "Find an unknown whole number in any position of a multiplication or di. Begin with a concrete case, name the quantities and their relationship, then connect that reasoning to a second representation.",
+    "title": "Unknowns in multiplication and division",
+    "discover": "An array with 7 rows of 8 has 56 counters. Cover one number in 7 × 8 = 56 and use the other two to find it.",
     "teaching": [
-      "Use a known fact, reverse factor order when useful, or decompose a factor into convenient addends.",
-      "Connect multiplication and division as inverse operations to check a result or recover an unknown.",
-      "Use grade-level whole-number facts; unknown may occupy any position."
+      "The factors count equal groups and the objects in each group; their product is the total.",
+      "Use multiplication for an unknown product or dividend. Use a related division fact for an unknown factor, divisor, or quotient.",
+      "Replace the unknown with your answer and check that both sides of the equation are equal."
     ],
     "worked": "Since 7×8=56, switching factors gives 8×7=56 and division gives 56÷7=8. The same fact family checks each result.",
     "guided": {

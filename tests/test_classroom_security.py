@@ -55,6 +55,17 @@ class ClassroomSecurityTests(unittest.TestCase):
             self.security.initialize("another test password", "123456")
         self.assertEqual(self.security.path.read_text(encoding="utf-8"), "{")
 
+    def test_password_minimum_is_consistent_for_setup_and_recovery(self):
+        for password in ("abc123", " " * 7, "x" * 129):
+            with self.assertRaises(ValueError):
+                self.security.initialize(password, "123456")
+        code = self.security.initialize("abc1234", "123456")
+        self.assertTrue(self.security.verify_teacher("abc1234"))
+        with self.assertRaises(ValueError):
+            self.security.recover(code, "abc123")
+        self.security.recover(code, "xyz5678")
+        self.assertTrue(self.security.verify_teacher("xyz5678"))
+
 
 if __name__ == "__main__":
     unittest.main()

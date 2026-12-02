@@ -857,23 +857,25 @@ class PlayerManagementTests(unittest.TestCase):
                 self.assertIsInstance(tool, PlayersTool)
                 game.handle_key(pygame.K_n)
                 self.assertEqual(tool.mode, "setup")
-                for index, value in enumerate(("adult password 123", "adult password 123", "123456")):
+                for index, value in enumerate(("abc1234", "abc1234", "123456")):
                     game.handle_event(pygame.event.Event(pygame.TEXTINPUT, text=value))
                     if index < 2:
-                        game.handle_key(pygame.K_TAB)
+                        game.handle_key(pygame.K_RETURN)
+                        self.assertEqual(tool.mode, "setup")
                 game.handle_key(pygame.K_RETURN)
                 self.assertEqual(tool.mode, "recovery")
                 self.assertTrue(tool.recovery)
                 tool.activate("back")
-                tool.activate("create")
-                tool.values = ["Player A", "654321", "wrong password"]
+                self.assertEqual(tool.mode, "create")
+                tool.values = ["Player A", "1234"]
                 with self.assertLogs(level="ERROR"):
                     tool.activate("submit")
                 self.assertEqual(len(game.classroom.profiles()), 1)
-                tool.values[2] = "adult password 123"
+                tool.values[1] = "654321"
                 tool.activate("submit")
                 self.assertEqual(tool.mode, "choose")
                 identifier = next(p.identifier for p in game.classroom.profiles() if p.name == "Player A")
+                self.assertEqual(tool.profiles[tool.selected].identifier, identifier)
                 self.assertTrue(game.classroom_security.verify_pin(identifier, "654321"))
                 tool.selected = next(i for i, p in enumerate(tool.profiles) if p.identifier == identifier)
                 tool.activate("select")
@@ -888,17 +890,44 @@ class PlayerManagementTests(unittest.TestCase):
                 self.assertEqual(tool.profiles[tool.selected].identifier, identifier)
                 tool.selected = next(i for i, p in enumerate(tool.profiles) if p.identifier == identifier)
                 tool.activate("reset")
-                tool.values = ["wrong password", "RESET"]
+                self.assertEqual(tool.mode, "login")
+                tool.values = ["wrong password"]
                 with self.assertLogs(level="ERROR"):
                     tool.activate("submit")
                 self.assertEqual(game.save["stars"], 15)
-                tool.values = ["adult password 123", "RESET"]
+                tool.values = ["abc1234"]
+                tool.activate("submit")
+                self.assertEqual(tool.mode, "reset")
+                tool.values = ["no"]
+                with self.assertLogs(level="ERROR"):
+                    tool.activate("submit")
+                self.assertEqual(game.save["stars"], 15)
+                tool.values = ["RESET"]
                 tool.activate("submit")
                 self.assertEqual(game.save["stars"], 0)
                 self.assertEqual(game.profile_id, identifier)
                 self.assertEqual(SaveStore(path).load()["stars"], 9)
                 self.assertEqual(game.classroom.load(identifier)[1]["stars"], 0)
                 self.assertTrue(game.classroom_security.verify_pin(identifier, "654321"))
+                tool.activate("create")
+                self.assertEqual(tool.mode, "create")
+                tool.values = ["Another player", "333333"]
+                game.classroom_security.rotate_recovery()
+                with self.assertLogs(level="ERROR"):
+                    tool.activate("submit")
+                self.assertNotIn("Another player", [p.name for p in game.classroom.profiles()])
+                self.assertIn("expired or changed", tool.message)
+                tool.activate("back")
+                tool.activate("create")
+                self.assertEqual(tool.mode, "login")
+                tool.values = ["abc1234"]
+                tool.activate("submit")
+                self.assertEqual(tool.mode, "create")
+                tool.values = ["Another player", "333333"]
+                tool.admin_until = 0
+                with self.assertLogs(level="ERROR"):
+                    tool.activate("submit")
+                self.assertNotIn("Another player", [p.name for p in game.classroom.profiles()])
 
     def test_desktop_reset_rejects_external_changes_and_blocks_unsaved_switch(self):
         with tempfile.TemporaryDirectory() as directory:
