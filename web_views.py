@@ -129,11 +129,16 @@ def render_page(game: BrowserGame, path: str, fields: Fields) -> str:
 def home(game: BrowserGame) -> str:
     cards: list[str] = []
     for w in ma.WORLDS:
+        mission = ('<p>Station Delivery: choose which stop comes first. Your calculations change the train load.</p>'
+                   + form(game, "story_start", "Station Delivery: bakery first", grade=2, mission_route="bakery")
+                   + form(game, "story_start", "Station Delivery: library first", grade=2, mission_route="library")
+                   if w["grade"] == 2 else "")
         cards.append(f'<section class="world"><img class="world-art" src="/world/{w["id"]}.jpg" alt="" width="480" height="270">'
                      f'<div><h2>{grade_name(w["grade"])}: {e(w["name"])}</h2><p>{e(w["tagline"])}</p>'
                      + form(game,"story_start",f'Start {grade_name(w["grade"])} story',grade=w["grade"])
                      + form(game,"recommend",f'Recommended next step for {grade_name(w["grade"])}',grade=w["grade"])
-                     + f'<a href="{e("/academy?"+urlencode({"grade":w["grade"]}))}">Browse {grade_name(w["grade"])} Academy</a></div></section>')
+                     + f'<a href="{e("/academy?"+urlencode({"grade":w["grade"]}))}">Browse {grade_name(w["grade"])} Academy</a>'
+                     + mission + '</div></section>')
     return ('<p class="intro">Help Tony and his friends rebuild their worlds with mathematics. Choose any grade; '
             'curriculum access never depends on stars or rewards.</p><p><a href="/settings">Set up reading, contrast and motion preferences</a></p>'
             '<div class="worlds">'+"".join(cards)+'</div><p><a href="/academy?grade=9">Explore Algebra I</a></p>')
@@ -471,7 +476,11 @@ def story(game: BrowserGame) -> str:
         return '<p>No story is active. <a href="/">Choose a grade and world</a>.</p>'
     q=s.question
     out=f'<h2>{grade_name(s.grade)}: {e(s.title)}</h2><p>{e(s.story_line)}</p>'
-    out+=f'<p>Chapter progress: {s.story_progress} of {s.chapter_length}. Skills are chosen from your story and Academy evidence.</p>'
+    selection = ("This mission practices Grade 2 one-step word problems; it does not select skills adaptively."
+                 if s.mission is not None else "Skills are chosen from your story and Academy evidence.")
+    out+=f'<p>Chapter progress: {s.story_progress} of {s.chapter_length}. {selection}</p>'
+    if s.mission_answer_exposed and not s.solved:
+        out+='<p>This step counts as assisted practice because its answer was explained earlier.</p>'
     out+=f'<p>Skill: {e(q.skill)}. Standard: {e(q.standard)}. Authored difficulty: {q.difficulty}.</p>'
     out+=f'<p>Practice selection: {e(s.selection_reason)}.</p>'
     if s.chapter_complete:
@@ -490,7 +499,8 @@ def story(game: BrowserGame) -> str:
     out+='</fieldset><div class="actions">'
     if not s.solved:
         out+=button("Check answer","story_answer")+button("Hint (counts as help)","story_hint")+button("Learn this concept (counts as help)","story_learn")
-        out+=button("Try a different problem (no story penalty)","story_skip")
+        if s.mission is None:
+            out+=button("Try a different problem (no story penalty)","story_skip")
         if q.interaction or q.fraction_interaction:
             out+=button("Explore a math model (counts as help)","story_tools")
     else:

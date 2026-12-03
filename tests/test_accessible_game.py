@@ -158,6 +158,47 @@ class BrowserLearningTests(unittest.TestCase):
             self.game.story = ma.MathSession(grade=0, seed=2, location_id=location)
             self.assertIn(f"Chapter progress: 0 of {length}.", story(self.game))
 
+    def test_station_mission_uses_route_and_keeps_cargo_after_a_miss(self):
+        self.action("story_start", grade=2, mission_route="library")
+        session = self.game.story
+        self.assertIn("library first", story(self.game))
+        self.assertNotIn("Try a different problem", story(self.game))
+        self.assertEqual(session.mission.cargo, 28)
+        with self.assertRaisesRegex(ValueError, "current load"):
+            self.action("story_skip", question=session.question_id)
+        wrong = next(choice for choice in session.question.choices
+                     if not ma.answers_match(choice, session.question.answer))
+        self.action("story_answer", question=session.question_id, answer=wrong)
+        self.assertEqual(session.mission.cargo, 28)
+        self.action("story_answer", question=session.question_id, answer=session.question.answer)
+        self.assertIn("44 packages", story(self.game))
+        self.action("story_next", question=session.question_id)
+        self.assertIn("Deliver 19 to the library", story(self.game))
+        restored = BrowserGame(self.path)
+        self.assertEqual(restored.learner.progress("2:One-Step Word Problems").questions, 1)
+        for index in range(1, 6):
+            self.action("story_answer", question=session.question_id, answer=session.question.answer)
+            if index < 5:
+                self.action("story_next", question=session.question_id)
+        self.assertTrue(session.chapter_complete)
+        self.assertNotIn(session.world["id"], self.game.saved["worlds"])
+        self.assertGreater(self.game.saved["stars"], 0)
+
+    def test_station_revealed_step_remains_assisted_after_restart(self):
+        self.action("story_start", grade=2, mission_route="bakery")
+        session = self.game.story
+        wrong = [choice for choice in session.question.choices
+                 if not ma.answers_match(choice, session.question.answer)]
+        for answer in wrong[:2]:
+            self.action("story_answer", question=session.question_id, answer=answer)
+        self.action("story_next", question=session.question_id)
+        self.assertIn("counts as assisted practice", story(self.game))
+        self.assertEqual(session.mission.cargo, 28)
+        self.game = BrowserGame(self.path)
+        self.action("story_start", grade=2, mission_route="bakery")
+        self.assertTrue(self.game.story.assisted)
+        self.assertIn("counts as assisted practice", story(self.game))
+
     def test_story_hint_before_answer_is_saved_as_help_not_an_attempt(self):
         self.game.start_story(1)
         session = self.game.story

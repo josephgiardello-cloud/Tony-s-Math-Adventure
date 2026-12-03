@@ -28,10 +28,11 @@ from curriculum.grade_1 import equal_sign_question
 from curriculum.grade_2 import array_question, array_question_for_dimensions, compare_three_question, one_step_question
 from curriculum.grade_3 import divide_pearls_question
 from diagnostics import ARRAY_LESSON, ARRAY_SIGNAL, ARRAY_SKILL, DIAGNOSTIC_EXPOSURE_LIMIT
-from learning import CATALOG, MISCONCEPTION_HINTS, LearnerProfile, Selection, skill_key, structure_for
+from learning import CATALOG, MISCONCEPTION_HINTS, LearnerProfile, Selection, SkillSpec, skill_key, structure_for
 from manipulatives import ArithmeticSpec, BaseTenBoard, BaseTenSpec, FractionStripSpec
 from lessons import arithmetic_strategy
 from expeditions import LOCATION_BY_KEY, Location
+from station_mission import StationMission
 
 # ---------------------------------------------------------------------------
 # Shared-universe contract. Keep these identifiers stable when a launcher or
@@ -416,10 +417,15 @@ class MathSession:
     timer: Callable[[], float] = field(default=time.monotonic, repr=False)
     location_id: str | None = None
     selector: Callable[[int, random.Random, float, list[str]], Selection] | None = field(default=None, repr=False)
+    mission_route: str | None = None
     rng: random.Random = field(init=False, repr=False)
     question: MathQuestion = field(init=False)
 
     def __post_init__(self):
+        if self.mission_route is not None:
+            if self.grade != 2 or self.location_id is not None:
+                raise ValueError("Station Delivery is a separate Grade 2 mission")
+            StationMission(self.mission_route)
         if self.location_id is not None:
             if self.location_id not in LOCATION_BY_KEY or LOCATION_BY_KEY[self.location_id].grade != self.grade:
                 raise ValueError("unknown expedition or expedition grade mismatch")
@@ -430,6 +436,7 @@ class MathSession:
         world_for_grade(grade)
         if grade != self.grade:
             self.location_id = None
+            self.mission_route = None
         self.grade = grade
         self.total_stars = 0
         self.correct = 0
@@ -446,10 +453,14 @@ class MathSession:
         self.story_progress = 0
         self.chapter_stars = 0
         self.chapter_first_try = 0
+        self.mission = StationMission(self.mission_route) if self.mission_route is not None else None
 
     @property
     def world(self) -> WorldSpec:
         base = WORLDS[self.grade]
+        if self.mission is not None:
+            return {**base, "intro": self.mission.intro,
+                    "finale": "The festival train has delivered its load and returned to the station!"}
         location = self.location
         if location is None:
             return base
@@ -461,6 +472,8 @@ class MathSession:
 
     @property
     def title(self) -> str:
+        if self.mission is not None:
+            return "Station Delivery"
         return self.location.name if self.location is not None else self.world["name"]
 
     @property
@@ -487,6 +500,8 @@ class MathSession:
 
     @property
     def story_line(self) -> str:
+        if self.mission is not None:
+            return self.mission.outcome or self.mission.intro
         if self.story_progress == 0:
             return self.world["intro"]
         return self.world["beats"][min(self.story_progress, self.chapter_length) - 1]
@@ -494,6 +509,21 @@ class MathSession:
     def next_question(self) -> None:
         """Balance new skills, support and due reviews using persisted evidence."""
         now = self.wall_clock()
+        if self.mission is not None:
+            data, difficulty = self.mission.question()
+            skill = next(item for item in CURRICULUM[2] if item.name == "One-Step Word Problems")
+            self.question = _build_question(2, skill, data, self.rng, difficulty)
+            spec = CATALOG[skill_key(2, skill.name)]
+            self._activate_question(spec, "Station Delivery mission",
+                                    retention=False, diagnostic_phase="")
+            progress = self.learner.progress(spec.key)
+            if any((item.fingerprint == self.question.fingerprint
+                    or (self.question.mathematical_key and item.mathematical_key == self.question.mathematical_key))
+                   and len(item.responses) == MAX_TRIES and not any(response.correct for response in item.responses)
+                   for item in (*progress.history, *progress.recent)):
+                self.mission_answer_exposed = True
+                self.use_hint()
+            return
         choose = self.learner.select if self.selector is None else self.selector
         selection = choose(self.grade, self.rng, now, self.recent_skills)
         progress = self.learner.skills.get(ARRAY_SKILL)
@@ -615,18 +645,23 @@ class MathSession:
             episode.issued_keys.append(self.question.mathematical_key)
             episode.active_key = self.question.mathematical_key
         repeated = progress.has_seen(self.question.fingerprint, self.question.mathematical_key)
-        self.selection_reason = selection.reason
-        self.retention_question = (not (excluded_numbers or excluded_arithmetic)
-                                   and not repeated
-                                   and progress.is_retention(spec, now))
+        retention = (not (excluded_numbers or excluded_arithmetic)
+                     and not repeated and progress.is_retention(spec, now))
+        reason = selection.reason
         if repeated and progress.is_retention(spec, now):
-            self.selection_reason = "Repeated practice; review again after a break"
+            reason = "Repeated practice; review again after a break"
+        self._activate_question(spec, reason, retention=retention, diagnostic_phase=diagnostic_phase)
+
+    def _activate_question(self, spec: SkillSpec, reason: str, *, retention: bool, diagnostic_phase: str) -> None:
+        self.selection_reason = reason
+        self.retention_question = retention
         self.recent_skills.append(spec.key)
         del self.recent_skills[:-3]
         self.question_id = uuid.uuid4().hex
         self.diagnostic_phase = diagnostic_phase
         self.diagnostic_notice = ""
         self.assisted = False
+        self.mission_answer_exposed = False
         self.response_seconds = 0.0
         self._timing_since = self.timer()
         self._elapsed = 0.0
@@ -714,6 +749,8 @@ class MathSession:
             stats[0] += 1
             self.streak += 1
             self.best_streak = max(self.best_streak, self.streak)
+            if self.mission is not None:
+                self.mission.advance()
             self.story_progress += 1
             self.solved = True
             self._record_response(answer, True)

@@ -808,6 +808,8 @@ class Game:
                 "expeditions": Button((50, 154, 340, 64), "Expeditions", GOLD, INK, size=32),
                 "academy": Button((415, 154, 340, 64), "Math Academy", GREEN, WHITE, size=32),
                 "recommend": Button((780, 154, 410, 64), "Next learning step", WHITE, INK, size=30),
+                "station:bakery": Button((1200, 154, 320, 64), "Station: Bakery (Q)", GOLD, INK, size=25),
+                "station:library": Button((1530, 154, 320, 64), "Station: Library (V)", GOLD, INK, size=25),
             }
         elif state == "expeditions":
             self.speaker.stop()
@@ -857,7 +859,7 @@ class Game:
                 "read": Button((1520, 200, 90, 76), icon="speaker", color=(120, 200, 255), text_color=WHITE, radius=38),
             }
             self.shown_stars = self.session.total_stars
-            self.set_bubble(self.session.story_line if self.session.location is not None else
+            self.set_bubble(self.session.story_line if self.session.location is not None or self.session.mission is not None else
                             f"Let's go, {ma.PLAYER_NAME}! Solve this puzzle to start our adventure!")
             self.new_question_ui()
         elif state == "complete":
@@ -877,10 +879,11 @@ class Game:
 
     def _record_progress(self):
         session = self.session
-        worlds = self.save.setdefault("worlds", {})
-        record = worlds.setdefault(session.world["id"], {"best": 0, "chapters": 0})
-        record["best"] = max(record.get("best", 0), session.chapter_rating)
-        record["chapters"] = record.get("chapters", 0) + 1
+        if session.mission is None:
+            worlds = self.save.setdefault("worlds", {})
+            record = worlds.setdefault(session.world["id"], {"best": 0, "chapters": 0})
+            record["best"] = max(record.get("best", 0), session.chapter_rating)
+            record["chapters"] = record.get("chapters", 0) + 1
         self.save["stars"] = self.save.get("stars", 0) + session.chapter_stars
         self.persist()
 
@@ -971,6 +974,8 @@ class Game:
         self.buttons.pop("blocks", None)
         self.buttons.pop("learn", None)
         self.buttons.pop("fractions", None)
+        if self.session.mission_answer_exposed:
+            self.set_bubble("Let's try that step again. Its answer was explained, so this is assisted practice.")
         if q.interaction is not None:
             self.buttons["blocks"] = Button((492, 42, 104, 92), "Blocks", GOLD, INK, size=26, radius=28)
         if (place_value_lesson(q.grade, q.skill) is not None
@@ -1163,6 +1168,12 @@ class Game:
         self.session.pause_timing()
         self.go("intro")
 
+    def open_station(self, route: str) -> None:
+        self.sound.play("whoosh")
+        self.session = ma.MathSession(grade=2, learner=self.learner, mission_route=route)
+        self.session.pause_timing()
+        self.go("intro")
+
     def expedition_locations(self) -> tuple[Location, ...]:
         return tuple(location for location in LOCATIONS if location.grade == self.expedition_grade)
 
@@ -1238,6 +1249,8 @@ class Game:
             self.go("expeditions")
         elif name == "practice":
             self.open_world(self.expedition_grade)
+        elif name.startswith("station:"):
+            self.open_station(name.removeprefix("station:"))
         elif name.startswith("visit:"):
             self.open_location(name.removeprefix("visit:"))
         elif name in ("report_grade_prev", "report_grade_next"):
@@ -1342,8 +1355,10 @@ class Game:
                 for other in self.answer_buttons:
                     if ma.answers_match(other.label, session.question.answer):
                         other.state = "correct"
+                follow_up = ("Let's try this delivery again!" if session.mission is not None
+                             else "You'll get the next one!")
                 self.set_bubble(f"That's okay, {ma.PLAYER_NAME}! The answer is {session.question.answer}. "
-                                f"You'll get the next one! {session.diagnostic_notice}",
+                                f"{follow_up} {session.diagnostic_notice}",
                                 speak=session.grade <= 1)
                 self.feedback = "reveal"
         if session.solved:
@@ -1385,6 +1400,10 @@ class Game:
                 self.on_button("parent")
             elif key == pygame.K_e:
                 self.on_button("expeditions")
+            elif key == pygame.K_q:
+                self.on_button("station:bakery")
+            elif key == pygame.K_v:
+                self.on_button("station:library")
             elif key in (pygame.K_RIGHT, pygame.K_d):
                 self.focus = (self.focus + 1) % 9
             elif key in (pygame.K_LEFT, pygame.K_a):

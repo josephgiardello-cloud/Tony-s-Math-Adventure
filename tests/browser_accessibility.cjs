@@ -357,6 +357,21 @@ async function main() {
     assert(await choices.nth(1).isChecked());
     await activate(page.getByRole("button", { name: "Check answer", exact: true }));
     assert.match(await page.locator("#feedback").textContent(), /Correct\.|Not yet\./);
+    await page.goto(config.base + "/");
+    await activate(page.getByRole("button", { name: "Station Delivery: library first", exact: true }));
+    await audit("station delivery");
+    assert.match(await page.locator("#activity").textContent(), /library first/);
+    for (const [index, answer] of ["44", "25", "38", "20", "10", "0"].entries()) {
+      await page.getByRole("radio", { name: answer, exact: true }).focus();
+      await page.keyboard.press("Space");
+      await activate(page.getByRole("button", { name: "Check answer", exact: true }));
+      assert.match(await page.locator("#feedback").textContent(), /Correct\./);
+      if (index < 5) await activate(page.getByRole("button", { name: "Continue story", exact: true }));
+    }
+    assert.match(await page.locator("#activity").textContent(), /empty train rolls back/);
+    await page.setViewportSize({ width: 320, height: 900 });
+    await noOverflow("station delivery");
+    await page.setViewportSize({ width: 1280, height: 900 });
     await page.goto(config.base + "/parent");
     const summary = page.locator("details summary").first();
     await summary.focus();

@@ -209,6 +209,44 @@ class AnswerMatchingTests(unittest.TestCase):
 
 
 class SessionTests(unittest.TestCase):
+    def test_station_route_changes_cargo_only_after_correct_answers(self):
+        for route, first, second in (("bakery", "bakery", "library"), ("library", "library", "bakery")):
+            with self.subTest(route=route):
+                s = ma.MathSession(grade=2, seed=3, mission_route=route)
+                self.assertIn(f"{first} first", s.story_line)
+                self.assertFalse(s.retention_question)
+                wrong = [c for c in s.question.choices if not ma.answers_match(c, s.question.answer)]
+                self.assertEqual(s.submit(wrong[0]), "retry")
+                self.assertEqual(s.submit(wrong[1]), "reveal")
+                self.assertEqual((s.mission.cargo, s.story_progress), (28, 0))
+                original_key = s.question.mathematical_key
+                s.next_question()
+                self.assertEqual(s.question.mathematical_key, original_key)
+                self.assertTrue(s.assisted)
+                for index, cargo in enumerate((44, 25, 38, 20, 30, 0)):
+                    self.assertEqual(s.submit(s.question.answer), "correct")
+                    self.assertEqual((s.mission.cargo, s.story_progress), (cargo, index + 1))
+                    if index == 1:
+                        self.assertIn(first, s.story_line)
+                    if index == 3:
+                        self.assertIn(second, s.story_line)
+                    if index < 5:
+                        s.next_question()
+                self.assertTrue(s.chapter_complete)
+                progress = s.learner.progress("2:One-Step Word Problems")
+                self.assertEqual((progress.questions, progress.first_correct, progress.independent_correct), (7, 6, 5))
+                self.assertTrue(progress.recent[1].assisted)
+                self.assertFalse(any(item.retention for item in progress.recent))
+                s.start_next_chapter()
+                self.assertEqual((s.mission.cargo, s.story_progress), (28, 0))
+
+    def test_station_mission_rejects_invalid_routes_and_other_grades(self):
+        for kwargs in ({"grade": 2, "mission_route": "unknown"},
+                       {"grade": 1, "mission_route": "bakery"},
+                       {"grade": 2, "mission_route": "bakery", "location_id": "2:1"}):
+            with self.subTest(kwargs=kwargs), self.assertRaises(ValueError):
+                ma.MathSession(**kwargs)
+
     def test_first_try_earns_three_stars_and_advances_story(self):
         s = ma.MathSession(grade=2, seed=1)
         self.assertEqual(s.submit(s.question.answer), "correct")

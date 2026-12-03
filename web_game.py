@@ -280,7 +280,8 @@ class BrowserGame:
                 self.story.practise_skill(plan.skill_key, plan.reason)
             return "/story#main"
         if command == "story_start":
-            self.start_story(number(fields, "grade", 0, 8), value(fields, "location") or None)
+            self.start_story(number(fields, "grade", 0, 8), value(fields, "location") or None,
+                             value(fields, "mission_route") or None)
             return "/story#main"
         if command.startswith("story_") or command.startswith("tool_"):
             return self.story_action(command, fields)
@@ -390,10 +391,10 @@ class BrowserGame:
         else:
             raise ValueError("Unknown workspace action")
 
-    def start_story(self, grade: int, location: str | None = None) -> None:
+    def start_story(self, grade: int, location: str | None = None, mission_route: str | None = None) -> None:
         if location is not None and (location not in LOCATION_BY_KEY or not self.expeditions.unlocked(LOCATION_BY_KEY[location])):
             raise ValueError("This optional expedition is not unlocked. Ordinary grade practice is always open.")
-        self.story = ma.MathSession(grade=grade, learner=self.learner, location_id=location,
+        self.story = ma.MathSession(grade=grade, learner=self.learner, location_id=location, mission_route=mission_route,
                                    selector=self.intelligence().select_story)
         self.workspace, self.blocks, self.strips = None, None, None
         self.chapter_saved = False
@@ -426,15 +427,16 @@ class BrowserGame:
             if story.diagnostic_notice:
                 self.message += " " + story.diagnostic_notice
             if story.chapter_complete and not self.chapter_saved:
-                worlds = copy.deepcopy(self.saved["worlds"])
-                if not isinstance(worlds, dict):
-                    raise ValueError("Invalid saved world data")
-                previous = worlds.get(story.world["id"], {})
-                if not isinstance(previous, dict):
-                    raise ValueError("Invalid saved chapter")
-                worlds[story.world["id"]] = {"best": max(int(str(previous.get("best",0))), story.chapter_rating),
-                                             "chapters": int(str(previous.get("chapters",0)))+1}
-                self.saved["worlds"] = worlds
+                if story.mission is None:
+                    worlds = copy.deepcopy(self.saved["worlds"])
+                    if not isinstance(worlds, dict):
+                        raise ValueError("Invalid saved world data")
+                    previous = worlds.get(story.world["id"], {})
+                    if not isinstance(previous, dict):
+                        raise ValueError("Invalid saved chapter")
+                    worlds[story.world["id"]] = {"best": max(int(str(previous.get("best",0))), story.chapter_rating),
+                                                 "chapters": int(str(previous.get("chapters",0)))+1}
+                    self.saved["worlds"] = worlds
                 self.chapter_saved = True
         elif command == "story_hint":
             story.use_hint(kind="hint_requested")
@@ -442,6 +444,8 @@ class BrowserGame:
         elif command == "story_skip":
             if story.solved:
                 raise ValueError("Review this checked answer and use Continue story")
+            if story.mission is not None:
+                raise ValueError("This delivery depends on the current load. Use Hint or Learn, or restart the mission from Worlds.")
             previous_phase = story.diagnostic_phase
             story.next_question()
             if previous_phase or story.diagnostic_phase:

@@ -714,6 +714,28 @@ class GuidedGameIntegrationTests(unittest.TestCase):
         self.assertIsNone(game.session.location)
         self.assertEqual(game.expeditions.skills, set())
 
+    def test_station_mission_keyboard_routes_and_cargo_render(self):
+        game = self.game
+        for key, route in ((pygame.K_q, "bakery"), (pygame.K_v, "library")):
+            with self.subTest(route=route):
+                game.go("select")
+                game.draw()
+                game.handle_key(key)
+                self.assertEqual(game.state, "intro")
+                self.assertEqual(game.session.mission.route, route)
+                game.go("play")
+                game.draw()
+                game.choose(game.session.question.choices.index(game.session.question.answer))
+                self.assertEqual(game.session.mission.cargo, 44)
+                game.advance()
+                self.assertIn(f"Deliver 19 to the {route}", game.session.question.prompt)
+                game.draw()
+                for index in range(1, 6):
+                    game.choose(game.session.question.choices.index(game.session.question.answer))
+                    game.advance()
+                self.assertEqual(game.state, "complete")
+                self.assertNotIn(game.session.world["id"], game.save["worlds"])
+
     def test_answer_unlock_persists_and_optional_mission_returns_to_routes(self):
         from test_learning import observe
         from curriculum.quality import witness
