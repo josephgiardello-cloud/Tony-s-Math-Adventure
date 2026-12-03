@@ -143,6 +143,13 @@ def describe_visual(v: tuple[object, ...]) -> str:
         return f"Coins: {v[1]} quarters, {v[2]} dimes, {v[3]} nickels, {v[4] if len(v)>4 else 0} pennies."
     if kind == "array":
         return f"Array: {v[1]} rows with {v[2]} {v[3]} objects in each row."
+    if kind == "cube_layers":
+        rows, columns, layers = _integer(v[1]), _integer(v[2]), _integer(v[3])
+        if rows not in range(1, 4) or columns not in range(2, 5) or layers not in range(1, 4):
+            raise ValueError("Invalid unit-cube layers")
+        return "Top views of separate one-cube-high layers; each square is one cube. " + "; ".join(
+            f"Layer {layer}: " + ", ".join(f"row with {columns} cubes" for _ in range(rows))
+            for layer in range(1, layers + 1)) + "."
     if kind in ("fraction", "pie", "parts"):
         n, d = (_integer(v[3]), _integer(v[2])) if kind == "parts" else (_integer(v[1]), _integer(v[2]))
         return f"One whole divided into {d} equal parts. Part states: " + ", ".join(
@@ -193,6 +200,13 @@ def describe_visual(v: tuple[object, ...]) -> str:
     if kind == "angle":
         direction = "up and right" if _integer(v[1])<90 else "straight up" if v[1]==90 else "up and left"
         return f"Angle with vertex at the bottom, one ray horizontally right and the other {direction}. Printed angle label: {v[2]}. Exact visual angle measurement still requires an adapted measuring tool."
+    if kind == "protractor":
+        degrees = _integer(v[1])
+        if degrees not in range(20, 165, 5):
+            raise ValueError("Invalid protractor angle")
+        position = (f"the tick labeled {degrees} degrees" if degrees % 10 == 0 else
+                    f"the small tick halfway between {degrees - 5} and {degrees + 5} degrees")
+        return f"Protractor: the baseline points right at zero; the other ray aligns with {position}."
     if kind == "angle_pair":
         relations = {"supplementary": "Adjacent angles on a straight line", "complementary": "Adjacent angles filling a right angle",
                      "vertical": "Opposite angles at intersecting lines", "transversal": "Corresponding angles on parallel lines cut by a transversal",
@@ -206,6 +220,26 @@ def describe_visual(v: tuple[object, ...]) -> str:
                 f"Picture chart icon counts: {pairs}. Each {v[3]} icon represents {v[4] if len(v)>4 else 1}.") + "."
     if kind == "dotplot":
         return f"Dot plot axis {v[1]} to {v[2]}, tick step {v[3]}. Observations, including repeats: " + ", ".join(str(x) for x in _sequence(v[4])) + "."
+    if kind == "histogram":
+        start, width = _integer(v[1]), _integer(v[2])
+        counts = [_integer(value) for value in _sequence(v[3])]
+        if width <= 0 or not counts or any(count < 0 for count in counts):
+            raise ValueError("Invalid histogram")
+        return "Histogram counts: " + "; ".join(
+            f"at least {start + i * width} and less than {start + (i + 1) * width}: {count}"
+            for i, count in enumerate(counts)) + "."
+    if kind == "boxplot":
+        values = [_integer(value) for value in v[1:]]
+        if len(values) != 5 or any(a >= b for a, b in zip(values, values[1:])):
+            raise ValueError("Invalid box plot")
+        return (f"Box plot: left whisker ends at {values[0]}, left edge of box at {values[1]}, "
+                f"line inside box at {values[2]}, right edge at {values[3]}, right whisker ends at {values[4]}.")
+    if kind == "triangular_prism_net":
+        a, b, c, length = (_integer(value) for value in v[1:])
+        if (a, b, c) not in ((3, 4, 5), (5, 12, 13)) or length not in range(2, 10):
+            raise ValueError("Invalid triangular prism net")
+        return (f"Net: three rectangles in a row labeled {a * length}, {b * length}, and {c * length} "
+                f"square units. Two triangles attached to the middle rectangle are each labeled {a * b // 2} square units.")
     if kind == "table":
         return "Table rows: " + "; ".join(", ".join(str(x) for x in row) for row in _rows(v[1])) + "."
     if kind == "coord":

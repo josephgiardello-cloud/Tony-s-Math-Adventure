@@ -55,6 +55,48 @@ def fields_for(task, response):
 
 
 class AccessibilityPreferencesTests(unittest.TestCase):
+    def test_grade_eight_graph_descriptions_match_visuals(self):
+        for name in ("Reflect Triangle", "Function Graph"):
+            question = ma.generate_question(8, random.Random(5), name)
+            description = describe_visual(question.visual)
+            for label, x, y in question.visual[1]:
+                self.assertIn(f"{label} at ({x}, {y})", description)
+        question = ma.generate_question(8, random.Random(5), "Judge Line Fit")
+        description = describe_visual(question.visual)
+        for x, y in question.visual[1]:
+            self.assertIn(f"({x}, {y})", description)
+        self.assertIn("drawn trend line passes through", description)
+
+    def test_grade_seven_unit_rate_point_has_a_matching_text_description(self):
+        question = ma.generate_question(7, random.Random(4), "Unit Rate Point")
+        _, _, rate = question.visual[1][1]
+        self.assertIn(f"U at (1, {rate})", describe_visual(question.visual))
+        self.assertEqual(question.answer, f"1 map earns {rate} gems")
+
+    def test_histogram_and_box_plot_descriptions_match_marks(self):
+        self.assertIn("at least 4 and less than 6: 3", describe_visual(("histogram", 2, 2, (1, 3, 0, 2))))
+        self.assertIn("line inside box at 6", describe_visual(("boxplot", 1, 3, 6, 8, 10)))
+        with self.assertRaises(ValueError):
+            describe_visual(("histogram", 0, 0, (1, 2)))
+        with self.assertRaises(ValueError):
+            describe_visual(("boxplot", 1, 3, 2, 8, 10))
+        description = describe_visual(("triangular_prism_net", 3, 4, 5, 2))
+        self.assertIn("6, 8, and 10", description)
+        self.assertIn("each labeled 6", description)
+
+    def test_cube_layers_description_exposes_each_layer_without_a_total(self):
+        description = describe_visual(("cube_layers", 2, 3, 2))
+        self.assertEqual(description.count("row with 3 cubes"), 4)
+        self.assertNotIn("12", description)
+        with self.assertRaises(ValueError):
+            describe_visual(("cube_layers", 0, 3, 2))
+
+    def test_protractor_description_matches_the_visible_scale(self):
+        self.assertIn("tick labeled 40 degrees", describe_visual(("protractor", 40)))
+        self.assertIn("halfway between 40 and 50 degrees", describe_visual(("protractor", 45)))
+        with self.assertRaises(ValueError):
+            describe_visual(("protractor", 43))
+
     def test_schema_six_migration_preserves_progress_and_defaults_without_autoplay(self):
         legacy=dict(new_save(),schema_version=6,stars=12,worlds={"dino-valley":{"best":2,"chapters":1}})
         del legacy["accessibility"]
@@ -107,6 +149,71 @@ class BrowserLearningTests(unittest.TestCase):
         if self.game.workspace:
             fields.setdefault("workspace",[self.game.workspace.token])
         return self.game.action(fields)
+
+    def test_grade_six_story_activities_render_and_persist(self):
+        names = ("Unit Prices", "Find Percent Whole", "Reflect Coordinates", "Temperature Order",
+                 "Expression Parts", "Test Equivalence", "Test Solution Sets", "Write Variable Expressions",
+                 "Distribution Shape", "Read Histogram", "Read Box Plot", "Mean Absolute Deviation",
+                 "Observation Counts", "Measured Attributes", "Choose Data Summary", "Triangular Prism Net")
+        for name in names:
+            with self.subTest(name=name):
+                key = ma.skill_key(6, name)
+                self.game.story = ma.MathSession(
+                    grade=6, seed=3, learner=self.game.learner,
+                    selector=lambda grade, rng, now, recent: Selection(CATALOG[key], "Practice"))
+                session = self.game.story
+                page = story(self.game)
+                self.assertIn(math_markup(session.question.prompt), page)
+                if session.question.visual:
+                    self.assertIn(math_markup(describe_visual(session.question.visual)), page)
+                    self.assertTrue(self.game.diagram().startswith(b"\x89PNG"))
+                self.action("story_answer", question=session.question_id, answer=session.question.answer)
+                progress = BrowserGame(self.path).learner.progress(key)
+                self.assertEqual(progress.questions, 1)
+                self.assertEqual(progress.recent[0].structure, session.question.structure)
+
+    def test_grade_five_story_activities_render_and_persist(self):
+        names = ("Decimal Place Shifts", "Decimal Expanded Form", "Fraction Word Problems", "Fraction Multiply Stories", "Unit Cubes",
+                 "Count Unit Cubes", "Coordinate Stories", "Classify Shape Groups",
+                 "Decimal Operations", "Add Unlike Fractions", "Volume Prism Formula")
+        for name in names:
+            with self.subTest(name=name):
+                key = ma.skill_key(5, name)
+                self.game.story = ma.MathSession(
+                    grade=5, seed=3, learner=self.game.learner,
+                    selector=lambda grade, rng, now, recent: Selection(CATALOG[key], "Practice"))
+                session = self.game.story
+                page = story(self.game)
+                self.assertIn(math_markup(session.question.prompt), page)
+                if session.question.visual:
+                    self.assertIn(math_markup(describe_visual(session.question.visual)), page)
+                    self.assertTrue(self.game.diagram().startswith(b"\x89PNG"))
+                self.action("story_answer", question=session.question_id, answer=session.question.answer)
+                progress = BrowserGame(self.path).learner.progress(key)
+                self.assertEqual(progress.questions, 1)
+                self.assertEqual(progress.recent[0].structure, session.question.structure)
+
+    def test_grade_four_story_activities_render_and_persist(self):
+        names = ("Comparison Equations", "Tenfold Place Value", "Tenths and Hundredths",
+                 "Measurement Word Problems", "Read a Protractor", "Lines and Rays",
+                 "Classify Triangles", "Lines Angles Symmetry")
+        for name in names:
+            with self.subTest(name=name):
+                key = ma.skill_key(4, name)
+                self.game.story = ma.MathSession(
+                    grade=4, seed=3, learner=self.game.learner,
+                    selector=lambda grade, rng, now, recent: Selection(CATALOG[key], "Practice"))
+                session = self.game.story
+                page = story(self.game)
+                self.assertIn(math_markup(session.question.prompt), page)
+                self.assertIn(CATALOG[key].label, page)
+                if session.question.visual:
+                    self.assertIn(math_markup(describe_visual(session.question.visual)), page)
+                    self.assertTrue(self.game.diagram().startswith(b"\x89PNG"))
+                self.action("story_answer", question=session.question_id, answer=session.question.answer)
+                progress = BrowserGame(self.path).learner.progress(key)
+                self.assertEqual(progress.questions, 1)
+                self.assertEqual(progress.recent[0].structure, session.question.structure)
 
     def test_browser_settings_preserve_desktop_voice_choice(self):
         self.game.saved["accessibility"]["desktop_online_voice"] = True
@@ -188,6 +295,58 @@ class BrowserLearningTests(unittest.TestCase):
             self.game.story = ma.MathSession(grade=0, seed=2, location_id=location)
             self.assertIn(f"Chapter progress: 0 of {length}.", story(self.game))
 
+    def test_grade_one_revised_story_skills_render_and_save_answers(self):
+        names = ("Add Within 100", "Subtract Tens", "Order by Length", "Read Picture Data", "Halves and Fourths")
+        for name in names:
+            with self.subTest(skill=name):
+                key = ma.skill_key(1, name)
+                self.game.story = ma.MathSession(
+                    grade=1, seed=3, learner=self.game.learner,
+                    selector=lambda grade, rng, now, recent: Selection(CATALOG[key], "Practice"))
+                session = self.game.story
+                page = story(self.game)
+                self.assertIn(math_markup(session.question.prompt), page)
+                if session.question.visual:
+                    self.assertIn(describe_visual(session.question.visual), page)
+                self.action("story_answer", question=session.question_id, answer=session.question.answer)
+                progress = BrowserGame(self.path).learner.progress(key)
+                self.assertEqual(progress.questions, 1)
+
+    def test_grade_two_new_story_skills_render_and_save_answers(self):
+        for name in ("Compare Unit Sizes", "Add and Subtract to 1000"):
+            with self.subTest(skill=name):
+                key = ma.skill_key(2, name)
+                self.game.story = ma.MathSession(
+                    grade=2, seed=3, learner=self.game.learner,
+                    selector=lambda grade, rng, now, recent: Selection(CATALOG[key], "Practice"))
+                session = self.game.story
+                page = story(self.game)
+                self.assertIn(math_markup(session.question.prompt), page)
+                if session.question.visual:
+                    self.assertIn(describe_visual(session.question.visual), page)
+                self.action("story_answer", question=session.question_id, answer=session.question.answer)
+                progress = BrowserGame(self.path).learner.progress(key)
+                self.assertEqual(progress.questions, 1)
+                self.assertEqual(progress.recent[0].structure, session.question.structure)
+
+    def test_grade_three_split_story_skills_render_and_save_answers(self):
+        for name in ("Time Volume Mass", "Volume and Mass", "Graphs and Line Plots",
+                     "Fractional Line Plots", "Unit Squares", "Count Square Units",
+                     "Equal Groups Problems", "Division and Factors"):
+            with self.subTest(skill=name):
+                key = ma.skill_key(3, name)
+                self.game.story = ma.MathSession(
+                    grade=3, seed=3, learner=self.game.learner,
+                    selector=lambda grade, rng, now, recent: Selection(CATALOG[key], "Practice"))
+                session = self.game.story
+                page = story(self.game)
+                self.assertIn(math_markup(session.question.prompt), page)
+                self.assertIn(CATALOG[key].label, page)
+                if session.question.visual:
+                    self.assertIn(math_markup(describe_visual(session.question.visual)), page)
+                self.action("story_answer", question=session.question_id, answer=session.question.answer)
+                self.assertEqual(BrowserGame(self.path).learner.progress(key).questions, 1)
+
     def test_two_step_story_answer_is_saved_as_story_evidence(self):
         key = "2:Two-Step Word Problems"
         self.game.story = ma.MathSession(
@@ -200,6 +359,25 @@ class BrowserLearningTests(unittest.TestCase):
         progress = restored.learner.progress(key)
         self.assertEqual((session.story_progress, progress.questions), (1, 1))
         self.assertEqual(progress.recent[0].mathematical_key, session.question.mathematical_key)
+
+    def test_missed_fact_followup_is_labeled_and_saved_as_assisted(self):
+        key = "2:Add and Subtract 20"
+        self.game.story = ma.MathSession(
+            grade=2, seed=3, learner=self.game.learner,
+            selector=lambda grade, rng, now, recent: Selection(CATALOG[key], "Practice"))
+        session = self.game.story
+        missed = session.question.mathematical_key
+        wrong = next(choice for choice in session.question.choices
+                     if not ma.answers_match(choice, session.question.answer))
+        self.action("story_answer", question=session.question_id, answer=wrong)
+        self.action("story_answer", question=session.question_id, answer=session.question.answer)
+        self.action("story_next", question=session.question_id)
+        self.assertIn("Assisted repeat: missed fact", story(self.game))
+        self.assertEqual(session.question.mathematical_key, missed)
+        self.action("story_answer", question=session.question_id, answer=session.question.answer)
+        progress = BrowserGame(self.path).learner.progress(key)
+        self.assertEqual((progress.questions, progress.independent_correct), (2, 0))
+        self.assertTrue(progress.recent[-1].assisted)
 
     def test_parity_story_picture_and_answer_are_accessible_and_saved(self):
         key = "2:Odd and Even"

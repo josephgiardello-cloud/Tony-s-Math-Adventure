@@ -37,6 +37,411 @@ def observe(profile, key=GENERIC, *, correct=True, assisted=False, now: float = 
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_grade_eight_new_multi_structure_skills_require_both_cases(self):
+        examples = (
+            ("Reflect Triangle", "x", "y"),
+            ("Rotate Triangle", "clockwise", "counterclockwise"),
+            ("Function Graph", "function", "not_function"),
+            ("AA Triangle Similarity", "similar", "not_similar"),
+            ("Classify Square Roots", "rational", "irrational"),
+        )
+        for name, first, second in examples:
+            with self.subTest(name=name):
+                key = skill_key(8, name)
+                spec = CATALOG[key]
+                profile = LearnerProfile()
+                questions = [ma.generate_question(8, random.Random(seed), name) for seed in range(500)]
+                seen = set()
+
+                def record(question):
+                    seen.add(question.fingerprint)
+                    index = len(seen)
+                    profile.record(key, str(index), timestamp=1000 + index, prompt=question.prompt,
+                                   solution=question.answer, explanation=question.explanation, difficulty=1,
+                                   representation=question.representation, structure=question.structure,
+                                   fingerprint=question.fingerprint, assisted=False, retention=False,
+                                   answer=question.answer, correct=True, seconds=1, finished=True)
+
+                for question in questions:
+                    if question.structure == first and question.fingerprint not in seen:
+                        record(question)
+                        if len(seen) == 8:
+                            break
+                self.assertEqual(len(seen), 8)
+                self.assertFalse(profile.progress(key).demonstrated(spec))
+                record(next(q for q in questions if q.structure == second and q.fingerprint not in seen))
+                self.assertTrue(LearnerProfile.from_data(profile.to_data()).progress(key).demonstrated(spec))
+
+    def test_grade_eight_fixed_story_examples_cannot_establish_readiness(self):
+        for name, count in (("Ladder Length", 6), ("Judge Line Fit", 6), ("Choose Line Fit", 6)):
+            with self.subTest(name=name):
+                key = skill_key(8, name)
+                profile = LearnerProfile()
+                questions = {q.fingerprint: q for q in (
+                    ma.generate_question(8, random.Random(seed), name) for seed in range(500))}
+                self.assertEqual(len(questions), count)
+                for index, question in enumerate(questions.values()):
+                    profile.record(key, str(index), timestamp=1000 + index, prompt=question.prompt,
+                                   solution=question.answer, explanation=question.explanation, difficulty=1,
+                                   representation=question.representation, structure=question.structure,
+                                   fingerprint=question.fingerprint, assisted=False, retention=False,
+                                   answer=question.answer, correct=True, seconds=1, finished=True)
+                self.assertFalse(profile.progress(key).demonstrated(CATALOG[key]))
+
+    def test_grade_seven_fixed_percent_examples_cannot_establish_readiness(self):
+        for name in ("Context Expressions", "Interpret Percent Multiplier"):
+            with self.subTest(name=name):
+                key = skill_key(7, name)
+                profile = LearnerProfile()
+                questions = {q.fingerprint: q for q in (
+                    ma.generate_question(7, random.Random(seed), name) for seed in range(500))}
+                self.assertEqual(len(questions), 7)
+                for index, question in enumerate(questions.values()):
+                    profile.record(key, str(index), timestamp=1000 + index, prompt=question.prompt,
+                                   solution=question.answer, explanation=question.explanation, difficulty=1,
+                                   representation=question.representation, structure=question.structure,
+                                   fingerprint=question.fingerprint, assisted=False, retention=False,
+                                   answer=question.answer, correct=True, seconds=1, finished=True)
+                self.assertFalse(profile.progress(key).demonstrated(CATALOG[key]))
+
+    def test_grade_seven_proportional_table_requires_both_cases(self):
+        key = skill_key(7, "Test Proportional Table")
+        spec = CATALOG[key]
+        profile = LearnerProfile()
+        questions = [ma.generate_question(7, random.Random(seed), spec.name) for seed in range(500)]
+        seen = set()
+
+        def record(question):
+            seen.add(question.fingerprint)
+            index = len(seen)
+            profile.record(key, str(index), timestamp=1000 + index, prompt=question.prompt,
+                           solution=question.answer, explanation=question.explanation, difficulty=1,
+                           representation=question.representation, structure=question.structure,
+                           fingerprint=question.fingerprint, assisted=False, retention=False,
+                           answer=question.answer, correct=True, seconds=1, finished=True)
+
+        for question in questions:
+            if question.structure == "proportional" and question.fingerprint not in seen:
+                record(question)
+                if len(seen) == 8:
+                    break
+        self.assertEqual(len(seen), 8)
+        self.assertFalse(profile.progress(key).demonstrated(spec))
+        record(next(q for q in questions if q.structure == "not_proportional"))
+        self.assertTrue(LearnerProfile.from_data(profile.to_data()).progress(key).demonstrated(spec))
+
+    def test_grade_six_fixed_summary_questions_cannot_establish_readiness(self):
+        for name, count in (("Measured Attributes", 3), ("Choose Data Summary", 6)):
+            with self.subTest(name=name):
+                key = skill_key(6, name)
+                profile = LearnerProfile()
+                questions = {q.fingerprint: q for q in (
+                    ma.generate_question(6, random.Random(seed), name) for seed in range(500))}
+                self.assertEqual(len(questions), count)
+                for index, question in enumerate(questions.values()):
+                    profile.record(key, str(index), timestamp=1000 + index, prompt=question.prompt,
+                                   solution=question.answer, explanation=question.explanation, difficulty=1,
+                                   representation=question.representation, structure=question.structure,
+                                   fingerprint=question.fingerprint, assisted=False, retention=False,
+                                   answer=question.answer, correct=True, seconds=1, finished=True)
+                self.assertFalse(profile.progress(key).demonstrated(CATALOG[key]))
+
+    def test_grade_six_readiness_requires_each_question_structure(self):
+        examples = (
+            ("Reflect Coordinates", "x", {"x", "y"}),
+            ("Temperature Order", "warmer", {"warmer", "magnitude"}),
+            ("Expression Parts", "coefficient", {"coefficient", "operation"}),
+            ("Test Equivalence", "equivalent", {"equivalent", "not_equivalent"}),
+            ("Test Solution Sets", "equation_solution", {"equation_solution", "equation_none", "less", "greater"}),
+            ("Write Variable Expressions", "add", {"add", "subtract", "multiply", "divide"}),
+            ("Distribution Shape", "symmetric", {"symmetric", "skewed_left", "skewed_right"}),
+            ("Read Box Plot", "median", {"median", "iqr", "range"}),
+        )
+        for name, initial, required in examples:
+            with self.subTest(name=name):
+                key = skill_key(6, name)
+                spec = CATALOG[key]
+                profile = LearnerProfile()
+                questions = [ma.generate_question(6, random.Random(seed), name) for seed in range(1000)]
+                seen = set()
+
+                def record(question):
+                    seen.add(question.fingerprint)
+                    index = len(seen)
+                    profile.record(key, str(index), timestamp=1000 + index, prompt=question.prompt,
+                                   solution=question.answer, explanation=question.explanation, difficulty=1,
+                                   representation=question.representation, structure=question.structure,
+                                   fingerprint=question.fingerprint, assisted=False, retention=False,
+                                   answer=question.answer, correct=True, seconds=1, finished=True)
+
+                for question in questions:
+                    if question.structure == initial and question.fingerprint not in seen:
+                        record(question)
+                        if len(seen) == 8:
+                            break
+                self.assertEqual(len(seen), 8)
+                self.assertFalse(profile.progress(key).demonstrated(spec))
+                for structure in sorted(required - {initial}):
+                    record(next(q for q in questions if q.structure == structure and q.fingerprint not in seen))
+                self.assertTrue(LearnerProfile.from_data(profile.to_data()).progress(key).demonstrated(spec))
+
+    def test_grade_five_revised_skills_preserve_old_evidence_but_exclude_it_from_readiness(self):
+        for name, representation in (("Decimal Operations", "text"), ("Add Unlike Fractions", "text"),
+                                     ("Volume Prism Formula", "box")):
+            with self.subTest(name=name):
+                key = skill_key(5, name)
+                profile = LearnerProfile()
+                for index in range(8):
+                    profile.record(key, str(index), timestamp=1000 + index, prompt=f"old {index}", solution="4",
+                                   explanation="Check", difficulty=1, representation=representation, structure="legacy",
+                                   fingerprint=f"legacy-{index}", assisted=False, retention=False, answer="4",
+                                   correct=True, seconds=1, finished=True)
+                restored = LearnerProfile.from_data(profile.to_data()).progress(key)
+                self.assertEqual(restored.questions, 8)
+                self.assertIsNone(restored.readiness_for(CATALOG[key]))
+                self.assertFalse(restored.demonstrated(CATALOG[key]))
+
+    def test_grade_five_readiness_requires_each_new_structure(self):
+        examples = (
+            ("Decimal Place Shifts", "left", {"left", "right"}),
+            ("Fraction Word Problems", "add", {"add", "subtract", "benchmark"}),
+            ("Fraction Multiply Stories", "fraction_of_mixed", {"fraction_of_mixed", "mixed_batches"}),
+            ("Coordinate Stories", "hours", {"hours", "miles"}),
+            ("Decimal Operations", "add_decimal", {"add_decimal", "subtract_decimal", "multiply_whole",
+                                                   "multiply_decimal", "divide_whole", "divide_decimal"}),
+            ("Add Unlike Fractions", "add_proper", {"add_proper", "subtract_proper", "add_mixed", "subtract_mixed"}),
+            ("Volume Prism Formula", "base_area", {"dimensions", "base_area", "missing_height"}),
+        )
+        for name, initial, required in examples:
+            with self.subTest(name=name):
+                key = skill_key(5, name)
+                spec = CATALOG[key]
+                profile = LearnerProfile()
+                questions = [ma.generate_question(5, random.Random(seed), name) for seed in range(1000)]
+                seen = set()
+
+                def record(question):
+                    seen.add(question.fingerprint)
+                    index = len(seen)
+                    profile.record(key, str(index), timestamp=1000 + index, prompt=question.prompt,
+                                   solution=question.answer, explanation=question.explanation, difficulty=1,
+                                   representation=question.representation, structure=question.structure,
+                                   fingerprint=question.fingerprint, assisted=False, retention=False,
+                                   answer=question.answer, correct=True, seconds=1, finished=True)
+
+                for question in questions:
+                    if question.structure == initial and question.fingerprint not in seen:
+                        record(question)
+                        if len(seen) == 8:
+                            break
+                self.assertEqual(len(seen), 8)
+                self.assertFalse(profile.progress(key).demonstrated(spec))
+                for structure in sorted(required - {initial}):
+                    record(next(q for q in questions if q.structure == structure and q.fingerprint not in seen))
+                self.assertTrue(LearnerProfile.from_data(profile.to_data()).progress(key).demonstrated(spec))
+
+    def test_grade_five_cube_counts_identify_repeats_across_units(self):
+        key = skill_key(5, "Count Unit Cubes")
+        questions = [ma.generate_question(5, random.Random(seed), CATALOG[key].name) for seed in range(1000)]
+        by_count = {}
+        for question in questions:
+            by_count.setdefault(question.answer, {})[question.fingerprint] = question
+        repeats = next(items for items in by_count.values() if len(items) >= 8)
+        profile = LearnerProfile()
+        for index, question in enumerate(list(repeats.values())[:8]):
+            profile.record(key, str(index), timestamp=1000 + index, prompt=question.prompt,
+                           solution=question.answer, explanation=question.explanation, difficulty=1,
+                           representation=question.representation, structure=question.structure,
+                           fingerprint=question.fingerprint, mathematical_key=question.mathematical_key,
+                           assisted=False, retention=False, answer=question.answer,
+                           correct=True, seconds=1, finished=True)
+        progress = LearnerProfile.from_data(profile.to_data()).progress(key)
+        self.assertEqual(len(progress.distinct_recent), 1)
+        self.assertFalse(progress.demonstrated(CATALOG[key]))
+
+    def test_grade_four_old_geometry_is_preserved_but_not_current_symmetry_evidence(self):
+        key = skill_key(4, "Lines Angles Symmetry")
+        profile = LearnerProfile()
+        for index in range(8):
+            profile.record(key, str(index), timestamp=1000 + index, prompt=f"old {index}", solution="4",
+                           explanation="Check", difficulty=1, representation="text", structure="legacy",
+                           fingerprint=f"legacy-{index}", assisted=False, retention=False, answer="4",
+                           correct=True, seconds=1, finished=True)
+        restored = LearnerProfile.from_data(profile.to_data()).progress(key)
+        self.assertEqual(restored.questions, 8)
+        self.assertIsNone(restored.readiness_for(CATALOG[key]))
+        self.assertFalse(restored.demonstrated(CATALOG[key]))
+        self.assertEqual(CATALOG[key].label, "Symmetry Lines")
+
+    def test_grade_four_fraction_and_measurement_readiness_requires_each_type(self):
+        for name, initial, required in (
+            ("Tenths and Hundredths", "add_hundredths", {"add_hundredths", "equivalent_hundredths"}),
+            ("Measurement Word Problems", "length", {"length", "time", "money", "mass", "volume"}),
+        ):
+            with self.subTest(name=name):
+                key = skill_key(4, name)
+                spec = CATALOG[key]
+                profile = LearnerProfile()
+                questions = [ma.generate_question(4, random.Random(seed), name) for seed in range(1000)]
+                seen = set()
+
+                def record(question):
+                    seen.add(question.fingerprint)
+                    index = len(seen)
+                    profile.record(key, str(index), timestamp=1000 + index, prompt=question.prompt,
+                                   solution=question.answer, explanation=question.explanation, difficulty=1,
+                                   representation=question.representation, structure=question.structure,
+                                   fingerprint=question.fingerprint, assisted=False, retention=False,
+                                   answer=question.answer, correct=True, seconds=1, finished=True)
+
+                for question in questions:
+                    if question.structure == initial and question.fingerprint not in seen:
+                        record(question)
+                        if len(seen) == 8:
+                            break
+                self.assertEqual(len(seen), 8)
+                self.assertFalse(profile.progress(key).demonstrated(spec))
+                for structure in sorted(required - {initial}):
+                    record(next(q for q in questions if q.structure == structure and q.fingerprint not in seen))
+                self.assertTrue(LearnerProfile.from_data(profile.to_data()).progress(key).demonstrated(spec))
+
+    def test_grade_three_split_skills_preserve_old_results_without_counting_them_as_readiness(self):
+        for name, representation in (("Time Volume Mass", "clock"), ("Graphs and Line Plots", "bars"),
+                                     ("Perimeter and Area", "rect")):
+            with self.subTest(skill=name):
+                key = skill_key(3, name)
+                profile = LearnerProfile()
+                for index in range(8):
+                    profile.record(key, str(index), timestamp=1000 + index, prompt=f"old {index}", solution="4",
+                                   explanation="Check", difficulty=1, representation=representation, structure="legacy",
+                                   fingerprint=f"legacy-{index}", assisted=False, retention=False, answer="4",
+                                   correct=True, seconds=1, finished=True)
+                restored = LearnerProfile.from_data(profile.to_data()).progress(key)
+                self.assertEqual(restored.questions, 8)
+                self.assertIsNone(restored.readiness_for(CATALOG[key]))
+                self.assertFalse(restored.demonstrated(CATALOG[key]))
+
+    def test_grade_three_perimeter_readiness_requires_each_new_structure(self):
+        key = skill_key(3, "Perimeter and Area")
+        spec = CATALOG[key]
+        profile = LearnerProfile()
+        questions = [ma.generate_question(3, random.Random(seed), spec.name) for seed in range(500)]
+        seen = set()
+
+        def record(question):
+            seen.add(question.fingerprint)
+            index = len(seen)
+            profile.record(key, str(index), timestamp=1000 + index, prompt=question.prompt,
+                           solution=question.answer, explanation=question.explanation, difficulty=1,
+                           representation=question.representation, structure=question.structure,
+                           fingerprint=question.fingerprint, assisted=False, retention=False,
+                           answer=question.answer, correct=True, seconds=1, finished=True)
+
+        for question in questions:
+            if question.structure == "perimeter" and question.fingerprint not in seen:
+                record(question)
+                if len(seen) == 8:
+                    break
+        self.assertEqual(len(seen), 8)
+        for structure in ("missing_side", "same_perimeter"):
+            record(next(q for q in questions if q.structure == structure))
+        self.assertFalse(profile.progress(key).demonstrated(spec))
+        record(next(q for q in questions if q.structure == "same_area"))
+        self.assertTrue(LearnerProfile.from_data(profile.to_data()).progress(key).demonstrated(spec))
+
+    def test_grade_two_new_skills_require_independent_evidence_across_structures(self):
+        examples = (
+            ("Compare Unit Sizes", {"unit_count", "compare_unit_counts"}, "unit_count"),
+            ("Add and Subtract to 1000",
+             {"add_regroup", "add_no_regroup", "subtract_regroup", "subtract_no_regroup"}, "add_no_regroup"),
+        )
+        for name, required, initial in examples:
+            with self.subTest(skill=name):
+                key = skill_key(2, name)
+                spec = CATALOG[key]
+                profile = LearnerProfile()
+                seen = set()
+
+                def record(question):
+                    seen.add(question.fingerprint)
+                    index = len(seen)
+                    profile.record(key, str(index), timestamp=1000 + index, prompt=question.prompt,
+                                   solution=question.answer, explanation=question.explanation, difficulty=1,
+                                   representation=question.representation, structure=question.structure,
+                                   fingerprint=question.fingerprint, assisted=False, retention=False,
+                                   answer=question.answer, correct=True, seconds=1, finished=True)
+
+                questions = [ma.generate_question(2, random.Random(seed), name) for seed in range(1000)]
+                for question in questions:
+                    if question.structure == initial and question.fingerprint not in seen:
+                        record(question)
+                        if len(seen) == 8:
+                            break
+                self.assertEqual(len(seen), 8)
+                self.assertFalse(profile.progress(key).demonstrated(spec))
+                for structure in sorted(required - {initial}):
+                    question = next(q for q in questions if q.structure == structure and q.fingerprint not in seen)
+                    record(question)
+                restored = LearnerProfile.from_data(profile.to_data()).progress(key)
+                self.assertTrue(restored.demonstrated(spec))
+
+    def test_kindergarten_ten_complement_readiness_excludes_older_unknown_totals(self):
+        key = skill_key(0, "Unknown Addend")
+        spec = CATALOG[key]
+        profile = LearnerProfile()
+
+        for index in range(8):
+            profile.record(key, str(index), timestamp=1000 + index, prompt=f"legacy {index}", solution="4",
+                           explanation="Check", difficulty=1, representation="text", structure="legacy",
+                           fingerprint=f"legacy-{index}", assisted=False, retention=False, answer="4",
+                           correct=True, seconds=1, finished=True)
+        progress = profile.progress(key)
+        self.assertEqual(progress.questions, 8)
+        self.assertIsNone(progress.readiness_for(spec))
+        self.assertFalse(progress.demonstrated(spec))
+        seen = set()
+        for seed in range(100):
+            question = ma.generate_question(0, random.Random(seed), "Unknown Addend")
+            if question.fingerprint in seen:
+                continue
+            seen.add(question.fingerprint)
+            index = 7 + len(seen)
+            profile.record(key, str(index), timestamp=1000 + index, prompt=question.prompt,
+                           solution=question.answer, explanation=question.explanation, difficulty=1,
+                           representation=question.representation, structure=question.structure,
+                           fingerprint=question.fingerprint, assisted=False, retention=False, answer=question.answer,
+                           correct=True, seconds=1, finished=True)
+            if len(seen) == 8:
+                break
+        self.assertEqual(len(seen), 8)
+        restored = LearnerProfile.from_data(profile.to_data()).progress(key)
+        self.assertEqual(restored.questions, 16)
+        self.assertTrue(restored.demonstrated(spec))
+
+    def test_grade_one_addition_readiness_excludes_old_out_of_scope_questions(self):
+        key = skill_key(1, "Add Within 100")
+        spec = CATALOG[key]
+        profile = LearnerProfile()
+
+        def record(index, structure, representation):
+            profile.record(key, str(index), timestamp=1000 + index, prompt=f"problem {index}", solution="70",
+                           explanation="Check", difficulty=1, representation=representation, structure=structure,
+                           fingerprint=f"fact-{index}", assisted=False, retention=False, answer="70",
+                           correct=True, seconds=1, finished=True)
+
+        for index in range(8):
+            record(index, "legacy_two_digit_addition", "text")
+        progress = profile.progress(key)
+        self.assertEqual(progress.questions, 8)
+        self.assertIsNone(progress.readiness_for(spec))
+        self.assertFalse(progress.demonstrated(spec))
+        report = next(item for item in profile.report(1, 2000) if item["spec"].key == key)
+        self.assertIsNone(report["readiness"])
+        for index in range(8, 16):
+            record(index, "add_one_digit" if index % 2 == 0 else "add_tens", "blocks")
+        self.assertEqual(progress.questions, 16)
+        self.assertTrue(progress.demonstrated(spec))
+
     def test_evidence_evaluation_keeps_repeats_assistance_and_small_samples_distinct(self):
         learner = LearnerProfile()
 
@@ -251,7 +656,8 @@ class EvidenceTests(unittest.TestCase):
                 self.assertEqual(story.mathematical_key,
                                  replace(story, part_whole=story.part_whole[::-1]).mathematical_key)
         self.assertEqual(structures, {"join_result", "take_result", "join_start", "join_change",
-                                      "take_start", "take_change"})
+                                      "take_start", "take_change", "compare_difference",
+                                      "compare_larger", "compare_smaller"})
 
     def test_two_step_stories_and_equations_share_bounded_mathematics(self):
         skill = "Two-Step Word Problems"
@@ -288,7 +694,6 @@ class EvidenceTests(unittest.TestCase):
             (1, "True or False Equations", "two_expressions", "two_expressions", "two_expressions",
              "same value on both sides", "left side is greater"),
             (2, "Arrays as Addition", "total", "total", "missing_row_size", "4", "4"),
-            (2, "One-Step Word Problems", "join_start", "join_start", "take_change", "4", "4"),
             (2, "Two-Step Word Problems", "end-join-take", "end-take-join", "start-join-take", "4", "4"),
         )
         for grade, name, first_structure, second_structure, needed_structure, initial_answer, needed_answer in cases:
@@ -309,6 +714,65 @@ class EvidenceTests(unittest.TestCase):
             self.assertFalse(progress.demonstrated(spec), name)
             record(8, spec.representations[1], needed_structure, needed_answer)
             self.assertTrue(progress.demonstrated(spec), name)
+
+    def test_grade_two_word_problem_readiness_requires_comparison_unknowns(self):
+        profile = LearnerProfile()
+        spec = CATALOG[skill_key(2, "One-Step Word Problems")]
+        progress = profile.progress(spec.key)
+        progress.level = 3
+
+        def record(index, structure, assisted=False):
+            profile.record(spec.key, str(index), timestamp=1000 + index, prompt=str(index), solution="4",
+                           explanation="Check", difficulty=3, representation=spec.representations[index % 2],
+                           structure=structure, fingerprint=str(index), assisted=assisted, retention=False,
+                           answer="4", correct=True, seconds=1, finished=True)
+
+        for index in range(8):
+            record(index, "join_start")
+        for index, structure in enumerate(("take_change", "compare_difference", "compare_larger"), 8):
+            record(index, structure)
+            self.assertFalse(progress.demonstrated(spec))
+        record(11, "compare_smaller", assisted=True)
+        self.assertFalse(progress.demonstrated(spec))
+        record(12, "compare_smaller")
+        record(13, "compare_larger")
+        record(14, "compare_difference")
+        self.assertTrue(progress.demonstrated(spec))
+
+    def test_comparison_unknowns_share_a_fact_and_match_the_story(self):
+        examples = (
+            (4, "compare_difference", "5", "How many more did Rosie deliver?", ("28", "23")),
+            (5, "compare_larger", "28", "How many did Rosie deliver?", ("23", "5")),
+            (6, "compare_smaller", "23", "How many did Sam deliver?", ("28", "5")),
+        )
+        identities = set()
+        for variant, structure, answer, ending, givens in examples:
+            for representation in ("stories", "equations"):
+                rng = random.Random(3)
+                with patch.object(rng, "randint", side_effect=[23, 5]), \
+                     patch.object(rng, "randrange", return_value=variant):
+                    question = ma.generate_question(2, rng, "One-Step Word Problems",
+                                                    difficulty=3, representation=representation)
+                self.assertEqual((question.structure, question.answer), (structure, answer))
+                if representation == "stories":
+                    self.assertTrue(question.prompt.endswith(ending))
+                    for given in givens:
+                        self.assertIn(given, question.prompt)
+                identities.add(question.mathematical_key)
+        self.assertEqual(len(identities), 1)
+
+    def test_combined_arithmetic_covers_within_ten_fact_families(self):
+        expected = ({(False, a, b) for a in range(11) for b in range(a, 11 - a)}
+                    | {(True, a, b) for a in range(11) for b in range(a + 1)})
+        for grade in (1, 2):
+            seen = set()
+            for seed in range(10000):
+                question = ma.generate_question(grade, random.Random(seed), "Add and Subtract 20",
+                                                difficulty=1, representation="equations")
+                fact = question.arithmetic
+                assert fact is not None
+                seen.add(fact.fact_key)
+            self.assertEqual(seen, expected)
 
     def test_equivalent_arithmetic_facts_do_not_inflate_evidence_across_representations(self):
         key = skill_key(0, "Add Within 10")

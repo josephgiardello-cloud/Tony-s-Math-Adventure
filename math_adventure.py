@@ -22,13 +22,13 @@ from typing import TypedDict
 from curriculum import CURRICULUM, answers_match, finalize, normalize_answer  # noqa: F401 (re-exported)
 from curriculum.core import FixedQuestionData, QuestionData, Skill, multiplication_identity
 from curriculum.place_value import question as place_value_question
-from curriculum.arithmetic import PREREQUISITES, question as arithmetic_question
+from curriculum.arithmetic import PREREQUISITES, question as arithmetic_question, repeat_fact
 from curriculum.grade_k import compare_groups_question, count_objects_question, decompose_question
 from curriculum.grade_1 import equal_sign_question
 from curriculum.grade_2 import array_question, array_question_for_dimensions, compare_three_question, one_step_question, two_step_question
 from curriculum.grade_3 import divide_pearls_question
 from diagnostics import ARRAY_LESSON, ARRAY_SIGNAL, ARRAY_SKILL, DIAGNOSTIC_EXPOSURE_LIMIT
-from learning import CATALOG, JSONValue, MISCONCEPTION_HINTS, LearnerProfile, Selection, SkillSpec, skill_key, structure_for
+from learning import CATALOG, JSONValue, MISCONCEPTION_HINTS, LearnerProfile, Selection, SkillProgress, SkillSpec, skill_key, structure_for
 from manipulatives import ArithmeticSpec, BaseTenBoard, BaseTenSpec, FractionStripSpec
 from lessons import arithmetic_strategy
 from expeditions import LOCATION_BY_KEY, Location
@@ -302,16 +302,49 @@ class MathQuestion:
             return multiplication_identity(*self.multiplicative_fact)
         if self.arithmetic is None:
             return ""
-        problem = self.arithmetic
-        operands = ((problem.start, problem.change) if problem.missing_change
-                    else problem.fact_key[1:])
-        identity = ("arithmetic-v1", problem.subtract, problem.missing_change, operands)
-        return hashlib.sha256(repr(identity).encode("utf-8")).hexdigest()
+        return _arithmetic_identity(self.arithmetic)
 
     def hint_for(self, answer: str) -> str:
         category = next((category for choice, category in self.misconceptions
                          if answers_match(choice, answer)), "")
         return MISCONCEPTION_HINTS.get(category, self.hint)
+
+
+def _arithmetic_identity(problem: ArithmeticSpec) -> str:
+    operands = ((problem.start, problem.change) if problem.missing_change else problem.fact_key[1:])
+    identity = ("arithmetic-v1", problem.subtract, problem.missing_change, operands)
+    return hashlib.sha256(repr(identity).encode("utf-8")).hexdigest()
+
+
+@lru_cache(maxsize=1)
+def _within_twenty_facts() -> dict[str, ArithmeticSpec]:
+    facts: dict[str, ArithmeticSpec] = {}
+    for start in range(21):
+        for change in range(21):
+            for subtract in (False, True):
+                if (subtract and change > start) or (not subtract and start + change > 20):
+                    continue
+                for missing in (False, True):
+                    problem = ArithmeticSpec(start, change, subtract, missing)
+                    facts[_arithmetic_identity(problem)] = problem
+    return facts
+
+
+def _missed_fact(progress: SkillProgress, excluded: tuple[str, ...], missing_change: bool) -> ArithmeticSpec | None:
+    seen: set[str] = set()
+    facts = _within_twenty_facts()
+    for evidence in reversed(progress.recent):
+        key = evidence.mathematical_key
+        if not key or key in seen:
+            continue
+        seen.add(key)
+        if (key in excluded or evidence.difficulty != progress.level or evidence.assisted
+                or not evidence.responses or evidence.responses[0].correct):
+            continue
+        problem = facts.get(key)
+        if problem is not None and problem.missing_change == missing_change:
+            return problem
+    return None
 
 
 # ---------------------------------------------------------------------------
@@ -662,6 +695,20 @@ class MathSession:
             previous = recent[-1].representation if recent else None
             alternatives = [r for r in spec.representations if r != previous]
             representation = self.rng.choice(alternatives or list(spec.representations))
+        if (spec.grade in (1, 2) and spec.name == "Add and Subtract 20" and not diagnostic_phase
+                and not (excluded_numbers or excluded_arithmetic or excluded_results)
+                and not progress.is_retention(spec, now)):
+            problem = _missed_fact(progress, selection.excluded_mathematical_keys,
+                                   spec.grade == 2 and progress.level == 3)
+            if problem is not None:
+                assert representation is not None
+                skill = next(item for item in CURRICULUM[spec.grade] if item.name == spec.name)
+                data = repeat_fact(self.rng, spec.grade, progress.level, representation, problem)
+                self.question = _build_question(spec.grade, skill, data, self.rng, progress.level)
+                self._activate_question(spec, "Assisted repeat: missed fact",
+                                        retention=False, diagnostic_phase="")
+                self.use_hint()
+                return
         candidates = [generate_question(spec.grade, self.rng, spec.name, difficulty=progress.level,
                                        representation=representation) for _ in range(16)]
         if diagnostic_phase:

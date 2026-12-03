@@ -48,6 +48,23 @@ def _ratio_convert(rng: random.Random) -> QuestionData:
     ft=rng.randint(2,9); ans=ft*12
     return q(f"A sample is {ft} ft below the lab. How many inches?",ans,f"{ft} × 12 = {ans} inches.","Use 1 foot = 12 inches.",[ft*10,ft+12,ans+12,ans-12])
 
+
+def _unit_price(rng: random.Random) -> QuestionData:
+    count, cents = rng.randint(2, 8), rng.randint(20, 90)
+    total = count * cents
+    return q(f"{count} identical shells cost {total} cents. What is the price per shell in cents?", cents,
+             f"{total} ÷ {count} = {cents} cents per shell.", "Divide the total cost by the number of shells.",
+             [cents + 1, cents - 1, total, cents + count])
+
+
+def _percent_whole(rng: random.Random) -> QuestionData:
+    percent = rng.choice((10, 20, 25, 50, 75))
+    whole = rng.choice((40, 80, 120, 200, 240))
+    part = whole * percent // 100
+    return q(f"{part} fish are {percent}% of a school. How many fish are in the whole school?", whole,
+             f"{part} ÷ {percent}/100 = {whole} fish.", "Divide the part by the percent as a fraction.",
+             [part, whole + 10, whole - 10, whole + part])
+
 # Number system
 
 def _divide_fraction(rng: random.Random) -> QuestionData:
@@ -114,6 +131,34 @@ def _distance(rng: random.Random) -> QuestionData:
     point=f"({a}, 3) and ({b}, 3)" if axis=="x" else f"(2, {a}) and (2, {b})"
     return q(f"Find distance between {point}.",ans,f"Subtract matching coordinates: {b} − {a} = {ans}.","Only the coordinate that changes matters.",[ans+1,ans-1,abs(a)+abs(b),b+a])
 
+
+def _reflection(rng: random.Random) -> QuestionData:
+    x, y = rng.choice((-7, -5, -3, 2, 4, 6)), rng.choice((-6, -4, -2, 3, 5, 7))
+    axis = rng.choice(("x", "y"))
+    reflected = (x, -y) if axis == "x" else (-x, y)
+    answer = f"({reflected[0]}, {reflected[1]})"
+    data = q(f"Reflect P ({x}, {y}) across the {axis}-axis. What are the coordinates?", answer,
+             f"Reflection across the {axis}-axis changes the {'y' if axis == 'x' else 'x'} sign: {answer}.",
+             "The coordinate perpendicular to the mirror axis changes sign.",
+             [f"({x}, {y})", f"({-x}, {-y})", f"({-x if axis == 'x' else x}, {y if axis == 'x' else -y})"],
+             ("coord", (("P", x, y),), (), 4))
+    data["structure"] = axis
+    return data
+
+
+def _temperature_order(rng: random.Random) -> FixedQuestionData:
+    near, far = sorted(rng.sample(range(1, 21), 2))
+    kind = rng.choice(("warmer", "magnitude"))
+    answer = f"−{near}°C" if kind == "warmer" else f"−{far}°C"
+    other = f"−{far}°C" if kind == "warmer" else f"−{near}°C"
+    prompt = (f"Which of −{near}°C and −{far}°C is warmer?" if kind == "warmer" else
+              f"Which of −{near}°C and −{far}°C has the greater distance from zero?")
+    data = pick(prompt, answer, [other, f"{near}°C", f"{far}°C"],
+                f"−{near} > −{far}, but |−{near}| < |−{far}|.",
+                "Ordering signed values and comparing distances from zero are different.")
+    data["structure"] = kind
+    return data
+
 # Expressions and equations
 
 def _exponent(rng: random.Random) -> QuestionData:
@@ -135,6 +180,78 @@ def _equivalent(rng: random.Random) -> FixedQuestionData:
 def _combine(rng: random.Random) -> QuestionData:
     a,b,c=rng.randint(2,6),rng.randint(2,6),rng.randint(1,9)
     return q(f"Combine {a}x + {c} + {b}x.",f"{a+b}x + {c}",f"Combine x terms: {a+b}x, then keep + {c}.","Add only like terms.",[f"{a+b}x + {c+1}",f"{a*b}x + {c}",f"{a+b+c}x",f"{a}x + {b+c}"])
+
+
+def _expression_parts(rng: random.Random) -> QuestionData | FixedQuestionData:
+    a, b = rng.randint(2, 9), rng.randint(2, 9)
+    kind = rng.choice(("coefficient", "operation"))
+    if kind == "coefficient":
+        data = q(f"In {a}x + {b}, what is the coefficient of x?", a,
+                 f"The coefficient multiplying x is {a}.", "Find the factor multiplying x.",
+                 [a + 1, a - 1, b, a + 2])
+    else:
+        expression, answer = rng.choice(((f"{a}(x + {b})", "product"), (f"x + {b}", "sum"),
+                                         (f"x − {b}", "difference"), (f"x ÷ {b}", "quotient")))
+        data = pick(f"What is the outermost operation in {expression}?", answer,
+                    [name for name in ("sum", "product", "difference", "quotient") if name != answer],
+                    f"The expression as a whole is a {answer}.", "Treat parentheses as a single quantity.")
+    data["structure"] = kind
+    return data
+
+
+def _test_equivalence(rng: random.Random) -> FixedQuestionData:
+    a, b = rng.randint(2, 8), rng.randint(2, 8)
+    equivalent = rng.choice((True, False))
+    constant = a * b if equivalent else a * b + rng.randint(1, 4)
+    yes = f"Equivalent: both are {a}x + {a * b}."
+    no = "Not equivalent: their constant terms differ."
+    answer = yes if equivalent else no
+    data = pick(f"Are {a}(x + {b}) and {a}x + {constant} equivalent?", answer,
+                [option for option in (yes, no, "Not equivalent: their x coefficients differ.",
+                                       "Equivalent: all expressions match at x = 0.") if option != answer],
+                f"Distribute: {a}(x + {b}) = {a}x + {a * b}.",
+                "Compare coefficients and constants after distributing.")
+    data["structure"] = "equivalent" if equivalent else "not_equivalent"
+    return data
+
+
+def _test_solutions(rng: random.Random) -> FixedQuestionData:
+    values = sorted(rng.sample(range(0, 10), 3))
+    addend = rng.randint(1, 6)
+    kind = rng.choice(("equation_solution", "equation_none", "less", "greater"))
+    if kind.startswith("equation"):
+        target = addend + (rng.choice(values) if kind == "equation_solution" else 15)
+        symbol = "="
+        solutions = [value for value in values if value + addend == target]
+    else:
+        target = rng.randint(1, 15)
+        symbol = "<" if kind == "less" else ">"
+        solutions = [value for value in values if (value + addend < target if kind == "less" else value + addend > target)]
+    def show(items: list[int]) -> str:
+        return "none" if not items else "{" + ", ".join(map(str, items)) + "}"
+    subsets = [show([value for index, value in enumerate(values) if mask & (1 << index)]) for mask in range(8)]
+    answer = show(solutions)
+    data = pick(f"From {{{', '.join(map(str, values))}}}, which values make x + {addend} {symbol} {target} true?",
+                answer, rng.sample([option for option in subsets if option != answer], 3),
+                f"Substitute each candidate; the solutions are {answer}.", "Test each given value in the statement.")
+    data["structure"] = kind
+    return data
+
+
+def _write_expression(rng: random.Random) -> FixedQuestionData:
+    amount = rng.randint(2, 9)
+    kind = rng.choice(("add", "subtract", "multiply", "divide"))
+    expressions = {"add": f"n + {amount}", "subtract": f"n − {amount}",
+                   "multiply": f"{amount}n", "divide": f"n ÷ {amount}"}
+    prompts = {"add": f"Inkwell has n shells and finds {amount} more. Which expression is the total?",
+               "subtract": f"Inkwell has n shells and gives away {amount} (n ≥ {amount}). Which expression is left?",
+               "multiply": f"There are n bags with {amount} shells each. Which expression is the shell count?",
+               "divide": f"Share n shells equally among {amount} bags. Which expression is the number per bag?"}
+    answer = expressions[kind]
+    data = pick(prompts[kind], answer, [value for value in expressions.values() if value != answer],
+                f"The situation is represented by {answer}.", "Choose the operation and preserve the order.")
+    data["structure"] = kind
+    return data
 
 def _eq_add(rng: random.Random) -> QuestionData:
     p=rng.randint(1,15); x=rng.randint(0,20); sum=x+p
@@ -183,6 +300,19 @@ def _surface(rng: random.Random) -> QuestionData:
     l,w,h=rng.randint(2,6),rng.randint(2,6),rng.randint(2,6); ans=2*(l*w+l*h+w*h)
     return q(f"Find surface area of a {l}×{w}×{h} prism.",ans,f"2({l*w}+{l*h}+{w*h}) = {ans} square units.","Add areas of all face pairs.",[l*w*h,2*(l*w+l*h),2*(l*w+w*h),ans+2],("solid","rectangular prism",f"l={l}",f"w={w}",f"h={h}"))
 
+
+def _triangular_prism_net(rng: random.Random) -> QuestionData:
+    a, b, c = rng.choice(((3, 4, 5), (5, 12, 13)))
+    length = rng.randint(2, 9)
+    triangle_area = a * b // 2
+    rectangles = [a * length, b * length, c * length]
+    answer = 2 * triangle_area + sum(rectangles)
+    return q("The net labels each face's area in square units. What is the prism's surface area?",
+             answer, f"Two triangles and three rectangles: {2 * triangle_area} + {sum(rectangles)} = {answer}.",
+             "Add the areas of all five faces, including both triangles.",
+             [sum(rectangles) + triangle_area, sum(rectangles), answer + triangle_area, answer + length],
+             ("triangular_prism_net", a, b, c, length))
+
 def _stat_question(rng: random.Random) -> FixedQuestionData:
     return pick("Which question is statistical?","Fish count by day?",["Tank depth?","Octopus arm count?","What is 3 + 5?"],"Its answers vary across days.","A statistical question has varied answers.")
 
@@ -204,10 +334,116 @@ def _dotplot(rng: random.Random) -> QuestionData:
     rng.shuffle(vals)
     return q("What is the mode of the dot plot data?",mode,f"{mode} occurs most: 4 times.","Look for the tallest stack.",[mode+1,mode-1,max(vals),min(vals)],("dotplot",lo,lo+4,1,vals))
 
+
+def _distribution_shape(rng: random.Random) -> FixedQuestionData:
+    center = rng.randint(6, 14)
+    shape = rng.choice(("symmetric", "skewed left", "skewed right"))
+    shapes: dict[str, tuple[int, ...]] = {
+        "symmetric": (-2, -1, -1, 0, 0, 0, 1, 1, 2),
+        "skewed left": (-4, -3, -2, -1, -1, 0, 0, 0),
+        "skewed right": (0, 0, 0, 1, 1, 2, 3, 4),
+    }
+    offsets = shapes[shape]
+    values = [center + offset for offset in offsets]
+    data = pick("Which best describes the shape of the dot plot?", shape,
+                [option for option in ("symmetric", "skewed left", "skewed right", "uniform") if option != shape],
+                f"The distribution is {shape}.", "Look at the balance and the direction of any longer tail.",
+                ("dotplot", min(values), max(values), 1, values))
+    data["structure"] = shape.replace(" ", "_")
+    return data
+
+
+def _histogram_read(rng: random.Random) -> QuestionData:
+    start, width = rng.randint(0, 4), rng.choice((2, 3))
+    counts = tuple(rng.randint(0, 5) for _ in range(4))
+    index = rng.randrange(4)
+    low, high = start + width * index, start + width * (index + 1)
+    answer = counts[index]
+    return q(f"How many lengths are at least {low} cm but less than {high} cm?", answer,
+             f"The bar from {low} to less than {high} has height {answer}.",
+             "Read the height of that interval's bar.", [answer + 1, max(0, answer - 1), answer + 2, sum(counts)],
+             ("histogram", start, width, counts))
+
+
+def _boxplot_read(rng: random.Random) -> QuestionData:
+    values = sorted(rng.sample(range(1, 16), 7))
+    minimum, q1, median, q3, maximum = values[0], values[1], values[3], values[5], values[6]
+    kind = rng.choice(("median", "iqr", "range"))
+    answer = {"median": median, "iqr": q3 - q1, "range": maximum - minimum}[kind]
+    prompt = {"median": "What is the median shown by the box plot?",
+              "iqr": "What is the interquartile range shown by the box plot?",
+              "range": "What is the range shown by the box plot?"}[kind]
+    explanation = {"median": f"The line inside the box is the median: {median}.",
+                   "iqr": f"Q3 − Q1 = {q3} − {q1} = {q3 - q1}.",
+                   "range": f"Maximum − minimum = {maximum} − {minimum} = {maximum - minimum}."}[kind]
+    data = q(prompt, answer, explanation, "Read the marked positions on the number line.",
+             [answer + 1, answer - 1, q1, q3], ("boxplot", minimum, q1, median, q3, maximum))
+    data["structure"] = kind
+    return data
+
+
+def _mean_absolute_deviation(rng: random.Random) -> QuestionData:
+    center, step = rng.randint(7, 18), rng.randint(1, 3)
+    values = [center - 2*step, center - step, center, center + step, center + 2*step]
+    deviation = Fraction(6*step, 5)
+    answer = fmt_decimal(deviation)
+    return q(f"Fish lengths in cm: {', '.join(map(str, values))}. What is the mean absolute deviation in cm?",
+             answer, f"The mean is {center}; the five distances sum to {6*step}, so MAD = {answer} cm.",
+             "Find each distance from the mean, then average the distances.",
+             [fmt_decimal(deviation + Fraction(1, 5)), fmt_decimal(deviation + 1),
+              fmt_decimal(deviation + Fraction(2, 5)), fmt_decimal(Fraction(6*step))])
+
+
+def _observation_count(rng: random.Random) -> QuestionData:
+    values = [rng.randint(2, 20) for _ in range(rng.randint(4, 9))]
+    count = len(values)
+    return q(f"Fish lengths in cm: {', '.join(map(str, values))}. How many fish were measured?", count,
+             f"The list has {count} observations, including repeats.", "Count each observation, even repeated values.",
+             [count + 1, count - 1, len(set(values)), count + 2])
+
+
+def _measured_attribute(rng: random.Random) -> FixedQuestionData:
+    prompt, answer, others = rng.choice((
+        ("A ruler measured each fish in centimeters. What was recorded?",
+         "fish length in centimeters", ("fish mass in centimeters", "fish length in kilograms", "fish count in minutes")),
+        ("A scale measured each shell in grams. What was recorded?",
+         "shell mass in grams", ("shell length in grams", "shell mass in liters", "shell count in centimeters")),
+        ("A clock timed each dive in minutes. What was recorded?",
+         "dive duration in minutes", ("dive depth in minutes", "dive duration in meters", "dive count in grams")),
+    ))
+    return pick(prompt, answer, others, f"The measurements describe {answer}.",
+                "Use the tool and unit to identify the measured attribute.")
+
+
+def _choose_data_summary(rng: random.Random) -> FixedQuestionData:
+    outlier = rng.choice((True, False))
+    if outlier:
+        values = rng.choice(((3, 3, 4, 4, 4, 4, 5, 5, 30),
+                             (2, 2, 3, 3, 3, 3, 4, 4, 25),
+                             (5, 5, 6, 6, 6, 6, 7, 7, 40)))
+        prompt = f"Fish lengths: {', '.join(map(str, values))} cm. Which pair is less affected by the high outlier?"
+        answer = "median and IQR"
+        explanation = "Median and IQR are less sensitive to an extreme high value than mean and MAD."
+    else:
+        values = rng.choice(((2, 3, 4, 5, 6), (4, 5, 6, 7, 8), (6, 7, 8, 9, 10)))
+        prompt = f"Fish lengths: {', '.join(map(str, values))} cm. Which pair uses every observation?"
+        answer = "mean and MAD"
+        explanation = "The mean and mean absolute deviation use every data value."
+    choices = ("median and IQR", "mean and MAD", "median and range", "range and IQR")
+    return pick(prompt, answer, [choice for choice in choices if choice != answer], explanation,
+                "Consider how extreme values affect each measure.")
+
+
 SKILLS=(
 Skill("Ratios","6.RP.A.1",_ratios),Skill("Unit Rate","6.RP.A.2",_unit_rate),Skill("Ratio Tables","6.RP.A.3",_ratio_table),Skill("Percent Of A Quantity","6.RP.A.3",_percent),Skill("Ratio Conversions","6.RP.A.3",_ratio_convert),
+Skill("Unit Prices","6.RP.A.3b",_unit_price),Skill("Find Percent Whole","6.RP.A.3c",_percent_whole),
 Skill("Divide Fractions","6.NS.A.1",_divide_fraction),Skill("Multi-Digit Division","6.NS.B.2",_division),Skill("Decimal Operations","6.NS.B.3",_decimals),Skill("Greatest Common Factor","6.NS.B.4",_gcf),Skill("Least Common Multiple","6.NS.B.4",_lcm),Skill("Factor With GCF","6.NS.B.4",_factor_gcf),
 Skill("Negative Depth","6.NS.C.5",_negative),Skill("Rational Opposites","6.NS.C.6",_opposite),Skill("Order Rational Numbers","6.NS.C.7",_order_rational),Skill("Absolute Value","6.NS.C.7",_absolute),Skill("Coordinate Quadrants","6.NS.C.6",_quadrant),Skill("Coordinate Distance","6.NS.C.8",_distance),
+Skill("Reflect Coordinates","6.NS.C.6b",_reflection),Skill("Temperature Order","6.NS.C.7b",_temperature_order),
 Skill("Exponents","6.EE.A.1",_exponent),Skill("Evaluate Expressions","6.EE.A.2",_evaluate),Skill("Order Of Operations","6.EE.A.2",_order_ops),Skill("Equivalent Expressions","6.EE.A.3",_equivalent),Skill("Combine Like Terms","6.EE.A.3",_combine),Skill("Solve One-Step Addition","6.EE.B.7",_eq_add),Skill("Solve One-Step Products","6.EE.B.7",_eq_mul),Skill("Inequalities","6.EE.B.8",_inequality),Skill("Dependent Variables","6.EE.C.9",_variables),
-Skill("Triangle Area","6.G.A.1",_triangle_area),Skill("Quadrilateral Area","6.G.A.1",_quad_area),Skill("Fraction Prism Volume","6.G.A.2",_fraction_volume),Skill("Coordinate Polygon Area","6.G.A.3",_polygon_coord),Skill("Prism Surface Area","6.G.A.4",_surface),Skill("Statistical Questions","6.SP.A.1",_stat_question),Skill("Center And Spread","6.SP.A.3",_center_spread),Skill("Interquartile Range","6.SP.B.5",_iqr),Skill("Dot Plot Mode","6.SP.B.4",_dotplot)
+Skill("Expression Parts","6.EE.A.2b",_expression_parts),Skill("Test Equivalence","6.EE.A.4",_test_equivalence),Skill("Test Solution Sets","6.EE.B.5",_test_solutions),Skill("Write Variable Expressions","6.EE.B.6",_write_expression),
+Skill("Triangle Area","6.G.A.1",_triangle_area),Skill("Quadrilateral Area","6.G.A.1",_quad_area),Skill("Fraction Prism Volume","6.G.A.2",_fraction_volume),Skill("Coordinate Polygon Area","6.G.A.3",_polygon_coord),Skill("Prism Surface Area","6.G.A.4",_surface),Skill("Statistical Questions","6.SP.A.1",_stat_question),Skill("Center And Spread","6.SP.A.3",_center_spread),Skill("Interquartile Range","6.SP.B.5",_iqr),Skill("Dot Plot Mode","6.SP.B.4",_dotplot),
+Skill("Triangular Prism Net","6.G.A.4",_triangular_prism_net),
+Skill("Distribution Shape","6.SP.A.2",_distribution_shape),Skill("Read Histogram","6.SP.B.4",_histogram_read),Skill("Read Box Plot","6.SP.B.4",_boxplot_read),
+Skill("Mean Absolute Deviation","6.SP.B.5c",_mean_absolute_deviation),Skill("Observation Counts","6.SP.B.5a",_observation_count),Skill("Measured Attributes","6.SP.B.5b",_measured_attribute),Skill("Choose Data Summary","6.SP.B.5d",_choose_data_summary)
 )

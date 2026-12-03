@@ -190,7 +190,7 @@ def shape_points(name, center, size):
         "octagon": lambda: regular(8, math.pi / 8),
         "right triangle": lambda: [(cx - r * .9, cy - r * .9), (cx - r * .9, cy + r * .8), (cx + r * 1.1, cy + r * .8)],
         "isosceles triangle": lambda: [(cx, cy - r), (cx + r * .55, cy + r * .8), (cx - r * .55, cy + r * .8)],
-        "obtuse triangle": lambda: [(cx - r * 1.4, cy + r * .6), (cx + r * 1.2, cy + r * .6), (cx - r * .8, cy - r * .5)],
+        "obtuse triangle": lambda: [(cx - r * 1.4, cy + r * .6), (cx + r * 1.2, cy + r * .6), (cx - r * .8, cy - r * .2)],
         "acute triangle": lambda: [(cx - r * .9, cy + r * .75), (cx + r * .95, cy + r * .75), (cx + r * .15, cy - r * .9)],
     }
     maker = table.get(name)
@@ -514,6 +514,23 @@ def _array(ui, surface, inner, visual, accent):
             surface.blit(item_icon(item, size), (x0 + c * (size + gap), y0 + r * (size + gap)))
 
 
+def _cube_layers(ui, surface, inner, visual, accent):
+    _, rows, columns, layers = visual
+    gap = 30
+    cell = min(45, (inner.w - gap * (layers - 1)) // (layers * columns), (inner.h - 40) // rows)
+    total_width = layers * columns * cell + gap * (layers - 1)
+    left = inner.centerx - total_width // 2
+    top = inner.centery - rows * cell // 2 + 12
+    for layer in range(layers):
+        x = left + layer * (columns * cell + gap)
+        ui.blit_text(surface, f"Layer {layer + 1}", 20, INK, (x + columns * cell / 2, top - 17))
+        for row in range(rows):
+            for column in range(columns):
+                rect = pygame.Rect(x + column * cell, top + row * cell, cell, cell)
+                pygame.draw.rect(surface, lighten(accent, .4), rect)
+                pygame.draw.rect(surface, INK, rect, 2)
+
+
 def _fraction(ui, surface, inner, visual, accent):
     _, n, d = visual
     bar = pygame.Rect(0, 0, min(inner.w, 860), min(120, inner.h - 20))
@@ -789,6 +806,30 @@ def _angle(ui, surface, inner, visual, accent):
         arc_label(ui, surface, vertex, 0, degrees, 60, deg_text(text), gap=44)
 
 
+def _protractor(ui, surface, inner, visual, accent):
+    degrees = visual[1]
+    center = (inner.centerx, inner.bottom - 22)
+    radius = min(inner.h - 42, inner.w // 2 - 35)
+    bounds = pygame.Rect(0, 0, radius * 2, radius * 2)
+    bounds.center = center
+    pygame.draw.arc(surface, INK, bounds, 0, math.pi, 3)
+    for tick in range(0, 181, 5):
+        angle = math.radians(tick)
+        direction = (math.cos(angle), -math.sin(angle))
+        outer = (center[0] + direction[0] * radius, center[1] + direction[1] * radius)
+        inside = (center[0] + direction[0] * (radius - (10 if tick % 10 == 0 else 6)),
+                  center[1] + direction[1] * (radius - (10 if tick % 10 == 0 else 6)))
+        pygame.draw.line(surface, INK, inside, outer, 2)
+        if tick % 10 == 0:
+            position = (center[0] + direction[0] * (radius - 25), center[1] + direction[1] * (radius - 25))
+            if tick in (0, 180):
+                position = (position[0], position[1] - 12)
+            ui.blit_text(surface, str(tick), 16, SOFT_INK, position)
+    ray(surface, center, 0, radius, color=INK, width=4, arrow=False)
+    ray(surface, center, degrees, radius, color=RED, width=4, arrow=False)
+    pygame.draw.circle(surface, INK, center, 5)
+
+
 def _angle_pair(ui, surface, inner, visual, accent):
     _, kind, known = visual
     k = float(known)
@@ -927,6 +968,66 @@ def _dotplot(ui, surface, inner, visual, accent):
             ui.blit_text(surface, "X", int(min(32, gap + 4)), darken(accent, .35), (x, cy))
 
 
+def _histogram(ui, surface, inner, visual, accent):
+    _, start, width, counts = visual
+    axis_max = max(5, max(counts))
+    plot = pygame.Rect(inner.x + 65, inner.y + 18, inner.w - 100, inner.h - 70)
+    for value in range(axis_max + 1):
+        y = plot.bottom - value * plot.h / axis_max
+        pygame.draw.line(surface, lighten(accent, .5), (plot.left, y), (plot.right, y), 1)
+        ui.blit_text(surface, str(value), 22, SOFT_INK, (plot.left - 10, y), anchor="midright")
+    slot = plot.w / len(counts)
+    for index, count in enumerate(counts):
+        x1 = round(plot.left + index * slot)
+        x2 = round(plot.left + (index + 1) * slot)
+        height = round(count * plot.h / axis_max)
+        if height:
+            bar = pygame.Rect(x1, plot.bottom - height, x2 - x1, height)
+            pygame.draw.rect(surface, lighten(accent, .2), bar)
+            pygame.draw.rect(surface, INK, bar, 2)
+    for index in range(len(counts) + 1):
+        x = plot.left + index * slot
+        pygame.draw.line(surface, INK, (x, plot.bottom), (x, plot.bottom + 5), 2)
+        ui.blit_text(surface, str(start + index * width), 22, INK, (x, plot.bottom + 20))
+    pygame.draw.line(surface, INK, plot.bottomleft, plot.bottomright, 3)
+    pygame.draw.line(surface, INK, plot.bottomleft, plot.topleft, 3)
+    ui.blit_text(surface, "Count", 20, INK, (plot.left - 5, plot.top - 10), anchor="midright")
+
+
+def _boxplot(ui, surface, inner, visual, accent):
+    _, minimum, q1, median, q3, maximum = visual
+    lo, hi = minimum - 1, maximum + 1
+    line_rect = pygame.Rect(inner.x, inner.bottom - 112, inner.w, 90)
+    to_x, y = number_line(ui, surface, line_rect, lo, hi, hi - lo, None, True, accent, font=24)
+    box_y = y - 58
+    pygame.draw.line(surface, INK, (to_x(minimum), box_y), (to_x(maximum), box_y), 3)
+    for value in (minimum, maximum):
+        pygame.draw.line(surface, INK, (to_x(value), box_y - 15), (to_x(value), box_y + 15), 3)
+    box = pygame.Rect(to_x(q1), box_y - 22, to_x(q3) - to_x(q1), 44)
+    pygame.draw.rect(surface, lighten(accent, .35), box)
+    pygame.draw.rect(surface, INK, box, 3)
+    pygame.draw.line(surface, INK, (to_x(median), box.top), (to_x(median), box.bottom), 4)
+
+
+def _triangular_prism_net(ui, surface, inner, visual, accent):
+    _, a, b, c, length = visual
+    scale = min((inner.w - 30) / (a + b + c), (inner.h - 20) / (2 * a + length))
+    left = inner.centerx - (a + b + c) * scale / 2
+    top = inner.centery - length * scale / 2
+    for offset, side in ((0, a), (a, b), (a + b, c)):
+        rect = pygame.Rect(left + offset * scale, top, side * scale, length * scale)
+        pygame.draw.rect(surface, lighten(accent, .35), rect)
+        pygame.draw.rect(surface, INK, rect, 2)
+        ui.blit_text(surface, str(side * length), 20, INK, rect.center)
+    x1, x2 = left + a * scale, left + (a + b) * scale
+    for edge_y, direction in ((top, -1), (top + length * scale, 1)):
+        points = ((x1, edge_y), (x2, edge_y), (x1, edge_y + direction * a * scale))
+        pygame.draw.polygon(surface, lighten(accent, .55), points)
+        pygame.draw.polygon(surface, INK, points, 2)
+        ui.blit_text(surface, str(a * b // 2), 20, INK,
+                     ((2 * x1 + x2) / 3, edge_y + direction * a * scale / 3))
+
+
 def _table(ui, surface, inner, visual, accent):
     rows = visual[1]
     cols = max(len(row) for row in rows)
@@ -1036,11 +1137,13 @@ def _spinner(ui, surface, inner, visual, accent):
 
 _HANDLERS = {
     "count": _count, "add": _add, "take": _take, "compare": _compare, "tenframe": _tenframe, "blocks": _blocks,
-    "coins": _coins, "array": _array, "fraction": _fraction, "pie": _pie, "parts": _parts, "numberline": _numberline,
+    "coins": _coins, "array": _array, "cube_layers": _cube_layers, "fraction": _fraction, "pie": _pie, "parts": _parts, "numberline": _numberline,
     "clock": _clock, "ruler": _ruler, "lengths": _lengths, "balance": _balance, "shape": _shape, "solid": _solid,
     "rect": _grid_rect, "lshape": _lshape, "box": _box, "triangle": _triangle, "right_triangle": _right_triangle,
-    "circle": _circle, "angle": _angle, "angle_pair": _angle_pair, "tri_angles": _tri_angles, "bars": _bars,
-    "pictograph": _pictograph, "dotplot": _dotplot, "table": _table, "coord": _coord, "line": _line,
+    "circle": _circle, "angle": _angle, "protractor": _protractor, "angle_pair": _angle_pair, "tri_angles": _tri_angles, "bars": _bars,
+    "pictograph": _pictograph, "dotplot": _dotplot, "histogram": _histogram, "boxplot": _boxplot,
+    "triangular_prism_net": _triangular_prism_net,
+    "table": _table, "coord": _coord, "line": _line,
     "scatter": _scatter, "gems": _gems, "spinner": _spinner,
 }
 VISUAL_KINDS = frozenset(_HANDLERS)

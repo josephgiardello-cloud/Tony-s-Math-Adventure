@@ -248,8 +248,8 @@ class LearnerIntelligence:
                 lessons = self.linked(foundation.key)
                 if lessons:
                     action = self._lesson_action(lessons[0], now)
-                    return replace(action, reason=f"Foundation for {spec.name}: {action.reason}", skill_key=foundation.key)
-                return LearningAction("story", foundation.grade, f"Revisit the foundation for {spec.name}.",
+                    return replace(action, reason=f"Foundation for {spec.label}: {action.reason}", skill_key=foundation.key)
+                return LearningAction("story", foundation.grade, f"Revisit the foundation for {spec.label}.",
                                       skill_key=foundation.key)
         for lesson in lessons:
             if (self._support(lesson) or self.academy.retention_due(lesson, now)

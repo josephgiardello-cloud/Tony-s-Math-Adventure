@@ -158,9 +158,11 @@ def decompose_question(rng: random.Random, difficulty: int, representation: str)
 
 
 def _unknown_addend(rng: random.Random) -> QuestionData:
-    total = rng.randint(5, 10); a = rng.randint(1, total-1); b = total-a
-    return q(f"Dot has {a} {'egg' if a == 1 else 'eggs'} and wants {total}. How many more?", b,
-             f"{a} + {b} = {total}.", "Count on until you reach the total.", [a, total, abs(a-b)])
+    a = rng.randint(1, 9); b = 10 - a
+    data = q(f"Dot has {a} {'egg' if a == 1 else 'eggs'} and wants 10 eggs for a nest. How many more?", b,
+             f"{a} + {b} = 10.", "Count on until you reach ten.", [a, 10, abs(a-b)])
+    data["structure"] = "ten_complement"
+    return data
 
 
 def _make_ten(rng: random.Random) -> QuestionData:
@@ -276,7 +278,7 @@ SKILLS = (
     Skill("Make a Ten", "K.OA.A.4", _make_ten),
     Skill("Fluency Within 5", "K.OA.A.5", _fluency_five),
     Skill("Tens and Ones", "K.NBT.A.1", _teen_ten),
-    Skill("Compare Lengths", "K.MD.A.1", _length),
+    Skill("Compare Lengths", "K.MD.A.2", _length),
     Skill("Heavy or Light", "K.MD.A.2", _heavy),
     Skill("Sort and Count", "K.MD.B.3", _sort),
     Skill("Name Shapes", "K.G.A.2", _shape_name),

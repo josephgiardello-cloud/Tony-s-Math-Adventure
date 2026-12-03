@@ -20,6 +20,17 @@ def _g4_multiplicative(rng: random.Random) -> QuestionData:
              [a, b + 1, b - 1 if b > 1 else 2, a + b])
 
 
+def _g4_comparison_equation(rng: random.Random) -> FixedQuestionData:
+    base = rng.randint(2, 9)
+    factor = rng.randint(2, 9)
+    total = base * factor
+    answer = f"{factor} × {base} = {total}"
+    return pick(f"A machine makes {factor} times as many parts as {base} parts. Which multiplication equation matches?",
+                answer, [f"{factor} + {base} = {total}", f"{factor} × {base} = {total + 1}",
+                         f"{total} × {factor} = {base}"],
+                f"{factor} groups of {base} make {total}.", "Times as many means multiply.")
+
+
 def _g4_multistep(rng: random.Random) -> QuestionData:
     cases, bots, extra = rng.randint(2, 6), rng.randint(3, 12), rng.randint(2, 20)
     answer = cases * bots - extra
@@ -91,6 +102,16 @@ def _g4_place_value(rng: random.Random) -> QuestionData:
     return q(f"In {fmt_int(number)}, what is the value of the digit in the {names[place]} place?", fmt_int(value),
              f"A digit in the {names[place]} place has value {fmt_int(value)}.", "Multiply the digit by the place value.",
              [fmt_int(value // 10), fmt_int(1000000), fmt_int((number // place) % 10), fmt_int(min(1000000, value + place))])
+
+
+def _g4_place_tenfold(rng: random.Random) -> QuestionData:
+    digit = rng.randint(1, 9)
+    place = rng.choice((1, 10, 100, 1000, 10000))
+    right = digit * place
+    left = right * 10
+    return q(f"A digit has value {fmt_int(right)}. What is its value one place to the left?",
+             fmt_int(left), f"Moving one place left makes the value 10 times as large: {fmt_int(left)}.",
+             "Multiply the value by ten.", [fmt_int(right), fmt_int(right * 2), fmt_int(min(1000000, right * 100))])
 
 
 def _g4_read_compare(rng: random.Random) -> FixedQuestionData:
@@ -223,6 +244,19 @@ def _g4_decimal(rng: random.Random) -> QuestionData:
              [f"{n}.0", f"{n/10:.1f}", f"0.{n//10:02d}", f"0.{(n+1)%100:02d}", f"0.{(n+2)%100:02d}"])
 
 
+def _g4_tenths_hundredths(rng: random.Random) -> QuestionData:
+    tenths = rng.randint(1, 9)
+    extra = rng.randint(1, 9) if rng.choice((True, False)) else 0
+    numerator = tenths * 10 + extra
+    prompt = (f"Complete {tenths}/10 + {extra}/100 = ?/100. What is the missing numerator?"
+              if extra else f"Complete {tenths}/10 = ?/100. What is the missing numerator?")
+    data = q(prompt, numerator, f"{tenths}/10 is {tenths * 10}/100; the numerator is {numerator}.",
+             "Rename tenths as hundredths before adding.",
+             [tenths + extra, numerator + 1, max(0, numerator - 1), numerator + 2])
+    data["structure"] = "add_hundredths" if extra else "equivalent_hundredths"
+    return data
+
+
 def _g4_compare_decimal(rng: random.Random) -> FixedQuestionData:
     a = rng.randint(1, 99)
     b = rng.randint(1, 99)
@@ -255,6 +289,45 @@ def _g4_measure(rng: random.Random) -> QuestionData:
     return q(f"A coolant tank holds {liters} L. How many milliliters?", fmt_int(answer),
              f"1 L = 1000 mL, so {liters} L = {fmt_int(answer)} mL.", "Use 1 L = 1000 mL.",
              [fmt_int(liters*100), fmt_int(liters*10), fmt_int(answer+1000), fmt_int(answer-1000)])
+
+
+def _g4_measure_word(rng: random.Random) -> QuestionData:
+    kind = rng.choice(("length", "time", "money", "mass", "volume"))
+    whole = rng.randint(2, 6)
+    if kind == "length":
+        extra = rng.choice((10, 20, 30, 40))
+        length = Fraction(2 * whole + 1, 2)
+        converted = int(length * 100)
+        answer = converted + extra
+        prompt = f"Bolt joins {fmt_decimal(length)} m of wire and {extra} cm. What is the total in cm?"
+        explanation = f"{fmt_decimal(length)} m = {converted} cm; {converted} + {extra} = {answer} cm."
+    elif kind == "time":
+        extra = rng.choice((10, 20, 30, 40))
+        converted = whole * 60
+        answer = converted - extra
+        prompt = f"A trip lasts {whole} hours. After {extra} minutes, how many minutes remain?"
+        explanation = f"{whole} hours = {converted} minutes; {converted} − {extra} = {answer} minutes."
+    elif kind == "money":
+        converted = 150
+        answer = converted * whole
+        prompt = f"Each tool costs $1.50. How many cents do {whole} tools cost?"
+        explanation = f"$1.50 = 150 cents; 150 × {whole} = {answer} cents."
+    elif kind == "mass":
+        groups = rng.choice((2, 4, 5, 10))
+        converted = whole * 1000
+        answer = converted // groups
+        prompt = f"Share {whole} kg of grain equally among {groups} bags. How many grams per bag?"
+        explanation = f"{whole} kg = {converted} g; {converted} ÷ {groups} = {answer} g."
+    else:
+        extra = rng.choice((100, 200, 300, 400))
+        converted = whole * 1000
+        answer = converted - extra
+        prompt = f"A tank has {whole} L of water. It uses {extra} mL. How many mL remain?"
+        explanation = f"{whole} L = {converted} mL; {converted} − {extra} = {answer} mL."
+    data = q(prompt, answer, explanation, "Convert to the smaller unit before calculating.",
+             [converted, max(0, answer - 10), answer + 10, answer + 100])
+    data["structure"] = kind
+    return data
 
 
 def _g4_area_perimeter(rng: random.Random) -> QuestionData:
@@ -300,24 +373,49 @@ def _g4_tri_angles(rng: random.Random) -> QuestionData:
              [45, 90, 180, 270, 360])
 
 
+def _g4_protractor(rng: random.Random) -> QuestionData:
+    degrees = rng.randrange(20, 165, 5)
+    return q("Read the angle using the marked protractor. How many degrees?", degrees,
+             f"The ray reaches the {degrees} degree mark.", "Start at zero on the right and read the ray.",
+             [degrees - 10, degrees + 10, 180 - degrees, degrees + 20], ("protractor", degrees))
+
+
+def _g4_lines_rays(rng: random.Random) -> FixedQuestionData:
+    prompt, answer, explanation = rng.choice((
+        ("A straight path extends forever in both directions. What is it?", "line", "A line has no endpoints."),
+        ("A straight path has two endpoints. What is it?", "line segment", "A segment has two endpoints."),
+        ("A straight path has one endpoint and extends forever in one direction. What is it?", "ray",
+         "A ray starts at one endpoint and extends in one direction."),
+        ("Which pair of straight lines never meets, even when extended?", "parallel lines",
+         "Parallel lines do not meet."),
+        ("Which lines meet to form right angles?", "perpendicular lines",
+         "Perpendicular lines form right angles."),
+    ))
+    alternatives = ("parallel lines", "perpendicular lines", "curved lines", "rays") if "lines" in answer else (
+        "line", "line segment", "ray", "point")
+    return pick(prompt, answer, [name for name in alternatives if name != answer],
+                explanation, "Count the endpoints and consider whether the path continues.")
+
+
+def _g4_classify_shapes(rng: random.Random) -> FixedQuestionData:
+    shape = rng.choice(("right triangle", "acute triangle", "obtuse triangle"))
+    kind = shape.split()[0]
+    return pick("Classify this triangle by its angles.", kind,
+                [option for option in ("right", "acute", "obtuse", "not a triangle") if option != kind],
+                f"This is a {shape}.", "Compare each angle with a right angle.", ("shape", shape))
+
+
 def _g4_geometry(rng: random.Random) -> QuestionData | FixedQuestionData:
-    kind = rng.choice(("parallel", "perpendicular", "symmetry", "classify"))
-    if kind == "parallel":
-        return pick("Which pair of lines never meet, even when extended?", "Parallel", ["Intersecting", "Perpendicular", "Curved"],
-                    "Parallel lines stay the same distance apart and never meet.", "Look for equal spacing.")
-    if kind == "perpendicular":
-        return pick("Which lines meet to form right angles?", "Perpendicular", ["Parallel", "Curved", "Skew"],
-                    "Perpendicular lines meet at 90°.", "Look for a square right-angle corner.")
-    if kind == "symmetry":
-        shape = rng.choice(("square", "non-square rectangle", "non-equilateral isosceles triangle"))
-        return q(f"How many lines of symmetry does a {shape} have?", 4 if shape=="square" else 2 if shape=="non-square rectangle" else 1,
-                 f"A {shape} can be folded evenly along that many lines.", "Fold mentally to match both halves.",
-                 [1,2,3,4])
-    return pick("Which triangle has one right angle?", "Right triangle", ["Equilateral", "Obtuse", "Acute"],
-                "A right triangle has one 90° angle.", "Right angles look like square corners.", ("shape", "right triangle"))
+    shape = rng.choice(("square", "non-square rectangle", "non-equilateral isosceles triangle"))
+    data = q(f"How many lines of symmetry does a {shape} have?", 4 if shape=="square" else 2 if shape=="non-square rectangle" else 1,
+             f"A {shape} can be folded evenly along that many lines.", "Fold mentally to match both halves.",
+             [1,2,3,4])
+    data["structure"] = "symmetry_count"
+    return data
 
 
 SKILLS = (
+    Skill("Comparison Equations", "4.OA.A.1", _g4_comparison_equation),
     Skill("Multiplicative Comparison", "4.OA.A.2", _g4_multiplicative),
     Skill("Multistep Word Problems", "4.OA.A.3", _g4_multistep),
     Skill("Remainders in Division", "4.OA.A.3", _g4_remainders),
@@ -325,6 +423,7 @@ SKILLS = (
     Skill("Multiples Check", "4.OA.B.4", _g4_multiples),
     Skill("Prime Composite", "4.OA.B.4", _g4_prime),
     Skill("Number Patterns", "4.OA.C.5", _g4_patterns),
+    Skill("Tenfold Place Value", "4.NBT.A.1", _g4_place_tenfold),
     Skill("Place Value 1000000", "4.NBT.A.2", _g4_place_value),
     Skill("Read Compare Whole Numbers", "4.NBT.A.2", _g4_read_compare),
     Skill("Round to Any Place", "4.NBT.A.3", _g4_round),
@@ -336,13 +435,18 @@ SKILLS = (
     Skill("Compare Fractions", "4.NF.A.2", _g4_compare_fraction),
     Skill("Add Subtract Like Fractions", "4.NF.B.3", _g4_add_fraction),
     Skill("Fraction Times Whole", "4.NF.B.4", _g4_multiply_fraction),
+    Skill("Tenths and Hundredths", "4.NF.C.5", _g4_tenths_hundredths),
     Skill("Decimal Notation", "4.NF.C.6", _g4_decimal),
     Skill("Compare Decimals", "4.NF.C.7", _g4_compare_decimal),
     Skill("Measure Unit Conversions", "4.MD.A.1", _g4_measure),
+    Skill("Measurement Word Problems", "4.MD.A.2", _g4_measure_word),
     Skill("Area Perimeter Formulas", "4.MD.A.3", _g4_area_perimeter),
     Skill("Fraction Line Plot", "4.MD.B.4", _g4_line_plot),
     Skill("Additive Angles", "4.MD.C.7", _g4_angles),
     Skill("Angles and Turns", "4.MD.C.5", _g4_tri_angles),
+    Skill("Read a Protractor", "4.MD.C.6", _g4_protractor),
+    Skill("Lines and Rays", "4.G.A.1", _g4_lines_rays),
+    Skill("Classify Triangles", "4.G.A.2", _g4_classify_shapes),
     Skill("Lines Angles Symmetry", "4.G.A.3", _g4_geometry),
 )
 

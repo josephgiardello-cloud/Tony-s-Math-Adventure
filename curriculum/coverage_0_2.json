@@ -88,7 +88,7 @@
     "expectation": "Find the complement to ten for every starting amount from one through nine and record it visually or symbolically.",
     "practice_skills": ["0:Make a Ten", "0:Unknown Addend"],
     "evidence": ["curriculum\\grade_k.py:_make_ten", "curriculum\\grade_k.py:_unknown_addend"],
-    "gap": "Make a Ten supplies the frame and choices rather than letting the child build or record the complement; Unknown Addend also uses totals other than ten."
+    "gap": "Both story skills sample complements to ten, but provide choices rather than asking the child to build or record the complement; coverage of all nine starting amounts is not guaranteed."
   },
   {
     "id": "K.OA.A.5",
@@ -107,9 +107,9 @@
   {
     "id": "K.MD.A.1",
     "expectation": "Describe measurable properties and identify several such properties of the same object.",
-    "practice_skills": ["0:Compare Lengths", "0:Heavy or Light"],
-    "evidence": ["curriculum\\grade_k.py:_length", "curriculum\\grade_k.py:_heavy"],
-    "gap": "Children choose a longer or heavier item but never describe multiple measurable attributes of one object."
+    "practice_skills": [],
+    "evidence": [],
+    "gap": "Story questions compare two objects rather than describing measurable attributes of one object. The Academy is reported separately."
   },
   {
     "id": "K.MD.A.2",
@@ -263,7 +263,7 @@
     "expectation": "Add within one hundred using models and place-value strategies, including one-digit and multiple-of-ten addends, and explain composing a ten.",
     "practice_skills": ["1:Add Within 100"],
     "evidence": ["curriculum\\grade_1.py:_add_within_hundred"],
-    "gap": "Both addends are at least ten, so one-digit addends are absent; no construction or written-method explanation is elicited, and Grade 2 regrouping lessons are not available on this Grade 1 skill."
+    "gap": "Story practice samples a two-digit number plus a one-digit number or a multiple of ten, with a picture of the starting blocks. It does not assess building the addition or explaining a place-value strategy."
   },
   {
     "id": "1.NBT.C.5",
@@ -277,14 +277,14 @@
     "expectation": "Subtract multiples of ten within ten through ninety, including zero differences, using and explaining place-value models.",
     "practice_skills": ["1:Subtract Tens"],
     "evidence": ["curriculum\\grade_1.py:_subtract_tens"],
-    "gap": "Subtrahends begin at twenty and must be smaller than the minuend, omitting subtracting ten and zero differences; no model construction or explanation is assessed."
+    "gap": "Story practice samples multiples of ten from ten through ninety, including equal numbers and subtracting ten; no model construction or explanation is assessed."
   },
   {
     "id": "1.MD.A.1",
     "expectation": "Order three objects by length and compare two lengths indirectly through a third object.",
     "practice_skills": ["1:Order by Length"],
     "evidence": ["curriculum\\grade_1.py:_order_lengths"],
-    "gap": "Selecting the shortest of three visible ribbons does not assess ordering all three or using an intermediary object for indirect comparison."
+    "gap": "Story practice selects an order for three pictured tracks or compares two tracks indirectly through a stated third comparison. It does not observe physically ordering objects or choosing and using a comparison tool."
   },
   {
     "id": "1.MD.A.2",
@@ -305,7 +305,7 @@
     "expectation": "Organize and represent up to three data categories and answer category, total, and comparison questions.",
     "practice_skills": ["1:Read Picture Data"],
     "evidence": ["curriculum\\grade_1.py:_data"],
-    "gap": "A prebuilt bar graph supplies the categories and only a single category count is requested; collecting, organizing, graphing, totaling, and comparing categories are absent."
+    "gap": "Story practice reads category counts, totals, and differences from a prebuilt three-category bar graph. It does not assess collecting, organizing, or independently graphing data."
   },
   {
     "id": "1.G.A.1",
@@ -326,14 +326,14 @@
     "expectation": "Partition circles and rectangles into halves and quarters, describe their wholes, and relate smaller shares to more equal parts.",
     "practice_skills": ["1:Halves and Fourths"],
     "evidence": ["curriculum\\grade_1.py:_halves_fourths"],
-    "gap": "Only prepartitioned circles and the names of one share are tested; rectangles, child-created partitions, whole descriptions, and comparison of share sizes are absent."
+    "gap": "Story practice names equal shares of prepartitioned circles and rectangles and compares halves and fourths of same-size wholes. It does not assess child-created partitions or describing a whole in terms of its shares."
   },
   {
     "id": "2.OA.A.1",
     "expectation": "Solve one- and two-step addition and subtraction situations within one hundred across structures and unknown positions.",
     "practice_skills": ["2:One-Step Word Problems", "2:Two-Step Word Problems"],
-    "evidence": ["curriculum\\grade_2.py:_one_step_word", "curriculum\\grade_2.py:one_step_question", "curriculum\\grade_2.py:_two_step_word"],
-    "gap": "Adaptive story practice includes selected one-step joining and separating problems with unknown starts, changes or results. The legacy two-step template always adds then subtracts with the result unknown. Academy samples two-step operation orders and unknown starts or results, but neither covers every comparison structure or requires learner-created equations."
+    "evidence": ["curriculum\\grade_2.py:_one_step_word", "curriculum\\grade_2.py:one_step_question", "curriculum\\grade_2.py:two_step_question"],
+    "gap": "Adaptive story practice samples one-step joining, separating and more-than comparison unknowns, plus two-step operation orders with unknown starts or results. It does not cover every context or comparison wording, and multiple-choice responses do not assess learner-created equations or explanations."
   },
   {
     "id": "2.OA.B.2",
@@ -408,9 +408,9 @@
   {
     "id": "2.NBT.B.7",
     "expectation": "Add and subtract within one thousand using models and written methods, including composing and decomposing tens or hundreds.",
-    "practice_skills": ["2:Add Hundreds"],
-    "evidence": ["curriculum\\grade_2.py:_add_hundred"],
-    "gap": "Only a three-digit number plus a 10-through-80 addend is generated; three-digit subtraction, two three-digit addends, regrouping across zero, and model-to-written-method explanation are absent."
+    "practice_skills": ["2:Add Hundreds", "2:Add and Subtract to 1000"],
+    "evidence": ["curriculum\\grade_2.py:_add_hundred", "curriculum\\grade_2.py:_add_subtract_thousand"],
+    "gap": "Story practice samples three-digit addition and subtraction with and without regrouping, including some across-zero subtraction, but does not assess physical trades, constructed written methods, or explanations. The older Add Hundreds skill remains addition-only."
   },
   {
     "id": "2.NBT.B.8",
@@ -424,7 +424,7 @@
     "expectation": "Explain why addition and subtraction strategies work using place value and operation properties.",
     "practice_skills": [],
     "evidence": ["lessons.py:arithmetic_lesson"],
-    "gap": "The game supplies worked explanations, but never asks the child to construct or evaluate an explanation of why a strategy works."
+    "gap": "No story skill independently assesses explanations. Academy uses structured selections and ordered reasoning, but does not assess an unrestricted learner-generated explanation."
   },
   {
     "id": "2.MD.A.1",
@@ -436,9 +436,9 @@
   {
     "id": "2.MD.A.2",
     "expectation": "Measure one object in two different-sized units and explain how unit size changes the numerical measure.",
-    "practice_skills": [],
-    "evidence": [],
-    "gap": "No activity measures the same object twice in different units or asks the child to relate unit size to the resulting counts."
+    "practice_skills": ["2:Compare Unit Sizes"],
+    "evidence": ["curriculum\\grade_2.py:_compare_unit_sizes"],
+    "gap": "Story practice compares supplied counts or counts equal-size blocks against a centimeter ruler. It does not assess independently positioning real tools, physically measuring the same object twice, or unrestricted explanations."
   },
   {
     "id": "2.MD.A.3",

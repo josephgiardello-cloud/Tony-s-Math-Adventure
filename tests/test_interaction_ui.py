@@ -10,6 +10,7 @@ import pygame
 
 import game_ui
 import math_adventure as ma
+import visuals
 from fraction_ui import FractionStripTool
 from expeditions import LOCATION_BY_KEY, ExpeditionProgress
 from interaction_ui import BaseTenTool
@@ -100,6 +101,76 @@ class BaseTenInteractionTests(unittest.TestCase):
 
     def tool(self, spec: BaseTenSpec = BaseTenSpec(tens=1, ones=4, maximum=99)):
         return BaseTenTool(BaseTenBoard(spec), lambda size: pygame.font.Font(None, size), "Build a number.")
+
+    def test_triangle_classification_drawings_have_the_indicated_angles(self):
+        for name in ("acute", "right", "obtuse"):
+            points = visuals.shape_points(f"{name} triangle", (200, 200), 200)
+            dots = []
+            for index in range(3):
+                vertex, a, b = points[index], points[(index + 1) % 3], points[(index + 2) % 3]
+                dots.append((a[0] - vertex[0]) * (b[0] - vertex[0]) +
+                            (a[1] - vertex[1]) * (b[1] - vertex[1]))
+            if name == "acute":
+                self.assertTrue(all(dot > 0 for dot in dots))
+            elif name == "right":
+                self.assertTrue(any(abs(dot) < 0.0001 for dot in dots))
+            else:
+                self.assertTrue(any(dot < 0 for dot in dots))
+
+    def test_protractor_draws_labeled_scale_and_angle_ray(self):
+        surface = pygame.Surface((1000, 400))
+        game_ui.TEXT = game_ui.Text()
+        with patch.object(visuals, "ray", wraps=visuals.ray) as draw_ray, \
+             patch.object(game_ui, "blit_text", wraps=game_ui.blit_text) as draw_text:
+            game_ui.draw_visual(surface, pygame.Rect(0, 0, 1000, 400), ("protractor", 45), (80, 120, 180))
+        self.assertEqual([call.args[2] for call in draw_ray.call_args_list], [0, 45])
+        self.assertEqual([call.args[1] for call in draw_text.call_args_list], [str(n) for n in range(0, 181, 10)])
+
+    def test_cube_layer_diagram_draws_each_cube_and_layer(self):
+        surface = pygame.Surface((900, 252))
+        game_ui.TEXT = game_ui.Text()
+        with patch.object(pygame.draw, "rect", wraps=pygame.draw.rect) as draw_rect, \
+             patch.object(game_ui, "blit_text", wraps=game_ui.blit_text) as draw_text:
+            visuals._cube_layers(game_ui, surface, pygame.Rect(20, 16, 860, 220),
+                                 ("cube_layers", 2, 3, 3), (80, 120, 180))
+        self.assertEqual(draw_rect.call_count, 2 * 2 * 3 * 3)
+        self.assertEqual([call.args[1] for call in draw_text.call_args_list], ["Layer 1", "Layer 2", "Layer 3"])
+
+    def test_triangular_prism_net_has_three_rectangles_and_two_triangles(self):
+        surface = pygame.Surface((900, 252))
+        game_ui.TEXT = game_ui.Text()
+        with patch.object(pygame.draw, "rect", wraps=pygame.draw.rect) as draw_rect, \
+             patch.object(pygame.draw, "polygon", wraps=pygame.draw.polygon) as draw_polygon, \
+             patch.object(game_ui, "blit_text", wraps=game_ui.blit_text) as draw_text:
+            visuals._triangular_prism_net(game_ui, surface, pygame.Rect(20, 16, 860, 220),
+                                          ("triangular_prism_net", 3, 4, 5, 2), (80, 120, 180))
+        self.assertEqual(draw_rect.call_count, 6)
+        self.assertEqual(draw_polygon.call_count, 4)
+        self.assertEqual([call.args[1] for call in draw_text.call_args_list], ["6", "8", "10", "6", "6"])
+
+    def test_histogram_bars_match_counts_and_touch_bin_boundaries(self):
+        surface = pygame.Surface((900, 252))
+        game_ui.TEXT = game_ui.Text()
+        inner = pygame.Rect(20, 16, 860, 220)
+        with patch.object(pygame.draw, "rect", wraps=pygame.draw.rect) as draw_rect:
+            visuals._histogram(game_ui, surface, inner, ("histogram", 1, 2, (1, 4, 0, 3)), (80, 120, 180))
+        bars = [call.args[2] for call in draw_rect.call_args_list[::2]]
+        plot_height = inner.h - 70
+        self.assertEqual([bar.h for bar in bars], [round(n * plot_height / 5) for n in (1, 4, 3)])
+        self.assertEqual(bars[0].right, bars[1].left)
+        self.assertGreater(bars[2].left, bars[1].right)
+
+    def test_box_plot_draws_five_number_positions(self):
+        surface = pygame.Surface((900, 252))
+        game_ui.TEXT = game_ui.Text()
+        with patch.object(visuals, "number_line", return_value=(lambda value: value * 10, 200)), \
+             patch.object(pygame.draw, "line", wraps=pygame.draw.line) as line, \
+             patch.object(pygame.draw, "rect", wraps=pygame.draw.rect) as rect:
+            visuals._boxplot(game_ui, surface, pygame.Rect(20, 16, 860, 220),
+                             ("boxplot", 1, 3, 6, 9, 13), (80, 120, 180))
+        self.assertEqual(line.call_args_list[0].args[2:4], ((10, 142), (130, 142)))
+        self.assertEqual((rect.call_args_list[0].args[2].left, rect.call_args_list[0].args[2].right), (30, 90))
+        self.assertEqual(line.call_args_list[-1].args[2][0], 60)
 
     def test_tool_text_fits_long_words_in_a_small_area(self):
         tool = self.tool()
@@ -898,6 +969,48 @@ class GuidedGameIntegrationTests(unittest.TestCase):
                     game.advance()
                 self.assertEqual(game.state, "complete")
                 self.assertNotIn(game.session.world["id"], game.save["worlds"])
+
+    def test_grade_one_revised_story_skills_render_and_accept_answers(self):
+        game = self.game
+        names = ("Add Within 100", "Subtract Tens", "Order by Length", "Read Picture Data", "Halves and Fourths")
+        for name in names:
+            with self.subTest(skill=name):
+                key = skill_key(1, name)
+                game.session = ma.MathSession(
+                    grade=1, seed=3, learner=game.learner,
+                    selector=lambda grade, rng, now, recent: Selection(CATALOG[key], "Practice"))
+                game.go("play")
+                game.draw()
+                game.choose(game.session.question.choices.index(game.session.question.answer))
+                self.assertTrue(game.session.solved)
+
+    def test_grade_two_new_story_skills_render_and_accept_answers(self):
+        game = self.game
+        for name in ("Compare Unit Sizes", "Add and Subtract to 1000"):
+            with self.subTest(skill=name):
+                key = skill_key(2, name)
+                game.session = ma.MathSession(
+                    grade=2, seed=3, learner=game.learner,
+                    selector=lambda grade, rng, now, recent: Selection(CATALOG[key], "Practice"))
+                game.go("play")
+                game.draw()
+                game.choose(game.session.question.choices.index(game.session.question.answer))
+                self.assertTrue(game.session.solved)
+
+    def test_grade_three_split_story_skills_render_and_accept_answers(self):
+        game = self.game
+        for name in ("Time Volume Mass", "Volume and Mass", "Graphs and Line Plots",
+                     "Fractional Line Plots", "Unit Squares", "Count Square Units",
+                     "Equal Groups Problems", "Division and Factors"):
+            with self.subTest(skill=name):
+                key = skill_key(3, name)
+                game.session = ma.MathSession(
+                    grade=3, seed=3, learner=game.learner,
+                    selector=lambda grade, rng, now, recent: Selection(CATALOG[key], "Practice"))
+                game.go("play")
+                game.draw()
+                game.choose(game.session.question.choices.index(game.session.question.answer))
+                self.assertTrue(game.session.solved)
 
     def test_station_revealed_retry_earns_one_star_in_desktop(self):
         game = self.game

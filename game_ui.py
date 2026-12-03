@@ -34,7 +34,7 @@ from classroom_security import ClassroomSecurity
 from accessibility import AccessibilitySettings
 from fraction_ui import FractionStripTool
 from interaction_ui import BaseTenTool, MathTool, Point
-from learning import CATALOG, MISCONCEPTIONS, LearnerProfile, Selection
+from learning import CATALOG, MISCONCEPTIONS, LearnerProfile, Selection, skill_label
 from lesson_ui import PlaceValueLessonTool
 from lessons import ArithmeticLesson, arithmetic_lesson, place_value_lesson
 from expeditions import LOCATIONS, LOCATION_BY_KEY, ExpeditionProgress, Location
@@ -1879,7 +1879,7 @@ class Game:
             rect = pygame.Rect(70, 378 + i * 58, 1060, 54)
             panel(surface, rect, (213, 226, 255) if index == self.report_index else WHITE, 12)
             progress = row["progress"]
-            blit_text(surface, row["spec"].name, 28, INK, (90, rect.centery), anchor="midleft")
+            blit_text(surface, row["spec"].label, 28, INK, (90, rect.centery), anchor="midleft")
             value = "--" if row["readiness"] is None else f"{100 * row['readiness']:.0f}%"
             blit_text(surface, value, 28, INK, (650, rect.centery))
             accuracy = f"{100 * progress.first_correct / progress.questions:.0f}%" if progress.questions else "--"
@@ -1895,14 +1895,14 @@ class Game:
         grade_fresh, grade_correct, grade_unaided = engine.fresh_summary(self.report_grade)
         related = len(engine.linked(spec.key))
         details = [
-            spec.name, f"{spec.standard}  |  {row['status']}",
+            spec.label, f"{spec.standard}  |  {row['status']}",
             f"Story unaided first responses: {progress.independent_correct} / {progress.questions}; {progress.attempts} attempts",
             f"Story level {progress.level}/{spec.max_difficulty}; delayed checks {progress.retention_passes}/{progress.retention_checks}",
             f"Related Academy leaves: {related}; {checks} total attempts",
             f"Academy latest unaided: {independent} independent, {applications} application checks",
             f"Fresh Academy forms: {fresh_correct}/{fresh_attempts} first responses correct; {fresh_unaided} unaided",
             "Next: " + (f"Academy {action.stage} ({action.lesson_id})" if action.source == "academy"
-                        else "Story " + CATALOG[action.skill_key].name),
+                        else "Story " + CATALOG[action.skill_key].label),
             action.reason,
         ]
         if progress.attempts:
@@ -2065,10 +2065,11 @@ class Game:
         panel(surface, card, (255, 253, 247), 44, alpha=240)
         pygame.draw.rect(surface, WHITE, card, 6, border_radius=44)
 
-        tag_w = min(TEXT.width(q.skill, 30) + 44, 430)
+        name = skill_label(q.grade, q.skill)
+        tag_w = min(TEXT.width(name, 30) + 44, 430)
         tag = pygame.Rect(card.x + 32, card.y + 30, tag_w, 56)
         pygame.draw.rect(surface, lighten(world["accent"], .7), tag, border_radius=28)
-        skill_size, skill_lines = TEXT.fit(q.skill, (30, 26, 22), tag.w - 24, tag.h - 10)
+        skill_size, skill_lines = TEXT.fit(name, (30, 26, 22), tag.w - 24, tag.h - 10)
         for i, line in enumerate(skill_lines):
             blit_text(surface, line, skill_size, darken(world["accent"], .45),
                       (tag.centerx, tag.centery + (i - (len(skill_lines) - 1) / 2) * int(skill_size * 1.18)))

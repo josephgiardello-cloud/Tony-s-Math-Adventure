@@ -64,6 +64,38 @@ def _g3_unknown_factor(rng: random.Random) -> QuestionData:
              "Divide the product by the known factor.", [product + 1, product - 1, product + 2, product * 2])
 
 
+def _g3_group_word(rng: random.Random) -> QuestionData:
+    groups, each = rng.randint(2, 9), rng.randint(2, 10)
+    total = groups * each
+    kind = rng.randrange(3)
+    if kind == 0:
+        prompt = f"Polly packs {groups} chests with {each} shells each. How many shells?"
+        answer = total
+    elif kind == 1:
+        prompt = f"Polly shares {total} shells equally among {groups} pirates. How many shells each?"
+        answer = each
+    else:
+        prompt = f"A {total}-meter rope is cut into pieces {each} meters long. How many pieces?"
+        answer = groups
+    data = q(prompt, answer, f"{groups} groups of {each} make {total}; the answer is {answer}.",
+             "Use equal groups and a related multiplication or division fact.",
+             [answer + 1, answer - 1, answer + 2, total])
+    data["structure"] = ("multiply_groups", "share_groups", "measure_groups")[kind]
+    data["multiplicative_fact"] = (groups, each)
+    return data
+
+
+def _g3_division_factor(rng: random.Random) -> FixedQuestionData:
+    divisor, quotient = rng.randint(2, 9), rng.randint(2, 10)
+    total = divisor * quotient
+    answer = f"{divisor} × ? = {total}"
+    return pick(f"Which missing-factor equation helps solve {total} ÷ {divisor}?", answer,
+                [f"{total} × ? = {divisor}", f"{divisor} + ? = {total}",
+                 f"{quotient} × ? = {divisor}"],
+                f"{divisor} × {quotient} = {total}, so {total} ÷ {divisor} = {quotient}.",
+                "The divisor times the missing factor equals the dividend.")
+
+
 def _g3_properties(rng: random.Random) -> QuestionData:
     a, b, c = rng.randint(2, 9), rng.randint(2, 9), rng.randint(2, 9)
     answer = a * (b + c)
@@ -166,6 +198,16 @@ def _g3_equivalent(rng: random.Random) -> QuestionData:
     return data
 
 
+def _g3_equivalent_numerator(rng: random.Random) -> QuestionData:
+    n, d, k = rng.choice(((1, 2, 2), (1, 2, 3), (1, 2, 4), (1, 3, 2),
+                          (2, 3, 2), (1, 4, 2), (3, 4, 2)))
+    numerator, denominator = n * k, d * k
+    return q(f"Complete the equivalent fraction: {n}/{d} = ?/{denominator}. What is the missing numerator?",
+             numerator, f"{n}/{d} = {numerator}/{denominator}.",
+             f"The denominator is {k} times as large; multiply the numerator by {k} too.",
+             [numerator - 1, numerator + 1, numerator + 2, denominator], ("fraction", n, d))
+
+
 def _g3_compare(rng: random.Random) -> FixedQuestionData:
     if rng.random() < 0.5:
         d1 = d2 = rng.choice((2, 3, 4, 6, 8))
@@ -191,50 +233,80 @@ def _g3_whole_fraction(rng: random.Random) -> QuestionData:
 
 
 def _g3_time_volume(rng: random.Random) -> QuestionData:
-    kind = rng.choice(("read", "elapsed", "volume", "mass"))
-    if kind in ("read", "elapsed"):
-        h, m = rng.randint(1, 12), rng.randint(0, 59)
-        elapsed = rng.randint(5, 50) if kind == "elapsed" else 0
-        total = (h % 12) * 60 + m + elapsed
-        def clock_text(t: int) -> str:
-            return f"{(t // 60) % 12 or 12}:{t % 60:02d}"
-        answer = clock_text(total)
-        prompt = (f"Polly's clock shows departure time. What time is it {elapsed} minutes later?"
-                  if elapsed else "What time does Polly's ship clock show?")
-        explanation = (f"{h}:{m:02d} + {elapsed} minutes = {answer}." if elapsed
-                       else f"The hands show {h}:{m:02d}.")
-        return q(prompt, answer, explanation, "Read the hands and count the minutes.",
-                 [clock_text(total + 5), clock_text(total - 5), clock_text(total + 60)], ("clock", h, m))
-    a, b = rng.randint(2, 9), rng.randint(2, 9)
-    if kind == "volume":
-        return q(f"Polly pours {a} L and {b} L into a barrel. How many liters?", a+b,
-                 f"{a} + {b} = {a+b} liters.", "Add the liquid amounts.", [a+b+1, a+b-1, a*b, abs(a-b)])
-    return q(f"Two treasure sacks weigh {a} kg and {b} kg. What is their total mass in kg?", a+b,
-             f"{a} + {b} = {a+b} kg.", "Add the masses.", [a+b+1, a+b-1, a*b, abs(a-b)])
+    kind = rng.choice(("read", "elapsed"))
+    h, m = rng.randint(1, 12), rng.randint(0, 59)
+    elapsed = rng.randint(5, 50) if kind == "elapsed" else 0
+    total = (h % 12) * 60 + m + elapsed
+    def clock_text(t: int) -> str:
+        return f"{(t // 60) % 12 or 12}:{t % 60:02d}"
+    answer = clock_text(total)
+    prompt = (f"Polly's clock shows departure time. What time is it {elapsed} minutes later?"
+              if elapsed else "What time does Polly's ship clock show?")
+    explanation = (f"{h}:{m:02d} + {elapsed} minutes = {answer}." if elapsed
+                   else f"The hands show {h}:{m:02d}.")
+    data = q(prompt, answer, explanation, "Read the hands and count the minutes.",
+             [clock_text(total + 5), clock_text(total - 5), clock_text(total + 60)], ("clock", h, m))
+    data["structure"] = f"time_{kind}"
+    return data
+
+
+def _g3_volume_mass(rng: random.Random) -> QuestionData:
+    unit, item = rng.choice((("L", "water"), ("g", "sand"), ("kg", "supplies")))
+    a = rng.randint(4, 30)
+    b = rng.randint(1, a)
+    subtract = rng.choice((True, False))
+    answer = a - b if subtract else a + b
+    change = "uses" if subtract else "adds"
+    sign = "-" if subtract else "+"
+    return q(f"Polly has {a} {unit} of {item} and {change} {b} {unit}. How many {unit} now?",
+             answer, f"{a} {sign} {b} = {answer} {unit}.",
+             "Use the same unit for both amounts; add or subtract the change.",
+             [answer + 1, max(0, answer - 1), answer + 2, a + b if subtract else a - b])
 
 
 def _g3_graph_line(rng: random.Random) -> QuestionData:
-    if rng.random() < 0.5:
-        labels = ("Ships", "Maps", "Coins")
-        values = list(rng.randint(2, 8) for _ in labels)
-        if values[0] < values[1]:
-            values[0], values[1] = values[1], values[0]
-        if values[0] == values[1]:
-            values[0] += 1
-        scale = rng.choice((2, 5))
-        values = tuple(value * scale for value in values)
-        return q("How many more ships are there than maps?", values[0] - values[1],
-                 f"{values[0]} − {values[1]} = {values[0] - values[1]}.", "Subtract the map bar from the ship bar.",
-                 [values[0] + values[1], values[0], values[1], abs(values[0] - values[2])], ("bars", labels, values))
-    lo, hi = 0, 4
-    step = Fraction(1, 2)
-    values = [Fraction(rng.choice((1, 2, 3, 4, 5, 6, 7, 8)), 2) for _ in range(rng.randint(3, 6))]
+    labels = ("Ships", "Maps", "Coins")
+    values = list(rng.randint(2, 8) for _ in labels)
+    if values[0] < values[1]:
+        values[0], values[1] = values[1], values[0]
+    if values[0] == values[1]:
+        values[0] += 1
+    scale = rng.choice((2, 5))
+    counts = tuple(value * scale for value in values)
+    data = q("How many more ships are there than maps?", counts[0] - counts[1],
+             f"{counts[0]} − {counts[1]} = {counts[0] - counts[1]}.", "Subtract the map bar from the ship bar.",
+             [counts[0] + counts[1], counts[0], counts[1], abs(counts[0] - counts[2])], ("bars", labels, counts))
+    data["structure"] = "scaled_bars"
+    return data
+
+
+def _g3_fraction_plot(rng: random.Random) -> QuestionData:
+    lo, hi = 0, 2
+    step = rng.choice((Fraction(1, 2), Fraction(1, 4)))
+    values = [step * rng.randint(1, int(hi / step)) for _ in range(rng.randint(3, 6))]
     target = rng.choice(values)
     count = values.count(target)
     return q(f"How many maps have a length of {fmt_fraction(target)} on the inch plot?", count,
              f"There are {count} marks at {fmt_fraction(target)} on the inch plot.", "Count marks above that number.",
              [count + 1, count - 1 if count > 1 else count + 2, len(values) - count, len(values)],
              ("dotplot", lo, hi, step, values))
+
+
+def _g3_unit_square(rng: random.Random) -> FixedQuestionData:
+    return pick("Each small square has sides 1 unit long. What is the area of one small square?",
+                "1 square unit", ["1 unit", "2 square units", "4 square units"],
+                "A square with sides 1 unit long has area 1 square unit.",
+                "Area counts square units, not side lengths.", ("rect", 3, 2, "units"))
+
+
+def _g3_count_area(rng: random.Random) -> QuestionData:
+    width, height = rng.randint(2, 6), rng.randint(2, 5)
+    unit = rng.choice(("cm", "in", "ft", "m"))
+    area = width * height
+    return q(f"Count the unit squares covering the rectangle. What is its area in square {unit}?",
+             area, f"There are {area} square {unit} covering the rectangle.",
+             "Count the squares in each row.", [area + 1, area - 1, width + height, area + width],
+             ("rect", width, height, unit))
 
 
 def _g3_area(rng: random.Random) -> QuestionData:
@@ -260,15 +332,35 @@ def _g3_lshape(rng: random.Random) -> QuestionData:
 
 
 def _g3_perimeter(rng: random.Random) -> QuestionData | FixedQuestionData:
-    if rng.random() < 0.5:
+    kind = rng.randrange(4)
+    if kind == 0:
         l, w = rng.randint(3, 9), rng.randint(2, 7)
         perimeter = 2 * (l + w)
-        return q(f"A sail is {l} by {w} units. What is its perimeter?", perimeter,
+        data = q(f"A sail is {l} by {w} units. What is its perimeter?", perimeter,
                  f"2 × ({l} + {w}) = {perimeter} units.", "Add all four sides.",
                  [l*w, l+w, perimeter+2, perimeter-2], ("rect", l, w, "units"))
-    return pick("A 4 by 6 deck has perimeter 20. Which OTHER rectangle has perimeter 20 but a different area?",
-                "3 by 7", ["4 by 6", "3 by 6", "2 by 6"],
-                "2 × (3 + 7) = 20; its area is 21, not 24.", "Add all four sides and compare the areas.")
+        data["structure"] = "perimeter"
+        return data
+    if kind == 1:
+        l, w = rng.randint(3, 9), rng.randint(2, 7)
+        perimeter = 2 * (l + w)
+        data = q(f"A rectangular deck has perimeter {perimeter} units and length {l} units. What is its width?",
+                 w, f"Two lengths and two widths make {perimeter}; the width is {w}.",
+                 "Subtract both lengths, then split the rest between the two widths.",
+                 [w + 1, w - 1, w + 2, l])
+        data["structure"] = "missing_side"
+        return data
+    if kind == 2:
+        data = pick("A 4 by 6 deck has perimeter 20. Which OTHER rectangle has perimeter 20 but a different area?",
+                    "3 by 7", ["4 by 6", "3 by 6", "2 by 6"],
+                    "2 × (3 + 7) = 20; its area is 21, not 24.", "Add all four sides and compare the areas.")
+        data["structure"] = "same_perimeter"
+        return data
+    data = pick("A 3 by 4 deck has area 12. Which OTHER rectangle has area 12 but a different perimeter?",
+                "2 by 6", ["3 by 4", "2 by 5", "3 by 5"],
+                "2 × 6 = 12; its perimeter is 16, not 14.", "Compare both the areas and perimeters.")
+    data["structure"] = "same_area"
+    return data
 
 
 def _g3_quadrilaterals(rng: random.Random) -> FixedQuestionData:
@@ -288,8 +380,10 @@ def _g3_equal_areas(rng: random.Random) -> QuestionData:
 SKILLS = (
     Skill("Multiply in Groups", "3.OA.A.1", _g3_multiply),
     Skill("Divide Pearls", "3.OA.A.2", _g3_division),
+    Skill("Equal Groups Problems", "3.OA.A.3", _g3_group_word),
     Skill("Find the Unknown Factor", "3.OA.A.4", _g3_unknown_factor),
     Skill("Properties of Operations", "3.OA.B.5", _g3_properties),
+    Skill("Division and Factors", "3.OA.B.6", _g3_division_factor),
     Skill("Multiply Divide Fluently", "3.OA.C.7", _g3_fluency),
     Skill("Two-Step Pirate Problems", "3.OA.D.8", _g3_two_step),
     Skill("Patterns in Tables", "3.OA.D.9", _g3_patterns),
@@ -299,10 +393,15 @@ SKILLS = (
     Skill("Unit Fractions", "3.NF.A.1", _g3_unit_fraction),
     Skill("Fractions on Number Lines", "3.NF.A.2", _g3_fraction_line),
     Skill("Equivalent Fractions", "3.NF.A.3a", _g3_equivalent),
+    Skill("Complete Equivalent Fraction", "3.NF.A.3b", _g3_equivalent_numerator),
     Skill("Compare Fractions", "3.NF.A.3d", _g3_compare),
     Skill("Whole Numbers Fractions", "3.NF.A.3c", _g3_whole_fraction),
     Skill("Time Volume Mass", "3.MD.A.1", _g3_time_volume),
+    Skill("Volume and Mass", "3.MD.A.2", _g3_volume_mass),
     Skill("Graphs and Line Plots", "3.MD.B.3", _g3_graph_line),
+    Skill("Fractional Line Plots", "3.MD.B.4", _g3_fraction_plot),
+    Skill("Unit Squares", "3.MD.C.5", _g3_unit_square),
+    Skill("Count Square Units", "3.MD.C.6", _g3_count_area),
     Skill("Area of Rectangles", "3.MD.C.7", _g3_area),
     Skill("L-Shape Area", "3.MD.C.7d", _g3_lshape),
     Skill("Perimeter and Area", "3.MD.D.8", _g3_perimeter),

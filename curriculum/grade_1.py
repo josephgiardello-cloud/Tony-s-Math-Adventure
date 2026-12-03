@@ -1,5 +1,6 @@
 from .core import Skill, q, pick, near, ordinal
 from .core import FixedQuestionData, QuestionData
+from itertools import permutations
 import random
 
 
@@ -173,11 +174,20 @@ def _compare_two_digit(rng: random.Random) -> FixedQuestionData:
 
 
 def _add_within_hundred(rng: random.Random) -> QuestionData:
-    a = rng.randint(20, 80); b = rng.randint(10, 40)
-    while a + b > 100: b -= 1
+    if rng.choice((True, False)):
+        a = rng.randint(10, 99)
+        b = rng.randint(0, min(9, 100 - a))
+    else:
+        a = rng.randint(10, 90)
+        b = 10 * rng.randint(1, (100 - a) // 10)
     answer = a + b
-    return q(f"Leo walks {a} steps, then {b}. How many in all?", answer,
-             f"{a} + {b} = {answer}.", "Add tens, then ones.", [answer - 10, answer + 10, answer - 1])
+    data = q(f"Leo has {a} blocks and adds {b}. How many in all? The picture shows the starting number.", answer,
+             f"{a} + {b} = {answer}.",
+             "Combine the ones. If they make ten, trade ten ones for one ten.",
+             [answer - 1, answer - 10, answer + 1 if answer < 100 else answer - 2],
+             ("blocks", a // 10, a % 10))
+    data["structure"] = "add_one_digit" if b < 10 else "add_tens"
+    return data
 
 
 def _ten_more_less(rng: random.Random) -> QuestionData:
@@ -189,10 +199,10 @@ def _ten_more_less(rng: random.Random) -> QuestionData:
 
 
 def _subtract_tens(rng: random.Random) -> QuestionData:
-    a = rng.randint(3, 9) * 10; b = rng.randint(2, a // 10 - 1) * 10
+    a = rng.randint(1, 9) * 10; b = rng.randint(1, a // 10) * 10
     answer = a - b
     return q(f"Leo has {a} safari sticks. He takes away {b}. How many left?", answer,
-             f"{a} − {b} = {answer}.", "Subtract the tens digits.", [answer + 10, answer - 10, 90])
+             f"{a} − {b} = {answer}.", "Subtract the tens digits.", [answer + 10, max(0, answer - 10), 90])
 
 
 def _length_units(rng: random.Random) -> QuestionData:
@@ -203,13 +213,22 @@ def _length_units(rng: random.Random) -> QuestionData:
 
 
 def _order_lengths(rng: random.Random) -> FixedQuestionData:
-    lengths = rng.sample(range(2, 10), 3)
     labels = ("A", "B", "C")
-    answer = labels[lengths.index(min(lengths))]
-    return pick("Leo compares three tracks. Which is shortest?", answer,
-                [label for label in labels if label != answer] + ["all the same"],
-                f"Track {answer} is shortest.", "Compare the three ribbons.",
-                ("lengths", tuple(zip(labels, lengths))))
+    if rng.choice((True, False)):
+        lengths = rng.sample(range(2, 10), 3)
+        order = tuple(sorted(labels, key=lambda label: lengths[labels.index(label)]))
+        answer = ", ".join(order)
+        others = [", ".join(candidate) for candidate in permutations(labels) if candidate != order]
+        rng.shuffle(others)
+        return pick("Put the three tracks in order from shortest to longest.", answer, others[:3],
+                    f"Shortest to longest: {answer}.", "Compare all three track lengths.",
+                    ("lengths", tuple(zip(labels, lengths))))
+    shorter, middle, longer = rng.sample(labels, 3)
+    return pick(f"Track {shorter} is shorter than {middle}. {middle} is shorter than {longer}. "
+                f"Without comparing {shorter} and {longer} directly, which is shorter?",
+                shorter, [longer, "same length", "cannot tell"],
+                f"{shorter} is shorter than {middle}, which is shorter than {longer}.",
+                "Use the middle track to compare the other two.")
 
 
 def _clock(rng: random.Random) -> QuestionData:
@@ -223,12 +242,30 @@ def _clock(rng: random.Random) -> QuestionData:
 
 
 def _data(rng: random.Random) -> QuestionData:
-    values = (rng.randint(1, 8), rng.randint(1, 8), rng.randint(1, 8))
+    values = (rng.randint(0, 8), rng.randint(0, 8), rng.randint(0, 8))
     labels = ("zebras", "giraffes", "lions")
-    pick_kind = rng.randint(0, 2)
-    answer = values[pick_kind]
-    return q(f"How many {labels[pick_kind]} are at the watering hole?", answer,
-             f"The {labels[pick_kind]} bar has {answer}.", "Match the label to its bar.", [max(values), sum(values), answer + 1], ("bars", labels, values))
+    kind = rng.randrange(3)
+    if kind == 0:
+        index = rng.randrange(3)
+        answer = values[index]
+        prompt = f"How many {labels[index]} are at the watering hole?"
+        explanation = f"The {labels[index]} bar has {answer}."
+        hint = "Match the label to its bar."
+    elif kind == 1:
+        answer = sum(values)
+        prompt = "How many animals are at the watering hole in all?"
+        explanation = f"{values[0]} + {values[1]} + {values[2]} = {answer} animals."
+        hint = "Add the counts in all three categories."
+    else:
+        first, second = rng.sample(range(3), 2)
+        if values[first] < values[second]:
+            first, second = second, first
+        answer = values[first] - values[second]
+        prompt = f"How many more {labels[first]} than {labels[second]} are at the watering hole?"
+        explanation = f"{values[first]} - {values[second]} = {answer}."
+        hint = "Subtract the smaller category count from the larger count."
+    return q(prompt, answer, explanation, hint,
+             [answer + 1, answer + 2, max(0, answer - 1), answer + 3], ("bars", labels, values))
 
 
 def _defining_shape(rng: random.Random) -> FixedQuestionData:
@@ -241,10 +278,28 @@ def _defining_shape(rng: random.Random) -> FixedQuestionData:
 
 
 def _halves_fourths(rng: random.Random) -> FixedQuestionData:
-    parts = rng.choice((2, 4)); answer = "halves" if parts == 2 else "fourths"
-    return pick(f"Leo's round melon is cut into {parts} equal parts. What are they called?", answer,
-                ["halves", "thirds", "wholes"] if answer != "halves" else ["thirds", "fourths", "wholes"],
-                f"{parts} equal parts are called {answer}.", "Equal pieces have equal size.", ("parts", "circle", parts, 1))
+    kind = rng.randrange(3)
+    if kind == 2:
+        return pick("Two same-size melons are cut into equal shares: one into halves, one into fourths. "
+                    "Which shares are smaller?", "fourths",
+                    ["halves", "the same size", "cannot tell"],
+                    "Four equal shares of the same whole are smaller than two equal shares.",
+                    "Compare equal shares of wholes that are the same size.")
+    parts = rng.choice((2, 4))
+    shape = rng.choice(("circle", "rectangle"))
+    name = "half" if parts == 2 else rng.choice(("fourth", "quarter"))
+    if kind == 0:
+        answer = "halves" if parts == 2 else f"{name}s"
+        prompt = f"A {shape} is split into {parts} equal shares. What are the shares called?"
+        others = ["thirds", "wholes", "fourths"] if parts == 2 else ["halves", "thirds", "wholes"]
+        explanation = f"{parts} equal shares are called {answer}."
+    else:
+        answer = f"one {name}"
+        prompt = f"A {shape} is split into {parts} equal shares. What is one share called?"
+        others = ["one third", "one whole", "one fourth"] if parts == 2 else ["one half", "one third", "one whole"]
+        explanation = f"One of {parts} equal shares is {answer} of the whole."
+    return pick(prompt, answer, others, explanation, "Equal shares have the same size.",
+                ("parts", shape, parts, 1))
 
 
 def _compose_shapes(rng: random.Random) -> FixedQuestionData:

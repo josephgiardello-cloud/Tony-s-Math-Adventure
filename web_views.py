@@ -15,7 +15,7 @@ from course_progress import CourseProgress
 from diagnostics import ARRAY_SKILL, PATTERN_INSTRUCTION, STATUS_TEXT, diagnostic_text, transfer_summary
 from expeditions import LOCATIONS
 from learner_intelligence import LearnerIntelligence
-from learning import CATALOG, LearnerProfile
+from learning import CATALOG, LearnerProfile, skill_label
 import math_adventure as ma
 from representations import clock_hands, clock_point, number_axis_labels
 from storage import SaveError
@@ -502,7 +502,7 @@ def story(game: BrowserGame) -> str:
         out+='<p>This step counts as assisted practice because its answer was explained earlier. A correct retry earns one star, not first-try credit.</p>'
     elif s.mission is not None and s.assisted and not s.solved:
         out+='<p>This step counts as assisted practice because help or an earlier saved attempt was used.</p>'
-    out+=f'<p>Skill: {e(q.skill)}. Standard: {e(q.standard)}. Authored difficulty: {q.difficulty}.</p>'
+    out+=f'<p>Skill: {e(skill_label(q.grade, q.skill))}. Standard: {e(q.standard)}. Authored difficulty: {q.difficulty}.</p>'
     out+=f'<p>Practice selection: {e(s.selection_reason)}.</p>'
     if s.chapter_complete:
         out+=f'<h3>Chapter completed</h3><p>{e(s.world["finale"])}</p>'
@@ -643,8 +643,8 @@ def parent(game: BrowserGame, grade: int) -> str:
         p=report["progress"]
         if not p.attempts:
             continue
-        out+=f'<details><summary>{e(report["spec"].name)}: {e(report["status"])}</summary><p>{p.attempts} attempts. First-attempt correct: {p.first_correct}/{p.questions}. '
-        readiness=f"{p.readiness:.0%}" if p.readiness is not None else "not estimated"
+        out+=f'<details><summary>{e(report["spec"].label)}: {e(report["status"])}</summary><p>{p.attempts} attempts. First-attempt correct: {p.first_correct}/{p.questions}. '
+        readiness=f'{report["readiness"]:.0%}' if report["readiness"] is not None else "not estimated"
         out+=f'Unaided first successes: {p.independent_correct}/{p.questions}. Active response time: {p.seconds:.0f} seconds. This is descriptive, not a speed score.</p>'
         out+=f'<p>Authored difficulty: {p.level}/{report["spec"].max_difficulty}. Readiness estimate: {readiness}. '
         out+=f'Delayed retention: {p.retention_passes}/{p.retention_checks} passed. Recommendation: {e(report["recommendation"])}</p>'

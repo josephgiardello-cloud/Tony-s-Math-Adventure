@@ -23,15 +23,20 @@ def one_step_question(rng: random.Random, difficulty: int, representation: str) 
     b = rng.randint(1, min(10 if difficulty == 1 else 30, (20 if difficulty == 1 else 100) - a))
     total = a + b
     if difficulty == 3:
-        variant = rng.randrange(4)
-        structures = ("join_start", "join_change", "take_start", "take_change")
+        variant = rng.randrange(7)
+        structures = ("join_start", "join_change", "take_start", "take_change",
+                      "compare_difference", "compare_larger", "compare_smaller")
         equations = (f"? + {b} = {total}", f"{a} + ? = {total}",
-                     f"? - {b} = {a}", f"{total} - ? = {a}")
+                     f"? - {b} = {a}", f"{total} - ? = {a}",
+                     f"{a} + ? = {total}", f"{a} + {b} = ?", f"? + {b} = {total}")
         stories = (f"Rosie had some letters. She got {b} more and now has {total}. How many did she start with?",
                    f"Rosie had {a} letters. She got more and now has {total}. How many did she get?",
                    f"Rosie had some letters. She delivered {b} and has {a} left. How many did she start with?",
-                   f"Rosie had {total} letters. She delivered some and has {a} left. How many did she deliver?")
-        answers = (a, b, total, b)
+                   f"Rosie had {total} letters. She delivered some and has {a} left. How many did she deliver?",
+                   f"Rosie delivered {total} letters. Sam delivered {a}. How many more did Rosie deliver?",
+                   f"Sam delivered {a} letters. Rosie delivered {b} more than Sam. How many did Rosie deliver?",
+                   f"Rosie delivered {total} letters, {b} more than Sam. How many did Sam deliver?")
+        answers = (a, b, total, b, b, total, a)
     else:
         variant = rng.randrange(2)
         structures = ("join_result", "take_result")
@@ -41,8 +46,11 @@ def one_step_question(rng: random.Random, difficulty: int, representation: str) 
         answers = (total, a)
     answer = answers[variant]
     prompt = stories[variant] if representation == "stories" else f"Find the missing amount: {equations[variant]}"
+    hint = ("The smaller amount plus the difference equals the larger amount."
+            if structures[variant].startswith("compare_") else
+            "Identify the start, the change and the result. Use addition or subtraction to check.")
     data = q(prompt, answer, f"{a} and {b} make {total}. The missing amount is {answer}.",
-             "Identify the start, the change and the result. Use addition or subtraction to check.",
+             hint,
              [a, b, total, abs(a - b), (answer + 1) % 101, (answer + 2) % 101, (answer + 3) % 101])
     data["representation"] = representation
     data["structure"] = structures[variant]
@@ -264,6 +272,24 @@ def _add_hundred(rng: random.Random) -> QuestionData:
              f"{a} + {b} = {answer}.", "Add tens and ones.", [answer-10, answer+10, answer-1])
 
 
+def _add_subtract_thousand(rng: random.Random) -> QuestionData:
+    subtract = rng.choice((True, False))
+    a = rng.randint(200, 999) if subtract else rng.randint(100, 900)
+    b = rng.randint(100, a if subtract else 1000 - a)
+    answer = a - b if subtract else a + b
+    regroup = (a % 10 < b % 10 or a % 100 < b % 100) if subtract else (
+        a % 10 + b % 10 >= 10 or a % 100 + b % 100 >= 100)
+    operation = "subtract" if subtract else "add"
+    sign = "-" if subtract else "+"
+    candidates = [answer + offset for offset in (-100, -10, -1, 1, 10, 100)
+                  if 0 <= answer + offset <= 1000]
+    data = q(f"Rosie checks the bakery's supplies: {a} {sign} {b} = ?", answer,
+             f"{a} {sign} {b} = {answer}.",
+             "Use hundreds, tens, and ones; trade between places when needed.", candidates)
+    data["structure"] = f"{operation}_{'regroup' if regroup else 'no_regroup'}"
+    return data
+
+
 def _add_within_100(rng: random.Random) -> QuestionData:
     a = rng.randint(35, 75); b = rng.randint(15, 40)
     while a+b > 100: b -= 1
@@ -309,6 +335,28 @@ def _measure_length(rng: random.Random) -> QuestionData:
     return q(f"Rosie measures a ribbon. How long is it in {unit_name}?", length,
              f"The ribbon ends at {length} {unit}.", "Read where the ribbon ends on the ruler.",
              [length-1, length+1, length+2], ("ruler", length, unit))
+
+
+def _compare_unit_sizes(rng: random.Random) -> QuestionData | FixedQuestionData:
+    unit = rng.choice((2, 3))
+    count = rng.randint(2, 12 // unit)
+    length = unit * count
+    visual = ("ruler", length, "cm")
+    if rng.choice((True, False)):
+        data = q(f"A ribbon is {length} cm long. Blocks are each {unit} cm long. "
+                 "How many blocks fit end to end?", count,
+                 f"{count} blocks of {unit} cm cover {length} cm.",
+                 f"Count by {unit}s along the ruler, without gaps or overlaps.",
+                 [count + 1, count - 1, count + 2], visual)
+        data["structure"] = "unit_count"
+    else:
+        data = pick(f"A ribbon spans {length} one-cm units or {count} {unit}-cm units. "
+                    "Which unit gives more units for the same length?",
+                    "one-cm units", [f"{unit}-cm units", "same number", "cannot tell"],
+                    f"The smaller one-cm units give {length} units; the larger units give {count}.",
+                    "Smaller units cover less length, so more are needed.", visual)
+        data["structure"] = "compare_unit_counts"
+    return data
 
 
 def _estimate_length(rng: random.Random) -> FixedQuestionData:
@@ -438,11 +486,13 @@ SKILLS = (
     Skill("Expanded Form", "2.NBT.A.3", _expanded_form),
     Skill("Compare Three-Digit", "2.NBT.A.4", _compare_three),
     Skill("Add Hundreds", "2.NBT.B.7", _add_hundred),
+    Skill("Add and Subtract to 1000", "2.NBT.B.7", _add_subtract_thousand),
     Skill("Add Within 100", "2.NBT.B.5", _add_within_100),
     Skill("Subtract Within 100", "2.NBT.B.5", _subtract_within_100),
     Skill("Add Four Two-Digit", "2.NBT.B.6", _add_four),
     Skill("Ten or Hundred Change", "2.NBT.B.8", _ten_hundred_more),
     Skill("Measure in Units", "2.MD.A.1", _measure_length),
+    Skill("Compare Unit Sizes", "2.MD.A.2", _compare_unit_sizes),
     Skill("Estimate Length", "2.MD.A.3", _estimate_length),
     Skill("Compare Lengths", "2.MD.A.4", _compare_lengths),
     Skill("Length Word Problems", "2.MD.B.5", _length_word),

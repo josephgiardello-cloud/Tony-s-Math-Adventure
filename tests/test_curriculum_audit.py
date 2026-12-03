@@ -29,6 +29,18 @@ class CurriculumAuditTests(unittest.TestCase):
             for skill in catalog:
                 self.assertIn(skill.standard, STANDARD_BY_ID)
 
+    def test_kindergarten_attribute_and_comparison_mappings_are_distinct(self):
+        entries = {entry.id: entry for entry in self.entries}
+        self.assertFalse(entries["K.MD.A.1"].practice_skills)
+        self.assertIn("0:Compare Lengths", entries["K.MD.A.2"].practice_skills)
+
+    def test_grade_two_new_practice_is_mapped_without_claiming_completeness(self):
+        entries = {entry.id: entry for entry in self.entries}
+        self.assertIn("2:Compare Unit Sizes", entries["2.MD.A.2"].practice_skills)
+        self.assertIn("2:Add and Subtract to 1000", entries["2.NBT.B.7"].practice_skills)
+        self.assertEqual(parent_status("2.MD.A.2", self.entries), "partial supporting practice")
+        self.assertEqual(parent_status("2.NBT.B.7", self.entries), "partial supporting practice")
+
     def test_missing_duplicate_parent_and_unknown_ids_are_rejected(self):
         for rows, message in (
             (self.rows[:-1], "Missing audit IDs"),

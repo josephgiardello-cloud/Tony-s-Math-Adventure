@@ -34,16 +34,21 @@ Visual vocabulary (the optional ``visual`` tuple, drawn by game_ui.py in a
   ("rect", length, width[, unit])         rectangle on a unit grid (length <= 12, width <= 10)
   ("lshape", w1, h1, w2, h2[, unit])      rectilinear L-shape: a w1 x h1 rectangle with a w2 x h2 one on top
   ("box", l, w, h)                        rectangular prism made of unit cubes (each <= 8)
+  ("cube_layers", rows, cols, layers)     separate top views of one-cube-high layers
   ("triangle", base, height)              triangle with base and dashed height
   ("right_triangle", a, b, c)             right triangle; any side may be "?" (string)
   ("circle", r)                           circle showing the radius
   ("angle", degrees, label)               an angle drawn to size with `label` (e.g. "?" or "50°")
+  ("protractor", degrees)                 a marked 0–180 degree protractor with an aligned ray
   ("angle_pair", kind, known)             kind: "supplementary", "complementary", "vertical" or
                                           "transversal"; shows `known`° and "x"
   ("tri_angles", a, b)                    triangle with angles a°, b° and "x"
   ("bars", labels, values)                bar graph, up to 5 bars, values <= 20
   ("pictograph", labels, values, item)    picture graph, each icon = 1, values <= 10
   ("dotplot", lo, hi, step, values)       line plot; ticks lo..hi by `step` (int or Fraction)
+  ("histogram", start, width, counts)     adjacent half-open intervals with integer counts
+  ("boxplot", min, q1, median, q3, max)  five-number box plot on an integer number line
+  ("triangular_prism_net", a, b, c, l)   right-triangular prism net with labeled face areas
   ("table", rows)                         small table; rows = ((label, v1, v2, ...), ...) as
                                           strings, <= 4 rows and <= 7 values per row
   ("coord", points, polygons, quadrants)  coordinate grid; points = ((label, x, y), ...);
@@ -74,7 +79,8 @@ CHOICE_COUNT = 4
 VISUAL_KINDS = (
     "count", "add", "take", "compare", "tenframe", "blocks", "coins", "array", "fraction", "pie", "numberline",
     "clock", "ruler", "lengths", "balance", "shape", "solid", "parts", "rect", "lshape", "box", "triangle",
-    "right_triangle", "circle", "angle", "angle_pair", "tri_angles", "bars", "pictograph", "dotplot", "table",
+    "right_triangle", "circle", "angle", "protractor", "angle_pair", "tri_angles", "bars", "pictograph", "dotplot", "table",
+    "cube_layers", "histogram", "boxplot", "triangular_prism_net",
     "coord", "line", "scatter", "gems", "spinner",
 )
 

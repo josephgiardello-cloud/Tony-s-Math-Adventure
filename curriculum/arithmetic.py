@@ -56,8 +56,12 @@ def _operands(rng: random.Random, grade: int, skill: str, level: int,
         part = rng.randint(0, whole)
         return (whole, part) if subtract else (part, whole - part)
     if level == 1:
-        whole = rng.randint(2, 10)
-        part = rng.randint(1, whole - 1)
+        if skill == "Add and Subtract 20":
+            whole = rng.randint(0, 10)
+            part = rng.randint(0, whole)
+        else:
+            whole = rng.randint(2, 10)
+            part = rng.randint(1, whole - 1)
         return (whole, part) if subtract else (part, whole - part)
     if grade == 1 and level == 2:
         if subtract:
@@ -82,8 +86,27 @@ def question(rng: random.Random, grade: int, skill: str, difficulty: int,
     subtract = ("Subtract" in skill and "Add" not in skill) or (
         skill in ("Fluency Within 5", "Add and Subtract 20") and rng.choice((True, False)))
     a, b = _operands(rng, grade, skill, difficulty, subtract)
-    result = a - b if subtract else a + b
     missing = difficulty == 3 and (grade == 0 or (grade == 2 and skill == "Add and Subtract 20"))
+    return _question_for_problem(rng, grade, skill, difficulty, representation,
+                                 ArithmeticSpec(a, b, subtract, missing))
+
+
+def repeat_fact(rng: random.Random, grade: int, difficulty: int, representation: str,
+                problem: ArithmeticSpec) -> QuestionData:
+    if type(grade) is not int or grade not in (1, 2) or type(difficulty) is not int or difficulty not in (1, 2, 3):
+        raise ValueError("unsupported fact practice")
+    if representation not in representations(grade, "Add and Subtract 20"):
+        raise ValueError("unsupported arithmetic representation")
+    if (problem.start > 20 or problem.change > 20
+            or problem.result > 20 or problem.missing_change != (grade == 2 and difficulty == 3)):
+        raise ValueError("unsupported arithmetic fact")
+    return _question_for_problem(rng, grade, "Add and Subtract 20", difficulty, representation, problem)
+
+
+def _question_for_problem(rng: random.Random, grade: int, skill: str, difficulty: int,
+                          representation: str, problem: ArithmeticSpec) -> QuestionData:
+    a, b, subtract, missing = problem.start, problem.change, problem.subtract, problem.missing_change
+    result = problem.result
     answer = b if missing else result
     sign = "-" if subtract else "+"
     companion = ("Dot", "Leo", "Rosie")[grade]
@@ -167,7 +190,7 @@ def question(rng: random.Random, grade: int, skill: str, difficulty: int,
     data = q(prompt, answer, explanation, hint, wrong, visual)
     data["representation"] = representation
     data["structure"] = structure
-    data["arithmetic"] = ArithmeticSpec(a, b, subtract, missing)
+    data["arithmetic"] = problem
     data["misconceptions"] = {str(value): next(iter(tags[value])) for value in wrong
                              if value in tags and len(tags[value]) == 1}
     return data

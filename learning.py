@@ -53,6 +53,14 @@ def skill_key(grade: int, name: str) -> str:
     return f"{grade}:{name}"
 
 
+def skill_label(grade: int, name: str) -> str:
+    return {
+        (3, "Time Volume Mass"): "Time to the Minute",
+        (3, "Graphs and Line Plots"): "Scaled Bar Graphs",
+        (4, "Lines Angles Symmetry"): "Symmetry Lines",
+    }.get((grade, name), name)
+
+
 @dataclass(frozen=True)
 class SkillSpec:
     key: str
@@ -62,6 +70,10 @@ class SkillSpec:
     max_difficulty: int = 1
     prerequisites: tuple[str, ...] = ()
     representations: tuple[str, ...] = ()
+
+    @property
+    def label(self) -> str:
+        return skill_label(self.grade, self.name)
 
 
 def _catalog() -> dict[str, SkillSpec]:
@@ -84,9 +96,49 @@ def _catalog() -> dict[str, SkillSpec]:
             elif grade == 0 and skill.name == "Decompose Numbers":
                 levels, representations = 3, ("pictures", "equations")
                 prerequisites = (skill_key(0, "Count Objects"),)
+            elif grade == 0 and skill.name == "Unknown Addend":
+                representations = ("text",)
             elif grade == 2 and skill.name == "Compare Three-Digit":
                 levels, representations = 3, ("numbers", "bundles")
                 prerequisites = (skill_key(2, "Place Value to 1000"), skill_key(1, "Compare Two-Digit"))
+            elif grade == 1 and skill.name == "Add Within 100":
+                representations = ("blocks",)
+            elif grade == 2 and skill.name == "Add and Subtract to 1000":
+                representations = ("text",)
+            elif grade == 2 and skill.name == "Compare Unit Sizes":
+                representations = ("ruler",)
+            elif grade == 3 and skill.name == "Time Volume Mass":
+                representations = ("clock",)
+            elif grade == 3 and skill.name == "Graphs and Line Plots":
+                representations = ("bars",)
+            elif grade == 3 and skill.name == "Perimeter and Area":
+                representations = ("rect", "text")
+            elif grade == 4 and skill.name in ("Lines Angles Symmetry", "Tenths and Hundredths",
+                                                "Measurement Word Problems"):
+                representations = ("text",)
+            elif grade == 5 and skill.name in ("Decimal Place Shifts", "Fraction Word Problems",
+                                                "Fraction Multiply Stories", "Decimal Operations",
+                                                "Add Unlike Fractions"):
+                representations = ("text",)
+            elif grade == 5 and skill.name == "Coordinate Stories":
+                representations = ("coord",)
+            elif grade == 5 and skill.name == "Volume Prism Formula":
+                representations = ("box", "text")
+            elif grade == 6 and skill.name in ("Temperature Order", "Expression Parts", "Test Equivalence",
+                                                "Test Solution Sets", "Write Variable Expressions"):
+                representations = ("text",)
+            elif grade == 6 and skill.name == "Reflect Coordinates":
+                representations = ("coord",)
+            elif grade == 6 and skill.name == "Distribution Shape":
+                representations = ("dotplot",)
+            elif grade == 6 and skill.name == "Read Box Plot":
+                representations = ("boxplot",)
+            elif grade == 7 and skill.name == "Test Proportional Table":
+                representations = ("text",)
+            elif grade == 8 and skill.name in ("Reflect Triangle", "Rotate Triangle", "Function Graph"):
+                representations = ("coord",)
+            elif grade == 8 and skill.name in ("AA Triangle Similarity", "Classify Square Roots"):
+                representations = ("text",)
             elif grade == 1 and skill.name == "True or False Equations":
                 levels, representations = 3, ("equations", "stories")
                 prerequisites = (skill_key(0, "Decompose Numbers"),)
@@ -124,9 +176,93 @@ class AdaptivePolicy:
     readiness_structure_representation: str = ""
     readiness_solution_groups: tuple[tuple[str, ...], ...] = ()
     repeat_for_representation: bool = False
+    restrict_readiness_to_structures: bool = False
 
 
 ADAPTIVE_POLICIES = {
+    skill_key(0, "Unknown Addend"): AdaptivePolicy(
+        ("ten_complement",), restrict_readiness_to_structures=True),
+    skill_key(1, "Add Within 100"): AdaptivePolicy(
+        ("add_one_digit", "add_tens"), (("add_one_digit",), ("add_tens",)),
+        restrict_readiness_to_structures=True),
+    skill_key(2, "Add and Subtract to 1000"): AdaptivePolicy(
+        ("add_regroup", "add_no_regroup", "subtract_regroup", "subtract_no_regroup"),
+        (("add_regroup",), ("add_no_regroup",), ("subtract_regroup",), ("subtract_no_regroup",))),
+    skill_key(2, "Compare Unit Sizes"): AdaptivePolicy(
+        ("unit_count", "compare_unit_counts"), (("unit_count",), ("compare_unit_counts",))),
+    skill_key(3, "Time Volume Mass"): AdaptivePolicy(
+        ("time_read", "time_elapsed"), (("time_read",), ("time_elapsed",)),
+        restrict_readiness_to_structures=True),
+    skill_key(3, "Graphs and Line Plots"): AdaptivePolicy(
+        ("scaled_bars",), restrict_readiness_to_structures=True),
+    skill_key(3, "Perimeter and Area"): AdaptivePolicy(
+        ("perimeter", "missing_side", "same_perimeter", "same_area"),
+        (("perimeter",), ("missing_side",), ("same_perimeter",), ("same_area",)),
+        restrict_readiness_to_structures=True),
+    skill_key(4, "Lines Angles Symmetry"): AdaptivePolicy(
+        ("symmetry_count",), restrict_readiness_to_structures=True),
+    skill_key(4, "Tenths and Hundredths"): AdaptivePolicy(
+        ("equivalent_hundredths", "add_hundredths"),
+        (("equivalent_hundredths",), ("add_hundredths",)), restrict_readiness_to_structures=True),
+    skill_key(4, "Measurement Word Problems"): AdaptivePolicy(
+        ("length", "time", "money", "mass", "volume"),
+        (("length",), ("time",), ("money",), ("mass",), ("volume",)), restrict_readiness_to_structures=True),
+    skill_key(5, "Decimal Place Shifts"): AdaptivePolicy(
+        ("left", "right"), (("left",), ("right",)), restrict_readiness_to_structures=True),
+    skill_key(5, "Fraction Word Problems"): AdaptivePolicy(
+        ("add", "subtract", "benchmark"), (("add",), ("subtract",), ("benchmark",)),
+        restrict_readiness_to_structures=True),
+    skill_key(5, "Fraction Multiply Stories"): AdaptivePolicy(
+        ("fraction_of_mixed", "mixed_batches"), (("fraction_of_mixed",), ("mixed_batches",)),
+        restrict_readiness_to_structures=True),
+    skill_key(5, "Coordinate Stories"): AdaptivePolicy(
+        ("hours", "miles"), (("hours",), ("miles",)), restrict_readiness_to_structures=True),
+    skill_key(5, "Decimal Operations"): AdaptivePolicy(
+        ("add_decimal", "subtract_decimal", "multiply_whole", "multiply_decimal", "divide_whole", "divide_decimal"),
+        (("add_decimal",), ("subtract_decimal",), ("multiply_whole",), ("multiply_decimal",),
+         ("divide_whole",), ("divide_decimal",)), restrict_readiness_to_structures=True),
+    skill_key(5, "Add Unlike Fractions"): AdaptivePolicy(
+        ("add_proper", "subtract_proper", "add_mixed", "subtract_mixed"),
+        (("add_proper",), ("subtract_proper",), ("add_mixed",), ("subtract_mixed",)),
+        restrict_readiness_to_structures=True),
+    skill_key(5, "Volume Prism Formula"): AdaptivePolicy(
+        ("dimensions", "base_area", "missing_height"),
+        (("dimensions",), ("base_area",), ("missing_height",)), restrict_readiness_to_structures=True),
+    skill_key(6, "Reflect Coordinates"): AdaptivePolicy(
+        ("x", "y"), (("x",), ("y",)), restrict_readiness_to_structures=True),
+    skill_key(6, "Temperature Order"): AdaptivePolicy(
+        ("warmer", "magnitude"), (("warmer",), ("magnitude",)), restrict_readiness_to_structures=True),
+    skill_key(6, "Expression Parts"): AdaptivePolicy(
+        ("coefficient", "operation"), (("coefficient",), ("operation",)), restrict_readiness_to_structures=True),
+    skill_key(6, "Test Equivalence"): AdaptivePolicy(
+        ("equivalent", "not_equivalent"), (("equivalent",), ("not_equivalent",)),
+        restrict_readiness_to_structures=True),
+    skill_key(6, "Test Solution Sets"): AdaptivePolicy(
+        ("equation_solution", "equation_none", "less", "greater"),
+        (("equation_solution",), ("equation_none",), ("less",), ("greater",)),
+        restrict_readiness_to_structures=True),
+    skill_key(6, "Write Variable Expressions"): AdaptivePolicy(
+        ("add", "subtract", "multiply", "divide"), (("add",), ("subtract",), ("multiply",), ("divide",)),
+        restrict_readiness_to_structures=True),
+    skill_key(6, "Distribution Shape"): AdaptivePolicy(
+        ("symmetric", "skewed_left", "skewed_right"),
+        (("symmetric",), ("skewed_left",), ("skewed_right",)), restrict_readiness_to_structures=True),
+    skill_key(6, "Read Box Plot"): AdaptivePolicy(
+        ("median", "iqr", "range"), (("median",), ("iqr",), ("range",)), restrict_readiness_to_structures=True),
+    skill_key(7, "Test Proportional Table"): AdaptivePolicy(
+        ("proportional", "not_proportional"), (("proportional",), ("not_proportional",)),
+        restrict_readiness_to_structures=True),
+    skill_key(8, "Reflect Triangle"): AdaptivePolicy(
+        ("x", "y"), (("x",), ("y",)), restrict_readiness_to_structures=True),
+    skill_key(8, "Rotate Triangle"): AdaptivePolicy(
+        ("clockwise", "counterclockwise"), (("clockwise",), ("counterclockwise",)),
+        restrict_readiness_to_structures=True),
+    skill_key(8, "Function Graph"): AdaptivePolicy(
+        ("function", "not_function"), (("function",), ("not_function",)), restrict_readiness_to_structures=True),
+    skill_key(8, "AA Triangle Similarity"): AdaptivePolicy(
+        ("similar", "not_similar"), (("similar",), ("not_similar",)), restrict_readiness_to_structures=True),
+    skill_key(8, "Classify Square Roots"): AdaptivePolicy(
+        ("rational", "irrational"), (("rational",), ("irrational",)), restrict_readiness_to_structures=True),
     skill_key(0, "Count Objects"): AdaptivePolicy(("count_set",), repeat_for_representation=True),
     skill_key(0, "Compare Groups"): AdaptivePolicy(
         ("more_unequal", "fewer_unequal", "more_equal", "fewer_equal"),
@@ -141,8 +277,10 @@ ADAPTIVE_POLICIES = {
     skill_key(2, "Arrays as Addition"): AdaptivePolicy(
         ("total", "missing_row_size"), (("total",), ("missing_row_size",))),
     skill_key(2, "One-Step Word Problems"): AdaptivePolicy(
-        ("join_result", "take_result", "join_start", "join_change", "take_start", "take_change"),
-        (("join_start", "take_start"), ("join_change", "take_change"))),
+        ("join_result", "take_result", "join_start", "join_change", "take_start", "take_change",
+         "compare_difference", "compare_larger", "compare_smaller"),
+        (("join_start", "take_start"), ("join_change", "take_change"),
+         ("compare_difference",), ("compare_larger",), ("compare_smaller",))),
     skill_key(2, "Two-Step Word Problems"): AdaptivePolicy(
         tuple(f"{unknown}-{first}-{second}" for unknown in ("start", "end")
               for first in ("join", "take") for second in ("join", "take")),
@@ -426,6 +564,14 @@ class SkillProgress:
             return None
         return (1 + sum(e.independent for e in distinct)) / (2 + len(distinct))
 
+    def readiness_for(self, spec: SkillSpec) -> float | None:
+        policy = ADAPTIVE_POLICIES.get(spec.key)
+        if policy is None or not policy.restrict_readiness_to_structures:
+            return self.readiness
+        distinct = [item for item in self.distinct_recent if item.structure in policy.promotion_structures
+                    and item.representation in spec.representations]
+        return (1 + sum(item.independent for item in distinct)) / (2 + len(distinct)) if distinct else None
+
     @property
     def needs_support(self) -> bool:
         return len(self.recent) >= 2 and not any(e.independent for e in self.recent[-2:])
@@ -438,10 +584,19 @@ class SkillProgress:
         return [e for e in self.distinct_recent if e.question_id in current_ids and e.difficulty == self.level]
 
     def demonstrated(self, spec: SkillSpec) -> bool:
-        readiness = self.readiness
+        readiness = self.readiness_for(spec)
         policy = ADAPTIVE_POLICIES.get(spec.key)
+        distinct_recent = self.distinct_recent
+        current_level = self.current_level_evidence
+        recent = self.recent
+        if policy is not None and policy.restrict_readiness_to_structures:
+            def eligible(item: Evidence) -> bool:
+                return item.structure in policy.promotion_structures and item.representation in spec.representations
+            distinct_recent = [item for item in distinct_recent if eligible(item)]
+            current_level = [item for item in current_level if eligible(item)]
+            recent = [item for item in recent if eligible(item)]
         if policy is not None:
-            successes = [item for item in self.current_level_evidence if item.independent]
+            successes = [item for item in current_level if item.independent]
             representation_successes = successes
             if policy.repeat_for_representation:
                 count = self.questions - self.level_started
@@ -457,10 +612,10 @@ class SkillProgress:
             if (any(not structures.intersection(group) for group in policy.readiness_structure_groups)
                     or any(not solutions.intersection(group) for group in policy.readiness_solution_groups)):
                 return False
-        return (self.level == spec.max_difficulty and len(self.distinct_recent) >= 8
+        return (self.level == spec.max_difficulty and len(distinct_recent) >= 8
                 and readiness is not None and readiness >= .8 and
-                sum(e.independent for e in self.current_level_evidence) >= 4
-                and all(e.independent for e in self.recent[-3:]))
+                sum(e.independent for e in current_level) >= 4
+                and all(e.independent for e in recent[-3:]))
 
     def is_retention(self, spec: SkillSpec, now: float) -> bool:
         return bool(self.demonstrated(spec) and self.next_review and now >= self.next_review
@@ -553,7 +708,7 @@ class LearnerProfile:
             reason = "Build confidence, using retained distinct examples"
         foundation = self.prerequisite_for(chosen)
         if foundation is not None and foundation.key not in recent[-3:]:
-            return Selection(foundation, f"Foundation for {chosen.name}",
+            return Selection(foundation, f"Foundation for {chosen.label}",
                              evidence=self.progress(foundation.key).evaluate_evidence())
         return Selection(chosen, reason, evidence=self.progress(chosen.key).evaluate_evidence())
 
@@ -708,7 +863,7 @@ class LearnerProfile:
                 prerequisite = self.prerequisite_for(spec)
                 if prerequisite is not None:
                     label = "K" if prerequisite.grade == 0 else str(prerequisite.grade)
-                    recommendation = f"Practise Grade {label}: {prerequisite.name}."
+                    recommendation = f"Practise Grade {label}: {prerequisite.label}."
                 else:
                     recommendation = "Use the hint together, then try a fresh problem unaided."
             elif progress.demonstrated(spec):
@@ -717,7 +872,7 @@ class LearnerProfile:
                 recommendation = "Keep practising with fresh examples."
             rows.append({
                 "spec": spec, "progress": progress, "status": progress.status(spec, now),
-                "readiness": progress.readiness, "trend": trend, "recommendation": recommendation,
+                "readiness": progress.readiness_for(spec), "trend": trend, "recommendation": recommendation,
             })
         return rows
 
