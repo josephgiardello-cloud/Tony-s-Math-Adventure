@@ -118,6 +118,12 @@ def _diagnostic_eligible(family: str, stage: str, parameters: tuple[int, ...],
     if pattern == "decimal_shift":
         return (family == "decimal_place" and stage in ("independent", "application") and len(parameters) == 3
                 and parameters[2] == (1000 if variant == 0 else 100))
+    if pattern == "fraction_add_parts":
+        if family != "fraction_add" or stage not in ("independent", "application") or len(parameters) != 5:
+            return False
+        op, a, b, c, d = parameters
+        return (variant == 0 and op == 0 and 0 < a < b and 0 < c < d and b != d
+                and Fraction(a + c, b + d) != Fraction(a, b) + Fraction(c, d))
     return False
 
 
@@ -154,6 +160,9 @@ def _diagnostic_matches(instance: Assessment, response: Response, pattern: str, 
     if pattern == "decimal_shift":
         whole, numerator, _ = p
         return values[0] == whole + Fraction(numerator, 100 if variant == 0 else 1000)
+    if pattern == "fraction_add_parts":
+        _, a, b, c, d = p
+        return values[0] == Fraction(a + c, b + d)
     if pattern == "omit_leftover":
         a, b = p
         return values == [10 - a, a + b - 10, 10]

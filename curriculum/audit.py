@@ -241,7 +241,7 @@ def render_report(entries: tuple[AuditEntry, ...]) -> str:
         "| 4.NF.C.6 | Teaching links tenths and hundredths to decimals and the number line. | Guided and independent convert fractions to decimals; application converts a decimal to a fraction. Number-line placement appears only in retention. |",
         "| 4.NF.C.7 | A worked example compares decimals using hundredths; teaching is generic. | Guided, independent and application compare decimal numerals, with no learner-generated justification or context. |",
         "| 5.NF.A.1 | The worked example converts thirds and fourths to twelfths; teaching is generic. | Guided adds, independent subtracts, and application adds a mixed number, all as calculations. Fresh application uses a ribbon story; neither path assesses a constructed explanation. |",
-        "| 5.NF.A.2 | Teaching uses benchmarks and a worked trail problem checks an estimate. | Guided, independent and application use trail, jug and board stories. The response checks exact answers, not an independently supplied estimate or model. |",
+        "| 5.NF.A.2 | Teaching uses benchmarks; worked examples check a trail estimate and find a missing starting amount. | Authored tasks use trail, jug and board stories. Fresh word problems include totals, remainders and missing starts; responses check exact answers, not an independently supplied estimate or model. |",
         "| 5.NF.B.3 | A worked equal-sharing example connects 3 divided by 4 to 3/4; teaching is generic. | Guided shares pies, independent writes a quotient as a fraction, and application divides a length. Learners do not construct the sharing model. |",
         "| 5.NF.B.4a | The worked example repeats 3/5 six times; teaching is generic. | All three authored tasks multiply a fraction by a whole number; fresh application uses a ribbon story. Fraction-by-fraction multiplication is not assessed in this lesson. |",
         "| 5.NF.B.4b | Explicit fractional-square tiling connects both side lengths to area and a worked product. | Guided computes area; authored independent and application count tiles and area, including a garden. Fresh independent constructs overlapping bands, but the square is prepartitioned. |",
@@ -257,24 +257,23 @@ def render_report(entries: tuple[AuditEntry, ...]) -> str:
         "## Fraction misconception-coverage matrix",
         "",
         "A wrong answer can be consistent with several ways of thinking; it does not identify a "
-        "misconception. The examples below are possible probes, not implemented diagnostic rules. "
-        "No reviewed fraction lesson is configured in `DIAGNOSTIC_PATTERNS`; ordinary feedback, "
-        "guided practice and an independently requested fresh form are not a linked diagnostic "
-        "episode or proof that a misconception was corrected.",
+        "misconception. Only the Grade 5 unlike-denominator addition pattern below has a linked "
+        "fraction follow-up; the other examples are possible probes, not implemented diagnostic "
+        "rules. A follow-up is not proof that a misconception was corrected.",
         "",
         "| Potential misconception | Existing opportunity to expose it | Explanation currently available | Targeted remediation and fresh post-remediation check |",
         "| --- | --- | --- | --- |",
         "| Larger denominator always means larger fraction | Grade 4 comparison asks for a symbol; a wrong symbol alone cannot establish the reason. | 4.NF.A.2 explains common units and warns against comparing denominator size alone. | No configured fraction-specific remediation episode or linked fresh retest. |",
-        "| Add numerators and denominators separately | 4.NF.B.3a and 5.NF.A.1 require sums where that method can produce a wrong answer; responses are not classified by that method. | Examples use common-sized units; the generic misconception text does not explicitly address adding denominators. | No configured fraction-specific remediation episode or linked fresh retest. |",
+        "| Add numerators and denominators separately | In 5.NF.A.1, a fresh unaided addition response equal to (a+c)/(b+d) triggers a different addition probe; this numeric match does not establish reasoning. Subtraction and other fraction lessons are not classified. | The follow-up explains common-sized units and why denominators are not added, using the existing worked example. | A repeated match offers the explanation and existing guided addition, then a different unaided retest and an immediate fresh check in the other stage. This is not educator-reviewed or evidence of lasting correction. |",
         "| Equivalent fractions require identical numerators | 4.NF.A.1 asks for a changed numerator and its fresh independent form uses paired strips; an error does not establish the reason. | The worked example explains that splitting each fifth doubles the number of pieces without changing the amount. | No configured fraction-specific remediation episode or linked fresh retest. |",
         "| Multiplication always makes a number larger | 5.NF.B.5a-5b ask whether positive products grow or shrink; answers do not reveal the reason. | Teaching contrasts factors below, above and equal to one. | No configured fraction-specific remediation episode or linked fresh retest; these lessons are authored-only. |",
         "| A fraction is only part of a shape | Grade 3 fraction-location tasks require placement on a number line; success or failure alone cannot establish the belief. | 3.NF.A.2 lessons introduce fractions on a number line. | No configured fraction-specific remediation episode or linked fresh retest. |",
         "",
-        "Current lesson fields can carry explanations and guided activities, but optional text and "
-        "generic feedback do not enforce a skill-specific intervention, track a diagnostic episode "
-        "or establish an unaided fresh post-intervention result. Retention scheduling exists after "
-        "current unaided independent and application evidence, but is not itself a misconception "
-        "retest or evidence of long-term learning.",
+        "The existing episode system links explanation, guided practice and a fresh retest for the "
+        "one configured fraction pattern. Elsewhere optional lesson text and generic feedback do "
+        "not enforce that sequence. Retention scheduling exists after current unaided independent "
+        "and application evidence, but is not itself a misconception retest or evidence of long-term "
+        "learning.",
         "",
         "## Grade inventory",
         "",

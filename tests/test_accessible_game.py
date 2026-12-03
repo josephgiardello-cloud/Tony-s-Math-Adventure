@@ -791,6 +791,25 @@ class BrowserLearningTests(unittest.TestCase):
         self.assertIsNone(self.game.workspace.assessment)
         self.assertEqual(BrowserGame(self.path).course.operation_episode(lesson).status, "unavailable")
 
+    def test_fraction_followup_teaches_common_units_in_browser(self):
+        from curriculum.assessments import build, parameter_pool
+        lesson = self.game.lessons["5.NF.A.1"]
+        parameters = next(p for p in parameter_pool(lesson.id) if p[0] == 0)
+        with patch("course_progress.choose", return_value=build(lesson, "independent", parameters)):
+            ws = self.game.open_course(lesson.id, "independent")
+        _, a, b, c, d = ws.assessment.parameters
+        self.action("course_check", entry0=f"{a+c}/{b+d}")
+        self.action("recommend", grade=5)
+        ws = self.game.workspace
+        _, a, b, c, d = ws.assessment.parameters
+        self.action("course_check", entry0=f"{a+c}/{b+d}")
+        self.game = BrowserGame(self.path)
+        self.action("recommend", grade=5)
+        from web_views import lesson as lesson_view
+        self.assertIn("A denominator names the size of the equal parts",
+                      lesson_view(self.game, self.game.workspace))
+        self.assertEqual(self.game.course.operation_episode(ws.lesson).pattern, "fraction_add_parts")
+
     def test_comparison_followup_teaches_place_value_in_browser(self):
         ws = self.game.open_course("2.NBT.A.4", "independent")
         for _ in range(100):

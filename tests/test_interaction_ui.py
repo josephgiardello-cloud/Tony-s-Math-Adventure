@@ -679,6 +679,34 @@ class GuidedGameIntegrationTests(unittest.TestCase):
         saved = CourseProgress.from_data(SaveStore(game_ui.SAVE_PATH).load()["course"])
         self.assertEqual(saved.operation_episode(lesson).status, "unavailable")
 
+    def test_fraction_followup_teaches_common_units_in_desktop(self):
+        from curriculum.assessments import build, parameter_pool
+        game = self.game
+        game.go("select")
+        game.focus = 5
+        game.handle_key(pygame.K_c)
+        tool = game.interaction
+        lesson = next(item for item in tool.lessons if item.id == "5.NF.A.1")
+        parameters = next(p for p in parameter_pool(lesson.id) if p[0] == 0)
+        with patch("course_progress.choose", return_value=build(lesson, "independent", parameters)):
+            tool.open(lesson, 4)
+        _, a, b, c, d = tool.assessment.parameters
+        tool.response.entries = [f"{a+c}/{b+d}"]
+        tool.submit()
+        tool.perform("recommend")
+        tool = game.interaction
+        _, a, b, c, d = tool.assessment.parameters
+        tool.response.entries = [f"{a+c}/{b+d}"]
+        tool.submit()
+        tool.perform("recommend")
+        tool = game.interaction
+        self.assertEqual(tool.stage, 1)
+        with patch.object(tool, "reading") as reading:
+            game.draw()
+        self.assertIn("A denominator names the size of the equal parts", reading.call_args.args[1])
+        self.assertEqual(CourseProgress.from_data(SaveStore(game_ui.SAVE_PATH).load()["course"])
+                         .operation_episode(lesson).status, "instruction")
+
     def test_counting_followup_teaches_one_to_one_in_desktop(self):
         from curriculum.quality import witness
         game = self.game

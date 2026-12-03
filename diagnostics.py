@@ -38,6 +38,7 @@ DIAGNOSTIC_PATTERNS = {
     "1.OA.B.3": "omit_leftover",
     "2.NBT.A.4": "reverse_comparison",
     "5.NBT.A.3a": "decimal_shift",
+    "5.NF.A.1": "fraction_add_parts",
 }
 OPERATION_INSTRUCTION = (
     "Check the action and the operation sign. Adding combines amounts; subtracting finds what remains "
@@ -67,6 +68,11 @@ PATTERN_INSTRUCTION = {
     "omit_leftover": "When you make ten, keep both parts of the split group. After making ten, add the leftover counters too; check that no counters disappeared.",
     "reverse_comparison": "Compare hundreds first, then tens and ones if needed. The open side of the symbol faces the greater amount; check which person has more.",
     "decimal_shift": "Name the place in the fraction. Hundredths need two places after the decimal point and thousandths need three; use zeros as placeholders.",
+    "fraction_add_parts": (
+        "A denominator names the size of the equal parts, not a count to add. Rename both fractions "
+        "in equal-sized units, add their numerators, and keep the common denominator. For example, "
+        "2/3 + 3/4 = 8/12 + 9/12 = 17/12."
+    ),
 }
 PATTERN_NAME = {
     "opposite_operation": "using the opposite operation",
@@ -74,6 +80,7 @@ PATTERN_NAME = {
     "omit_leftover": "omitting the leftover after making ten",
     "reverse_comparison": "reversing a comparison",
     "decimal_shift": "placing decimal digits one place too far left or right",
+    "fraction_add_parts": "adding the numerators and denominators separately",
 }
 
 

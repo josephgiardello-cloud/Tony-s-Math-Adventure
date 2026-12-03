@@ -20,9 +20,11 @@ from curriculum.assessment_validation import (validate, verify_fraction_comparis
                                                verify_fraction_quotient_certificate, verify_fraction_sum_certificate)
 from curriculum.authored_validation import validate_authored
 from curriculum.course import Response, Task, check, load_course
-from curriculum.fraction_engine import (ComparisonExpression, EquivalenceExpression, FractionExpression,
+from curriculum.equation_engine import Equation, EquationCertificate
+from curriculum.fraction_engine import (ComparisonExpression, EquivalenceExpression, FractionCertificate, FractionExpression,
                                         RationalTerm, derive_comparison, derive_equivalence, derive_product,
                                         derive_quotient, derive_sum)
+from curriculum.proof_validation import verify_equation_certificate
 from curriculum.quality import validate_generated, witness, witness_is_constructible
 from learner_intelligence import LearnerIntelligence
 from learning import LearnerProfile
@@ -33,6 +35,281 @@ class FreshAssessmentTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.lessons = {lesson.id: lesson for lesson in load_course()}
+
+    def test_fraction_stories_generate_distinct_verified_variants(self):
+        lesson = self.lessons["5.NF.A.2"]
+        binding = binding_for(lesson)
+        assert binding is not None
+        pool = parameter_pool(lesson.id)
+        self.assertEqual({p[0] for p in pool}, {0, 1, 2})
+        keys = [mathematical_key(binding.family, p) for p in pool]
+        self.assertEqual(len(keys), len(set(keys)))
+        self.assertTrue(set(keys).isdisjoint(mathematical_key(binding.family, p) for p in binding.excluded))
+        prompts = {stage: set() for stage in PARAMETER_STAGES}
+        for variant, a, b, c, d in pool:
+            expected = (Fraction(a, b) + Fraction(c, d) if variant == 0 else
+                        Fraction(a, b) - Fraction(c, d) if variant == 1 else Fraction(a, b))
+            for stage in PARAMETER_STAGES:
+                form = build(lesson, stage, (variant, a, b, c, d))
+                self.assertNotIn(form.task.prompt, prompts[stage])
+                prompts[stage].add(form.task.prompt)
+                self.assertEqual(Fraction(form.task.answers[0]), expected)
+                self.assertEqual(form.mathematical_key, mathematical_key(
+                    binding.family, (2, c, d, a, b)))
+                self.assertTrue(witness_is_constructible(form.task, witness(form.task)))
+                self.assertTrue(check(form.task, Response(entries=[str(expected)])))
+                self.assertFalse(check(form.task, Response(entries=[str(expected + 1)])))
+                self.assertNotIn(str(expected), form.task.hint)
+                if variant == 2:
+                    self.assertIsInstance(form.certificate, EquationCertificate)
+                    self.assertTrue(verify_equation_certificate(form.certificate))
+                else:
+                    self.assertTrue(verify_fraction_sum_certificate(
+                        form.certificate, lesson.id, (variant, a, b, c, d)))
+                validate(form)
+
+    def test_fraction_story_rejects_tampered_answer_prompt_and_proof(self):
+        lesson = self.lessons["5.NF.A.2"]
+        pool = parameter_pool(lesson.id)
+        for variant in (0, 1, 2):
+            parameters = next(p for p in pool if p[0] == variant)
+            for stage in PARAMETER_STAGES:
+                form = build(lesson, stage, parameters)
+                certificate = form.certificate
+                assert isinstance(certificate, (FractionCertificate, EquationCertificate))
+                assert isinstance(certificate.answer, Fraction)
+                wrong = replace(certificate, answer=certificate.answer + 1)
+                if isinstance(certificate, EquationCertificate):
+                    proof_tampered = replace(certificate, left=replace(
+                        certificate.left, constant=certificate.left.constant + 1))
+                else:
+                    assert certificate.proof is not None
+                    proof_tampered = replace(certificate, proof=replace(
+                        certificate.proof, value=certificate.proof.value + 1))
+                for changed in (
+                    replace(form, certificate=None), replace(form, certificate=wrong),
+                    replace(form, certificate=proof_tampered),
+                    replace(form, task=replace(form.task, answers=("999",))),
+                    replace(form, task=replace(form.task, prompt=form.task.prompt + " Extra.")),
+                    replace(form, task=replace(form.task, explanation="Incorrect.")),
+                ):
+                    with self.subTest(variant=variant, stage=stage), self.assertRaisesRegex(
+                            ValueError, "Independent mathematics"):
+                        validate(changed)
+
+    def test_fraction_story_preserves_fixed_evidence_and_tracks_fresh_retention(self):
+        lesson = self.lessons["5.NF.A.2"]
+        legacy = replace(lesson, teaching=lesson.teaching[:-1],
+                         worked=("A 1/4-km morning walk and 2/3-km afternoon walk total 11/12 km. "
+                                 "The sum is just under one kilometer, matching the estimate."))
+        progress = CourseProgress()
+        with patch.dict(BINDINGS, dict(BINDINGS), clear=True):
+            BINDINGS.pop(lesson.id)
+            progress.record(legacy, "independent", True, witness(legacy.independent), now=1000)
+        restored = CourseProgress.from_data(progress.to_data())
+        old = restored.evidence(lesson, "independent")
+        self.assertIsNotNone(old)
+        assert old is not None
+        self.assertEqual(old.fresh_first_attempts, 0)
+        form = restored.offer(lesson, "independent", now=1001, rng=random.Random(3))
+        assert form is not None
+        restored.help_used(lesson, "independent", form, kind="hint_requested", now=1002)
+        restored = CourseProgress.from_data(restored.to_data())
+        resumed = restored.offer(lesson, "independent", now=1003, rng=random.Random(4))
+        self.assertEqual(form, resumed)
+        assert resumed is not None
+        evidence = restored.record(lesson, "independent", True, witness(resumed.task), now=1004, instance=resumed)
+        self.assertEqual((evidence.fresh_first_correct, evidence.fresh_unaided), (1, 0))
+        independent = restored.offer(lesson, "independent", now=1005, new=True, rng=random.Random(3))
+        application = restored.offer(lesson, "application", now=1006, rng=random.Random(3))
+        assert independent is not None and application is not None
+        restored.record(lesson, "independent", True, witness(independent.task), now=1007, instance=independent)
+        restored.record(lesson, "application", True, witness(application.task), now=1008, instance=application)
+        self.assertFalse(restored.retention_due(lesson, 1008 + DAY - 1))
+        retention = restored.offer(lesson, "retention", now=1008 + DAY, rng=random.Random(3))
+        assert retention is not None
+        result = restored.record(lesson, "retention", True, witness(retention.task),
+                                 now=1008 + DAY + 1, instance=retention)
+        self.assertEqual(result.delayed_at, 1008 + DAY + 1)
+        self.assertEqual(len({f.mathematical_key for f in (form, independent, application, retention)}), 4)
+        evidence_view = LearnerIntelligence(LearnerProfile(), restored, tuple(self.lessons.values())).evidence_for_objective(lesson.id)
+        fresh_attempts = [item for item in evidence_view.attempts if item.item_id in
+                          {form.id, independent.id, application.id, retention.id}]
+        self.assertEqual(len(fresh_attempts), 4)
+        self.assertTrue(all(item.source == "academy" and item.association == "objective_task"
+                            and item.source_key == lesson.id for item in fresh_attempts))
+        self.assertTrue(next(item for item in fresh_attempts if item.item_id == form.id).assisted)
+        self.assertTrue(next(item for item in fresh_attempts if item.item_id == retention.id).retention_context)
+
+    def test_one_step_certificates_cover_all_forms_and_preserve_tasks(self):
+        lesson = self.lessons["6.EE.B.7"]
+        for op, a, b, c, d in parameter_pool(lesson.id):
+            coefficient, total = Fraction(a, b), Fraction(c, d)
+            answer = total - coefficient if op == 0 else total / coefficient
+            for stage in PARAMETER_STAGES:
+                form = build(lesson, stage, (op, a, b, c, d))
+                certificate = form.certificate
+                self.assertIsInstance(certificate, EquationCertificate)
+                self.assertTrue(verify_equation_certificate(certificate))
+                assert isinstance(certificate, EquationCertificate)
+                self.assertEqual(certificate.answer, answer)
+                self.assertEqual(form.id, replace(form, certificate=None).id)
+                prompt = (f"A machine adds {coefficient} to a number and gets {total}. Find its input." if op == 0 else
+                          f"A machine multiplies a number by {coefficient} and gets {total}. Find its input.") \
+                    if stage == "application" else (
+                        f"Solve x + ({coefficient}) = {total}." if op == 0 else
+                        f"Solve ({coefficient}) * x = {total}.")
+                previous = Task.from_data({
+                    "kind": "entry", "prompt": prompt,
+                    "hint": "Undo the operation on both sides; substitute to check.",
+                    "explanation": f"Check the relationship: x = {answer}.",
+                    "labels": ["x"], "answers": [str(answer)],
+                })
+                self.assertEqual(form.task, previous)
+                self.assertTrue(check(form.task, witness(form.task)))
+                validate(form)
+
+    def test_one_step_rejects_tampered_certificate_and_task(self):
+        lesson = self.lessons["6.EE.B.7"]
+        for stage in PARAMETER_STAGES:
+            form = build(lesson, stage, parameter_pool(lesson.id)[0])
+            certificate = form.certificate
+            assert isinstance(certificate, EquationCertificate)
+            for modified in (
+                None,
+                replace(certificate, skill_id="wrong"),
+                replace(certificate, answer=certificate.answer + 1),
+                replace(certificate, left=replace(certificate.left, constant=certificate.left.constant + 1)),
+                derive_product(lesson.id, (1, 2, 1, 3)),
+            ):
+                with self.subTest(stage=stage, certificate=modified), self.assertRaisesRegex(
+                        ValueError, "Independent mathematics"):
+                    validate(replace(form, certificate=modified))
+            for task in (replace(form.task, prompt=form.task.prompt + " Extra."),
+                         replace(form.task, answers=("999",))):
+                with self.assertRaisesRegex(ValueError, "Independent mathematics"):
+                    validate(replace(form, task=task))
+
+    def test_one_step_certificate_preserves_assistance_and_delayed_retention(self):
+        lesson = self.lessons["6.EE.B.7"]
+        progress = CourseProgress()
+        form = progress.offer(lesson, "independent", now=1000, rng=random.Random(3))
+        assert form is not None and isinstance(form.certificate, EquationCertificate)
+        damaged = replace(form, certificate=replace(form.certificate, answer=form.certificate.answer + 1))
+        with self.assertRaisesRegex(ValueError, "active validated form"):
+            progress.record(lesson, "independent", True, witness(form.task), now=1001, instance=damaged)
+        progress.help_used(lesson, "independent", form, kind="hint_requested", now=1001)
+        saved = progress.to_data()
+        self.assertNotIn("certificate", json.dumps(saved))
+        progress = CourseProgress.from_data(saved)
+        resumed = progress.offer(lesson, "independent", now=1002, rng=random.Random(4))
+        self.assertEqual(form, resumed)
+        assert resumed is not None
+        evidence = progress.record(lesson, "independent", True, witness(resumed.task), now=1003, instance=resumed)
+        self.assertEqual((evidence.fresh_first_correct, evidence.fresh_unaided), (1, 0))
+        self.assertFalse(progress.retention_due(lesson, 1003 + DAY))
+        independent = progress.offer(lesson, "independent", now=1004, new=True, rng=random.Random(3))
+        application = progress.offer(lesson, "application", now=1005, rng=random.Random(3))
+        assert independent is not None and application is not None
+        progress.record(lesson, "independent", True, witness(independent.task), now=1006, instance=independent)
+        progress.record(lesson, "application", True, witness(application.task), now=1007, instance=application)
+        self.assertFalse(progress.retention_due(lesson, 1007 + DAY - 1))
+        retention = progress.offer(lesson, "retention", now=1007 + DAY, rng=random.Random(3))
+        assert retention is not None
+        evidence = progress.record(lesson, "retention", True, witness(retention.task),
+                                   now=1007 + DAY + 1, instance=retention)
+        self.assertEqual(evidence.delayed_at, 1007 + DAY + 1)
+        self.assertEqual(len({f.mathematical_key for f in (form, independent, application, retention)}), 4)
+
+    def test_linear_certificates_cover_all_forms_and_preserve_tasks(self):
+        for lesson_id in ("7.EE.B.4a", "8.EE.C.7b", "ALG.A.REI.3"):
+            lesson = self.lessons[lesson_id]
+            for parameters in parameter_pool(lesson_id):
+                if lesson_id == "8.EE.C.7b":
+                    a, b, c, d = parameters
+                    answer = Fraction(d - b, a - c)
+                else:
+                    a, b, total = parameters
+                    answer = Fraction(total - b, a)
+                for stage in PARAMETER_STAGES:
+                    form = build(lesson, stage, parameters)
+                    certificate = form.certificate
+                    self.assertIsInstance(certificate, EquationCertificate)
+                    self.assertTrue(verify_equation_certificate(certificate))
+                    assert isinstance(certificate, EquationCertificate)
+                    self.assertEqual(certificate.answer, answer)
+                    self.assertEqual(form.id, replace(form, certificate=None).id)
+                    if lesson_id == "8.EE.C.7b":
+                        prompt = (f"Two machines give equal outputs: A gives {a} * x + ({b}); "
+                                  f"B gives {c} * x + ({d}). Find x." if stage == "application" else
+                                  f"Solve {a} * x + ({b}) = {c} * x + ({d}).")
+                    else:
+                        prompt = (f"A machine multiplies its input by {a}, then adds ({b}), giving {total}. "
+                                  "Find the input." if stage == "application" else
+                                  f"Solve {a} * x + ({b}) = {total}.")
+                    previous = Task.from_data({
+                        "kind": "entry", "prompt": prompt,
+                        "hint": "Keep both sides equal when moving variable and constant terms.",
+                        "explanation": f"Check the relationship: x = {answer}.",
+                        "labels": ["x"], "answers": [str(answer)],
+                    })
+                    self.assertEqual(form.task, previous)
+                    self.assertTrue(check(form.task, witness(form.task)))
+                    validate(form)
+
+    def test_linear_certificates_bind_expression_and_reject_tampering(self):
+        for lesson_id in ("7.EE.B.4a", "8.EE.C.7b", "ALG.A.REI.3"):
+            lesson = self.lessons[lesson_id]
+            for stage in PARAMETER_STAGES:
+                form = build(lesson, stage, parameter_pool(lesson_id)[0])
+                certificate = form.certificate
+                assert isinstance(certificate, EquationCertificate)
+                reversed_equation = replace(certificate,
+                    equation=Equation(certificate.equation.right, certificate.equation.left),
+                    left=certificate.right, right=certificate.left)
+                self.assertTrue(verify_equation_certificate(reversed_equation))
+                for modified in (None, replace(certificate, skill_id="wrong"), reversed_equation,
+                                 replace(certificate, answer=certificate.answer + 1),
+                                 replace(certificate, left=replace(
+                                     certificate.left, coefficient=certificate.left.coefficient + 1))):
+                    with self.subTest(lesson=lesson_id, stage=stage, certificate=modified), \
+                            self.assertRaisesRegex(ValueError, "Independent mathematics"):
+                        validate(replace(form, certificate=modified))
+                for task in (replace(form.task, prompt=form.task.prompt + " Extra."),
+                             replace(form.task, answers=("999",))):
+                    with self.assertRaisesRegex(ValueError, "Independent mathematics"):
+                        validate(replace(form, task=task))
+
+    def test_two_sided_equation_preserves_assistance_and_retention_on_resume(self):
+        lesson = self.lessons["8.EE.C.7b"]
+        progress = CourseProgress()
+        form = progress.offer(lesson, "independent", now=1000, rng=random.Random(3))
+        assert form is not None and isinstance(form.certificate, EquationCertificate)
+        damaged = replace(form, certificate=replace(form.certificate, answer=form.certificate.answer + 1))
+        with self.assertRaisesRegex(ValueError, "active validated form"):
+            progress.record(lesson, "independent", True, witness(form.task), now=1001, instance=damaged)
+        progress.help_used(lesson, "independent", form, kind="hint_requested", now=1001)
+        saved = progress.to_data()
+        self.assertNotIn("certificate", json.dumps(saved))
+        progress = CourseProgress.from_data(saved)
+        resumed = progress.offer(lesson, "independent", now=1002, rng=random.Random(4))
+        self.assertEqual(form, resumed)
+        assert resumed is not None
+        evidence = progress.record(lesson, "independent", True, witness(resumed.task), now=1003, instance=resumed)
+        self.assertEqual((evidence.fresh_first_correct, evidence.fresh_unaided), (1, 0))
+        self.assertFalse(progress.retention_due(lesson, 1003 + DAY))
+        independent = progress.offer(lesson, "independent", now=1004, new=True, rng=random.Random(3))
+        application = progress.offer(lesson, "application", now=1005, rng=random.Random(3))
+        assert independent is not None and application is not None
+        progress.record(lesson, "independent", True, witness(independent.task), now=1006, instance=independent)
+        progress.record(lesson, "application", True, witness(application.task), now=1007, instance=application)
+        self.assertFalse(progress.retention_due(lesson, 1007 + DAY - 1))
+        retention = progress.offer(lesson, "retention", now=1007 + DAY, rng=random.Random(3))
+        assert retention is not None
+        evidence = progress.record(lesson, "retention", True, witness(retention.task),
+                                   now=1007 + DAY + 1, instance=retention)
+        self.assertEqual(evidence.delayed_at, 1007 + DAY + 1)
+        self.assertEqual(len({f.mathematical_key for f in (form, independent, application, retention)}), 4)
 
     def test_equivalent_fraction_certificates_cover_each_form_and_representation(self):
         for key in ("3.NF.A.3b", "4.NF.A.1"):

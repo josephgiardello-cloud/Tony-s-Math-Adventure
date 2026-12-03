@@ -5450,9 +5450,10 @@
     "discover": "Solve same-whole fraction addition and subtraction word problems. Begin with a concrete case, name the quantities and their relationship, then connect that reasoning to a second representation.",
     "teaching": [
       "Before adding or subtracting, estimate each fraction relative to benchmarks such as zero, one half, and one.",
-      "Use equivalent fractions to calculate exactly, then compare the result with the estimate; all amounts must refer to the same whole."
+      "Use equivalent fractions to calculate exactly, then compare the result with the estimate; all amounts must refer to the same whole.",
+      "When the starting amount is missing, subtract the amount added from the final amount."
     ],
-    "worked": "A 1/4-km morning walk and 2/3-km afternoon walk total 11/12 km. The sum is just under one kilometer, matching the estimate.",
+    "worked": "A 1/4-km morning walk and 2/3-km afternoon walk total 11/12 km. The sum is just under one kilometer, matching the estimate. If a jug holds 5/6 L after adding 1/2 L, it started with 5/6 - 1/2 = 1/3 L.",
     "guided": {
       "kind": "entry",
       "prompt": "A trail is 2/3 km long in the morning and 3/4 km in the afternoon. Total?",

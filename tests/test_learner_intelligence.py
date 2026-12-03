@@ -506,7 +506,9 @@ class CrossContextTransferTests(unittest.TestCase):
         from course_progress import _transfer_eligible, _transfer_usable
         for key, pattern in DIAGNOSTIC_PATTERNS.items():
             lesson, family = self.lessons[key], BINDINGS[key].family
-            stages = ("independent", "application") if key in OPERATION_OBJECTIVES | {"2.NBT.A.4", "5.NBT.A.3a"} else ("independent",)
+            stages = ("independent", "application") if key in OPERATION_OBJECTIVES | {
+                "2.NBT.A.4", "5.NBT.A.3a", "5.NF.A.1"
+            } else ("independent",)
             for stage in stages:
                 target = "application" if stage == "independent" else "independent"
                 for variant in (0, 1):
@@ -518,6 +520,130 @@ class CrossContextTransferTests(unittest.TestCase):
                         response = witness(instance.task)
                         self.assertTrue(check(instance.task, response), (key, target, params))
                         self.assertTrue(_transfer_usable(instance, response), (key, target, params))
+
+
+class FractionAdditionDiagnosticTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.lessons = {lesson.id: lesson for lesson in load_course()}
+        cls.lesson = cls.lessons["5.NF.A.1"]
+        cls.pattern = "fraction_add_parts"
+
+    @staticmethod
+    def signal(instance):
+        _, a, b, c, d = instance.parameters
+        return Response(entries=[f"{a + c}/{b + d}"])
+
+    def trigger(self, stage="independent"):
+        from course_progress import _diagnostic_eligible
+        profile = CourseProgress()
+        parameters = next(p for p in parameter_pool(self.lesson.id)
+                          if _diagnostic_eligible("fraction_add", stage, p, self.pattern, 0))
+        form = build(self.lesson, stage, parameters)
+        with patch("course_progress.choose", return_value=form):
+            profile.offer(self.lesson, stage, now=1000)
+        response = self.signal(form)
+        self.assertFalse(check(form.task, response))
+        profile.record(self.lesson, stage, False, response, now=1001, instance=form)
+        return profile, form
+
+    def test_signal_is_wrong_and_detectable_on_every_eligible_form(self):
+        from course_progress import _diagnostic_eligible, _diagnostic_matches
+        for stage in ("independent", "application"):
+            for parameters in parameter_pool(self.lesson.id):
+                eligible = _diagnostic_eligible("fraction_add", stage, parameters, self.pattern, 0)
+                self.assertFalse(_diagnostic_eligible("fraction_add", stage, parameters, self.pattern, 1))
+                if not eligible:
+                    continue
+                form = build(self.lesson, stage, parameters)
+                response = self.signal(form)
+                _, a, b, c, d = parameters
+                self.assertNotEqual(Fraction(a + c, b + d), Fraction(a, b) + Fraction(c, d))
+                self.assertFalse(check(form.task, response), parameters)
+                self.assertTrue(_diagnostic_matches(form, response, self.pattern, 0))
+                self.assertFalse(_diagnostic_matches(form, witness(form.task), self.pattern, 0))
+                response.entries[0] = str(Fraction(response.entries[0]))
+                self.assertTrue(_diagnostic_matches(form, response, self.pattern, 0))
+                for invalid in ("0", "1/0", "", "-999"):
+                    self.assertFalse(_diagnostic_matches(form, Response(entries=[invalid]), self.pattern, 0))
+
+    def test_fraction_diagnostic_runs_fresh_guided_retest_and_other_context(self):
+        for stage in ("independent", "application"):
+            with self.subTest(stage=stage):
+                profile, trigger = self.trigger(stage)
+                self.assertEqual((profile.operation_episode(self.lesson).pattern,
+                                  profile.operation_episode(self.lesson).status), (self.pattern, "probe"))
+                probe = profile.offer(self.lesson, stage, now=1002, rng=random.Random(3))
+                self.assertNotEqual(probe.mathematical_key, trigger.mathematical_key)
+                profile = CourseProgress.from_data(profile.to_data())
+                self.assertEqual(profile.offer(self.lesson, stage, now=1003), probe)
+                profile.record(self.lesson, stage, False, self.signal(probe), now=1004, instance=probe)
+                self.assertEqual(profile.operation_episode(self.lesson).status, "instruction")
+                profile.record(self.lesson, "guided", True, witness(self.lesson.guided), now=1005)
+                self.assertEqual(profile.operation_episode(self.lesson).status, "instruction")
+                profile.viewed(self.lesson, "teaching", now=1006)
+                self.assertEqual(profile.activities[-1].diagnostic_pattern, self.pattern)
+                profile.record(self.lesson, "guided", True, witness(self.lesson.guided), now=1007)
+                self.assertEqual(profile.operation_episode(self.lesson).status, "retest")
+                retest = profile.offer(self.lesson, stage, now=1008, rng=random.Random(4))
+                self.assertEqual(len({trigger.mathematical_key, probe.mathematical_key, retest.mathematical_key}), 3)
+                profile.record(self.lesson, stage, True, witness(retest.task), now=1009, instance=retest)
+                self.assertEqual(profile.operation_episode(self.lesson).status, "transfer")
+                assert_delayed_path(self, profile, self.lesson, stage, 1010, self.lessons)
+
+    def test_assisted_ambiguous_and_subtraction_responses_do_not_confirm(self):
+        for mode, expected in (("assisted", "inconclusive"), ("blank", "inconclusive"),
+                               ("other", "not_supported"), ("correct", "not_supported")):
+            with self.subTest(mode=mode):
+                profile, _ = self.trigger()
+                probe = profile.offer(self.lesson, "independent", now=1002, rng=random.Random(3))
+                if mode == "assisted":
+                    profile.help_used(self.lesson, "independent", probe, now=1002)
+                response = (self.signal(probe) if mode == "assisted" else
+                            Response(entries=[""]) if mode == "blank" else
+                            Response(entries=["999"]) if mode == "other" else witness(probe.task))
+                profile.record(self.lesson, "independent", mode == "correct", response,
+                               now=1003, instance=probe)
+                self.assertEqual(profile.operation_episode(self.lesson).status, expected)
+                CourseProgress.from_data(profile.to_data())
+        profile = CourseProgress()
+        parameters = next(p for p in parameter_pool(self.lesson.id) if p[0] == 1)
+        form = build(self.lesson, "independent", parameters)
+        with patch("course_progress.choose", return_value=form):
+            profile.offer(self.lesson, "independent", now=1000)
+        response = self.signal(form)
+        self.assertFalse(check(form.task, response))
+        profile.record(self.lesson, "independent", False, response, now=1001, instance=form)
+        self.assertIsNone(profile.operation_episode(self.lesson))
+
+    def test_assisted_trigger_and_exhaustion_do_not_create_fresh_success(self):
+        profile, trigger = self.trigger()
+        with patch("course_progress.parameter_pool", return_value=()):
+            with self.assertRaisesRegex(ValueError, "No unseen diagnostic"):
+                profile.offer(self.lesson, "independent", now=1002)
+        self.assertEqual(CourseProgress.from_data(profile.to_data()).operation_episode(self.lesson).status,
+                         "unavailable")
+        assisted = CourseProgress()
+        with patch("course_progress.choose", return_value=trigger):
+            assisted.offer(self.lesson, "independent", now=1000)
+        assisted.help_used(self.lesson, "independent", trigger, now=1001)
+        assisted.record(self.lesson, "independent", False, self.signal(trigger), now=1002, instance=trigger)
+        self.assertIsNone(assisted.operation_episode(self.lesson))
+        self.assertEqual(assisted.evidence(self.lesson, "independent").fresh_unaided, 0)
+
+    def test_assisted_retest_is_inconclusive_even_if_correct(self):
+        profile, _ = self.trigger()
+        probe = profile.offer(self.lesson, "independent", now=1002, rng=random.Random(3))
+        profile.record(self.lesson, "independent", False, self.signal(probe), now=1003, instance=probe)
+        profile.viewed(self.lesson, "teaching", now=1004)
+        profile.record(self.lesson, "guided", True, witness(self.lesson.guided), now=1005)
+        retest = profile.offer(self.lesson, "independent", now=1006, rng=random.Random(4))
+        profile.help_used(self.lesson, "independent", retest, now=1007)
+        profile.record(self.lesson, "independent", True, witness(retest.task), now=1008, instance=retest)
+        self.assertEqual(profile.operation_episode(self.lesson).status, "inconclusive")
+        self.assertEqual((profile.events[-1].purpose, profile.events[-1].diagnostic_result),
+                         ("retest", "inconclusive"))
+        CourseProgress.from_data(profile.to_data())
 
 
 class LearnerIntelligenceTests(unittest.TestCase):

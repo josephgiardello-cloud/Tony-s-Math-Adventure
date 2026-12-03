@@ -8,9 +8,10 @@ import re
 from typing import TYPE_CHECKING
 
 from .course import Task, numeric_value
+from .equation_engine import AlgebraicExpression, Equation, EquationCertificate, Variable
 from .fraction_engine import (ComparisonExpression, EquivalenceExpression, FractionCertificate,
                               FractionExpression, RationalTerm)
-from .proof_validation import verify_arithmetic_proof
+from .proof_validation import verify_arithmetic_proof, verify_equation_certificate
 
 if TYPE_CHECKING:
     from .assessments import Assessment
@@ -282,10 +283,10 @@ def validate_fraction_arithmetic(family: str, parameters: tuple[int, ...],
     return False
 
 
-def verify_fraction_sum_certificate(certificate: FractionCertificate | None, skill_id: str,
+def verify_fraction_sum_certificate(certificate: FractionCertificate | EquationCertificate | None, skill_id: str,
                                     parameters: tuple[int, ...]) -> bool:
     """Check each derivation step with integer identities, independently of the producer."""
-    if certificate is None or len(parameters) != 5 or any(type(value) is not int for value in parameters):
+    if not isinstance(certificate, FractionCertificate) or len(parameters) != 5 or any(type(value) is not int for value in parameters):
         return False
     op, a, b, c, d = parameters
     if op not in (0, 1) or b <= 0 or d <= 0:
@@ -316,10 +317,10 @@ def verify_fraction_sum_certificate(certificate: FractionCertificate | None, ski
                 result.numerator * certificate.answer.denominator)
 
 
-def verify_fraction_equivalence_certificate(certificate: FractionCertificate | None, skill_id: str,
+def verify_fraction_equivalence_certificate(certificate: FractionCertificate | EquationCertificate | None, skill_id: str,
                                             parameters: tuple[int, ...]) -> bool:
     """Verify refinement and value preservation without repeating the derivation."""
-    if certificate is None or len(parameters) != 3 or any(type(value) is not int for value in parameters):
+    if not isinstance(certificate, FractionCertificate) or len(parameters) != 3 or any(type(value) is not int for value in parameters):
         return False
     numerator, denominator, target = parameters
     if not 0 < numerator <= denominator or target <= denominator or target % denominator:
@@ -337,10 +338,10 @@ def verify_fraction_equivalence_certificate(certificate: FractionCertificate | N
             and certificate.answer == Fraction(numerator, denominator))
 
 
-def verify_fraction_comparison_certificate(certificate: FractionCertificate | None, skill_id: str,
+def verify_fraction_comparison_certificate(certificate: FractionCertificate | EquationCertificate | None, skill_id: str,
                                            parameters: tuple[int, ...]) -> bool:
     """Verify common-unit steps and the comparison using cross-products."""
-    if certificate is None or len(parameters) != 4 or any(type(value) is not int for value in parameters):
+    if not isinstance(certificate, FractionCertificate) or len(parameters) != 4 or any(type(value) is not int for value in parameters):
         return False
     a, b, c, d = parameters
     if b <= 0 or d <= 0:
@@ -361,10 +362,10 @@ def verify_fraction_comparison_certificate(certificate: FractionCertificate | No
             and certificate.answer == expected)
 
 
-def verify_fraction_product_certificate(certificate: FractionCertificate | None, skill_id: str,
+def verify_fraction_product_certificate(certificate: FractionCertificate | EquationCertificate | None, skill_id: str,
                                         parameters: tuple[int, ...]) -> bool:
     """Verify a product derivation separately using exact rational multiplication."""
-    if certificate is None or len(parameters) != 4 or any(type(value) is not int for value in parameters):
+    if not isinstance(certificate, FractionCertificate) or len(parameters) != 4 or any(type(value) is not int for value in parameters):
         return False
     a, b, c, d = parameters
     if b <= 0 or d <= 0:
@@ -387,10 +388,10 @@ def verify_fraction_product_certificate(certificate: FractionCertificate | None,
             and certificate.answer == Fraction(a, b) * Fraction(c, d))
 
 
-def verify_fraction_quotient_certificate(certificate: FractionCertificate | None, skill_id: str,
+def verify_fraction_quotient_certificate(certificate: FractionCertificate | EquationCertificate | None, skill_id: str,
                                          parameters: tuple[int, ...]) -> bool:
     """Verify reciprocal steps and check the quotient by inverse multiplication."""
-    if certificate is None or len(parameters) != 4 or any(type(value) is not int for value in parameters):
+    if not isinstance(certificate, FractionCertificate) or len(parameters) != 4 or any(type(value) is not int for value in parameters):
         return False
     a, b, c, d = parameters
     if b <= 0 or d <= 0 or c == 0:
@@ -416,6 +417,131 @@ def verify_fraction_quotient_certificate(certificate: FractionCertificate | None
             and certificate.answer == Fraction(result.numerator, result.denominator))
 
 
+def _equation_task_valid(problem: Assessment, equation: Equation, prompt: str) -> bool:
+    task, certificate = problem.task, problem.certificate
+    answer = numeric_value(task.answers[0]) if len(task.answers) == 1 else None
+    return (task.kind == "entry" and task.prompt == prompt and task.labels == ("x",)
+            and not task.answer_formats and not task.answer_denominators and not task.answer_fraction_denominators
+            and not task.answer_multiples and not task.one_to_one and task.decomposition_total is None
+            and not task.row_equation and not task.collection and not task.collection_groups
+            and isinstance(certificate, EquationCertificate) and certificate.skill_id == problem.lesson_id
+            and certificate.equation == equation and verify_equation_certificate(certificate)
+            and answer is not None and answer == certificate.answer)
+
+
+def _validate_one_step(problem: Assessment) -> None:
+    p, task = problem.parameters, problem.task
+    valid = (problem.lesson_id == "6.EE.B.7" and problem.stage in ("independent", "application", "retention")
+             and len(p) == 5 and all(type(value) is int for value in p))
+    if not valid:
+        raise ValueError(f"Independent mathematics check failed: {problem.lesson_id}/{problem.stage}")
+    op, a, b, c, d = p
+    if op not in (0, 1) or a <= 0 or b <= 0 or c <= 0 or d <= 0:
+        raise ValueError(f"Independent mathematics check failed: {problem.lesson_id}/{problem.stage}")
+    coefficient, total = Fraction(a, b), Fraction(c, d)
+    left = (AlgebraicExpression("add", Variable(), RationalTerm(a, b)) if op == 0 else
+            AlgebraicExpression("multiply", RationalTerm(a, b), Variable()))
+    prompt = (f"A machine adds {coefficient} to a number and gets {total}. Find its input." if op == 0 else
+              f"A machine multiplies a number by {coefficient} and gets {total}. Find its input.") \
+        if problem.stage == "application" else (
+            f"Solve x + ({coefficient}) = {total}." if op == 0 else
+            f"Solve ({coefficient}) * x = {total}.")
+    answer = numeric_value(task.answers[0]) if len(task.answers) == 1 else None
+    valid = (_equation_task_valid(problem, Equation(left, RationalTerm(c, d)), prompt)
+             and answer is not None
+             and (answer * b * d + a * d == c * b if op == 0 else answer * a * d == c * b))
+    if not valid:
+        raise ValueError(f"Independent mathematics check failed: {problem.lesson_id}/{problem.stage}")
+
+
+def _validate_linear_equation(problem: Assessment) -> None:
+    p, task = problem.parameters, problem.task
+    if (problem.stage not in ("independent", "application", "retention")
+            or any(type(value) is not int for value in p)):
+        raise ValueError(f"Independent mathematics check failed: {problem.lesson_id}/{problem.stage}")
+
+    def affine(coefficient: int, constant: int) -> AlgebraicExpression:
+        return AlgebraicExpression("add",
+            AlgebraicExpression("multiply", RationalTerm(coefficient, 1), Variable()),
+            RationalTerm(constant, 1))
+
+    answer = numeric_value(task.answers[0]) if len(task.answers) == 1 else None
+    if problem.family == "linear":
+        if problem.lesson_id not in ("7.EE.B.4a", "ALG.A.REI.3") or len(p) != 3:
+            raise ValueError(f"Independent mathematics check failed: {problem.lesson_id}/{problem.stage}")
+        a, b, total = p
+        prompt = (f"A machine multiplies its input by {a}, then adds ({b}), giving {total}. Find the input."
+                  if problem.stage == "application" else f"Solve {a} * x + ({b}) = {total}.")
+        equation = Equation(affine(a, b), RationalTerm(total, 1))
+        valid = (a in (-5, -3, -2, 2, 3, 5) and -9 <= b <= 9
+                 and answer is not None and answer.denominator == 1 and -9 <= answer <= 9
+                 and a * answer + b == total)
+    else:
+        if problem.family != "two_sides" or problem.lesson_id != "8.EE.C.7b" or len(p) != 4:
+            raise ValueError(f"Independent mathematics check failed: {problem.lesson_id}/{problem.stage}")
+        a, b, c, d = p
+        prompt = (f"Two machines give equal outputs: A gives {a} * x + ({b}); B gives {c} * x + ({d}). Find x."
+                  if problem.stage == "application" else f"Solve {a} * x + ({b}) = {c} * x + ({d}).")
+        equation = Equation(affine(a, b), affine(c, d))
+        valid = (a in (-3, -2, 2, 3, 5) and c in (-1, 1, 4) and -6 <= b <= 6
+                 and answer is not None and answer.denominator == 1 and -6 <= answer <= 6
+                 and a * answer + b == c * answer + d)
+    if not valid or not _equation_task_valid(problem, equation, prompt):
+        raise ValueError(f"Independent mathematics check failed: {problem.lesson_id}/{problem.stage}")
+
+
+def _validate_fraction_story(problem: Assessment) -> None:
+    p, task, certificate = problem.parameters, problem.task, problem.certificate
+    valid = (problem.lesson_id == "5.NF.A.2" and problem.stage in ("independent", "application", "retention")
+             and len(p) == 5 and all(type(value) is int for value in p))
+    if not valid:
+        raise ValueError(f"Independent mathematics check failed: {problem.lesson_id}/{problem.stage}")
+    variant, a, b, c, d = p
+    valid = (variant in (0, 1, 2) and b in (2, 3, 4, 5, 6, 8, 10, 12)
+             and d in (2, 3, 4, 5, 6, 8, 10, 12) and b != d
+             and 0 < a < b and 0 < c < d and math.gcd(a, b) == math.gcd(c, d) == 1
+             and (a * d > c * b if variant == 1 else a * d < c * b))
+    if not valid:
+        raise ValueError(f"Independent mathematics check failed: {problem.lesson_id}/{problem.stage}")
+    answer = numeric_value(task.answers[0]) if len(task.answers) == 1 else None
+    vessel = ("jug" if problem.stage == "independent" else
+              "tank" if problem.stage == "application" else "bottle")
+    if variant == 0:
+        prompt = (f"A {vessel} holds {a}/{b} liters of water. Tony adds {c}/{d} liters. "
+                  f"How many liters are in the {vessel} now?")
+        result = Fraction(a * d + c * b, b * d)
+        explanation = f"Add the amounts using equal-sized units: {a}/{b} + {c}/{d} = {result} liters."
+        valid = (verify_fraction_sum_certificate(certificate, problem.lesson_id, p)
+                 and answer is not None and answer * b * d == a * d + c * b)
+    elif variant == 1:
+        prompt = (f"A {vessel} holds {a}/{b} liters of water. Tony pours out {c}/{d} liters. "
+                  f"How many liters remain in the {vessel}?")
+        result = Fraction(a * d - c * b, b * d)
+        explanation = f"Subtract using equal-sized units: {a}/{b} - {c}/{d} = {result} liters."
+        valid = (verify_fraction_sum_certificate(certificate, problem.lesson_id, p)
+                 and answer is not None and answer * b * d == a * d - c * b)
+    else:
+        total = Fraction(a * d + c * b, b * d)
+        prompt = (f"A {vessel} holds {total} liters after Tony added {c}/{d} liters of water. "
+                  f"How many liters were in the {vessel} before he added water?")
+        explanation = (f"The starting amount plus {c}/{d} equals {total}. "
+                       f"Subtract: {total} - {c}/{d} = {Fraction(a, b)} liters.")
+        expected = Equation(AlgebraicExpression("add", Variable(), RationalTerm(c, d)),
+                            RationalTerm(a * d + c * b, b * d))
+        valid = (isinstance(certificate, EquationCertificate) and certificate.skill_id == problem.lesson_id
+                 and certificate.equation == expected and verify_equation_certificate(certificate)
+                 and answer is not None and answer * b == a)
+    valid = (valid and certificate is not None and answer == certificate.answer
+             and task.kind == "entry" and task.prompt == prompt and task.explanation == explanation
+             and task.hint == "Identify the missing amount, then use equal-sized fraction units."
+             and task.labels == ("liters",) and not task.answer_formats and not task.answer_denominators
+             and not task.answer_fraction_denominators and not task.answer_multiples and not task.one_to_one
+             and task.decomposition_total is None and not task.row_equation
+             and not task.collection and not task.collection_groups)
+    if not valid:
+        raise ValueError(f"Independent mathematics check failed: {problem.lesson_id}/{problem.stage}")
+
+
 def validate(problem: Assessment) -> None:
     task, p, family = problem.task, problem.parameters, problem.family
     if family == "fraction_area" and problem.stage == "independent":
@@ -429,6 +555,15 @@ def validate(problem: Assessment) -> None:
         return
     if family == "fraction_location":
         _validate_fraction_location(problem)
+        return
+    if family == "one_step":
+        _validate_one_step(problem)
+        return
+    if family == "fraction_story":
+        _validate_fraction_story(problem)
+        return
+    if family in ("linear", "two_sides"):
+        _validate_linear_equation(problem)
         return
     if family == "decimal_place":
         _validate_decimal_place(problem)
@@ -1160,19 +1295,9 @@ def validate(problem: Assessment) -> None:
         valid = len(answers) == (2 if problem.stage == "application" else 1) and answers[0]*n == total
         if valid and len(answers) == 2:
             valid = answers[1]*n == total*(n+1)
-    elif family == "one_step":
-        op, a, b, c, d = p
-        if len(answers) == 1:
-            valid = answers[0]*b*d+a*d == c*b if op == 0 else answers[0]*a*d == c*b
     elif family == "signed_sum":
         a, b, c, d = p
         valid = len(answers) == 1 and answers[0]*d-a-b == c
-    elif family == "linear":
-        a, b, c = p
-        valid = a != 0 and len(answers) == 1 and a*answers[0]+b == c
-    elif family == "two_sides":
-        a, b, c, d = p
-        valid = a != c and len(answers) == 1 and a*answers[0]+b == c*answers[0]+d
     elif family == "powers":
         op, base, m, n = p
         if len(answers) == 1 and answers[0].denominator == 1:
