@@ -41,6 +41,10 @@ def _run(directory: Path, report: Path | None = None) -> None:
         game.draw()
         game.present()
         for grade in range(9):
+            game.open_world(grade)
+            if game.state != "intro" or game.session is None or game.session.grade != grade:
+                raise RuntimeError(f"Could not open the story world for grade {grade}")
+            game.go("select")
             session = ma.MathSession(grade=grade, seed=41)
             session.submit(session.question.answer)
             if session.story_progress != 1:
@@ -74,6 +78,7 @@ def _run(directory: Path, report: Path | None = None) -> None:
         report.write_text(json.dumps({
             "version": ALPHA_VERSION, "status": "passed",
             "worlds": len(ma.WORLDS), "lessons": len(game.course_lessons),
+            "story_worlds_opened": 9,
             "fresh_generators_checked": checked,
             "assets_loaded": 19, "save_round_trip": True,
         }, indent=2) + "\n", encoding="utf-8")
