@@ -175,6 +175,21 @@ class CourseContentTests(unittest.TestCase):
 
 
 class TaskAssessmentTests(unittest.TestCase):
+    def test_grade_two_ten_shift_guidance_updates_only_guided_evidence(self):
+        lesson = next(item for item in load_course() if item.id == "2.NBT.B.8")
+        self.assertIn("190 plus 10 is 200", lesson.worked)
+        self.assertIn("200 minus 10", lesson.worked)
+        self.assertTrue(check(lesson.guided, Response(entries=["448", "290"])))
+        self.assertFalse(check(lesson.guided, Response(entries=["448", "300"])))
+        previous = replace(lesson, guided=replace(
+            lesson.guided, labels=("348 + 100", "348 - 10"), answers=("448", "338"),
+            explanation="The hundreds digit changes in the first; tens in the second."))
+        progress = CourseProgress()
+        progress.record(previous, "guided", True, Response(entries=["448", "338"]), now=1000)
+        progress.record(previous, "independent", True, witness(previous.independent), now=1001)
+        self.assertIsNone(progress.evidence(lesson, "guided"))
+        self.assertIsNotNone(progress.evidence(lesson, "independent"))
+
     def test_row_equations_accept_grouping_but_require_each_row_and_total(self):
         lesson = next(item for item in load_course() if item.id == "2.OA.C.4")
         question = lesson.independent

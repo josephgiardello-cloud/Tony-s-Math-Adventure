@@ -96,6 +96,9 @@ def _catalog() -> dict[str, SkillSpec]:
             elif grade == 2 and skill.name == "One-Step Word Problems":
                 levels, representations = 3, ("stories", "equations")
                 prerequisites = (skill_key(1, "Word Problems Add"), skill_key(1, "Word Problems Subtract"))
+            elif grade == 2 and skill.name == "Two-Step Word Problems":
+                levels, representations = 3, ("stories", "equations")
+                prerequisites = (skill_key(2, "One-Step Word Problems"),)
             elif grade == 3 and skill.name == "Divide Pearls":
                 levels, representations = 3, ("arrays", "stories")
                 prerequisites = (skill_key(2, "Arrays as Addition"),)
@@ -140,6 +143,11 @@ ADAPTIVE_POLICIES = {
     skill_key(2, "One-Step Word Problems"): AdaptivePolicy(
         ("join_result", "take_result", "join_start", "join_change", "take_start", "take_change"),
         (("join_start", "take_start"), ("join_change", "take_change"))),
+    skill_key(2, "Two-Step Word Problems"): AdaptivePolicy(
+        tuple(f"{unknown}-{first}-{second}" for unknown in ("start", "end")
+              for first in ("join", "take") for second in ("join", "take")),
+        (("start-join-join", "start-join-take", "start-take-join", "start-take-take"),
+         ("end-join-join", "end-join-take", "end-take-join", "end-take-take"))),
     skill_key(2, "Compare Three-Digit"): AdaptivePolicy(
         ("hundreds", "tens", "ones", "equal"), (("ones",), ("equal",))),
 }

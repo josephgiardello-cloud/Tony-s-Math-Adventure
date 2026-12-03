@@ -26,6 +26,152 @@ class FreshAssessmentTests(unittest.TestCase):
     def setUpClass(cls):
         cls.lessons = {lesson.id: lesson for lesson in load_course()}
 
+    def test_fraction_locations_are_fresh_across_contexts_and_exact(self):
+        lesson = self.lessons["3.NF.A.2b"]
+        binding = binding_for(lesson)
+        assert binding is not None
+        pool = parameter_pool(lesson.id)
+        self.assertEqual(len(pool), 15)
+        self.assertEqual({denominator for _, denominator in pool}, {2, 3, 4, 6, 8})
+        self.assertTrue(any(n < d for n, d in pool))
+        self.assertTrue(any(n > d for n, d in pool))
+        self.assertEqual(mathematical_key(binding.family, (1, 2)), mathematical_key(binding.family, (4, 8)))
+        self.assertTrue({mathematical_key(binding.family, p) for p in binding.excluded}.isdisjoint(
+            mathematical_key(binding.family, p) for p in pool))
+        for numerator, denominator in pool:
+            forms = [build(lesson, stage, (numerator, denominator)) for stage in PARAMETER_STAGES]
+            self.assertEqual(len({form.mathematical_key for form in forms}), 1)
+            for form in forms:
+                task = form.task
+                self.assertEqual(task.values, (Fraction(numerator, denominator),))
+                self.assertTrue(witness_is_constructible(task, witness(task)))
+                self.assertTrue(check(task, Response(positions=[Fraction(numerator, denominator)])))
+                self.assertFalse(check(task, Response(positions=[Fraction(0)])))
+                with self.assertRaisesRegex(ValueError, "Independent mathematics"):
+                    validate(replace(form, task=replace(task, values=(Fraction(0),))))
+                with self.assertRaisesRegex(ValueError, "Independent mathematics"):
+                    validate(replace(form, task=replace(task, prompt=task.prompt + " Extra.")))
+        progress = CourseProgress()
+        first = progress.offer(lesson, "independent", now=1000, rng=random.Random(3))
+        assert first is not None
+        progress.record(lesson, "independent", True, witness(first.task), now=1001, instance=first)
+        progress = CourseProgress.from_data(progress.to_data())
+        second = progress.offer(lesson, "application", now=1002, rng=random.Random(3))
+        assert second is not None
+        self.assertNotEqual(first.mathematical_key, second.mathematical_key)
+        self.assertIsNone(choose(lesson, "retention",
+                                 {mathematical_key(binding.family, p) for p in pool}))
+
+    def test_parity_forms_check_pairing_and_share_exposure(self):
+        lesson = self.lessons["2.OA.C.3"]
+        binding = binding_for(lesson)
+        assert binding is not None
+        pool = parameter_pool(lesson.id)
+        self.assertEqual(set(pool), {(n,) for n in (1, 2, 3, 4, 6, 7, 10, 13, 15, 19)})
+        self.assertTrue({mathematical_key(binding.family, p) for p in pool}.isdisjoint(
+            mathematical_key(binding.family, p) for p in binding.excluded))
+        for (n,) in pool:
+            independent, application, retention = [build(lesson, stage, (n,)) for stage in PARAMETER_STAGES]
+            self.assertEqual(len({form.mathematical_key for form in (independent, application, retention)}), 1)
+            for form in (independent, application, retention):
+                self.assertTrue(witness_is_constructible(form.task, witness(form.task)))
+                with self.assertRaisesRegex(ValueError, "Independent mathematics"):
+                    validate(replace(form, task=replace(form.task, prompt=form.task.prompt + " Extra.")))
+            self.assertFalse(check(independent.task, Response(entries=["even" if n % 2 else "odd"])))
+            self.assertFalse(check(application.task, Response(entries=[str(n // 2), str(1 - n % 2)])))
+            cells = witness(retention.task).cells
+            self.assertEqual(sum(sum((x, y) in cells for y in range(2)) == 2
+                                 for x in range(retention.task.columns)), n // 2)
+            self.assertFalse(check(retention.task, Response(cells={})))
+            with self.assertRaisesRegex(ValueError, "Independent mathematics"):
+                validate(replace(application, task=replace(application.task, answers=("0", "0"))))
+            with self.assertRaisesRegex(ValueError, "Independent mathematics"):
+                validate(replace(retention, task=replace(retention.task, columns=retention.task.columns + 1)))
+
+        profile = CourseProgress()
+        profile.record(lesson, "independent", True, witness(lesson.independent), now=1000)
+        abandoned = profile.offer(lesson, "independent", now=1001, rng=random.Random(3))
+        assert abandoned is not None
+        profile = CourseProgress.from_data(profile.to_data())
+        self.assertTrue(profile.evidence(lesson, "independent").last_correct)
+        self.assertEqual(profile.offer(lesson, "independent", now=1002).id, abandoned.id)
+        application = profile.offer(lesson, "application", now=1003, rng=random.Random(3))
+        assert application is not None
+        self.assertNotEqual(abandoned.mathematical_key, application.mathematical_key)
+        profile.record(lesson, "application", True, witness(application.task), now=1004, instance=application)
+        seen = {mathematical_key(binding.family, p) for p in pool}
+        self.assertIsNone(choose(lesson, "retention", seen, random.Random(1)))
+        for i in range(len(pool) - 2):
+            profile.offer(lesson, "retention", new=True, now=1010 + i, rng=random.Random(i))
+        profile = CourseProgress.from_data(profile.to_data())
+        reused = profile.offer(lesson, "independent", new=True, now=1100)
+        assert reused is not None
+        self.assertEqual(reused.id, abandoned.id)
+
+    def test_whole_fraction_forms_use_distinct_reviewed_facts_and_representations(self):
+        lesson = self.lessons["3.NF.A.3c"]
+        binding = binding_for(lesson)
+        assert binding is not None
+        pool = parameter_pool(lesson.id)
+        self.assertEqual(len(pool), 11)
+        self.assertTrue({mathematical_key(binding.family, p) for p in pool}.isdisjoint(
+            mathematical_key(binding.family, p) for p in binding.excluded))
+        for whole, denominator in pool:
+            forms = [build(lesson, stage, (whole, denominator)) for stage in PARAMETER_STAGES]
+            self.assertEqual(len({form.mathematical_key for form in forms}), 1)
+            for form in forms:
+                self.assertTrue(witness_is_constructible(form.task, witness(form.task)))
+                self.assertTrue(check(form.task, witness(form.task)))
+                with self.assertRaisesRegex(ValueError, "Independent mathematics"):
+                    validate(replace(form, task=replace(form.task, prompt=form.task.prompt + " Extra.")))
+            independent, application, retention = forms
+            self.assertEqual(independent.task.answer_denominators, (denominator,))
+            self.assertFalse(check(independent.task, Response(entries=[str(whole)])))
+            self.assertEqual(application.task.values, (Fraction(whole),))
+            self.assertFalse(check(application.task, Response(positions=[Fraction(0)])))
+            self.assertEqual(retention.task.answers, (str(whole),))
+            with self.assertRaisesRegex(ValueError, "Independent mathematics"):
+                validate(replace(application, task=replace(application.task, values=(Fraction(0),))))
+
+        seen = set()
+        for _ in pool:
+            form = choose(lesson, "independent", seen, random.Random(len(seen)))
+            assert form is not None
+            seen.add(form.mathematical_key)
+        self.assertEqual(len(seen), len(pool))
+        self.assertIsNone(choose(lesson, "retention", seen, random.Random(1)))
+        profile = CourseProgress()
+        for index in range(len(pool)):
+            self.assertIsNotNone(profile.offer(lesson, "independent", new=True,
+                                               now=1000 + index, rng=random.Random(index)))
+        profile = CourseProgress.from_data(profile.to_data())
+        with self.assertRaisesRegex(ValueError, "All reviewed fresh forms"):
+            profile.offer(lesson, "application", now=1100)
+
+    def test_whole_fraction_fixed_evidence_and_fresh_exposures_survive_reload(self):
+        lesson = self.lessons["3.NF.A.3c"]
+        profile = CourseProgress()
+        profile.record(lesson, "independent", True, witness(lesson.independent), now=1000)
+        fixed = profile.evidence(lesson, "independent")
+        self.assertIsNotNone(fixed)
+        first = profile.offer(lesson, "independent", now=1001, rng=random.Random(3))
+        assert first is not None
+        profile = CourseProgress.from_data(profile.to_data())
+        self.assertIsNotNone(profile.evidence(lesson, "independent"))
+        self.assertEqual(profile.offer(lesson, "independent", now=1002).id, first.id)
+        profile.record(lesson, "independent", True, witness(first.task), now=1002, instance=first)
+        second = profile.offer(lesson, "application", now=1003, rng=random.Random(3))
+        assert second is not None
+        self.assertNotEqual(first.mathematical_key, second.mathematical_key)
+        profile.record(lesson, "application", True, witness(second.task), now=1004, instance=second)
+        retention = profile.offer(lesson, "retention", now=1004 + DAY + 1, rng=random.Random(3))
+        assert retention is not None
+        self.assertNotIn(retention.mathematical_key, {first.mathematical_key, second.mathematical_key})
+        record = profile.record(lesson, "retention", True, witness(retention.task),
+                                now=1004 + DAY + 2, instance=retention)
+        self.assertTrue(record.delayed_at)
+        self.assertEqual(CourseProgress.from_data(profile.to_data()).to_data(), profile.to_data())
+
     def test_decimal_place_forms_use_exact_values_and_shared_exposure(self):
         lesson = self.lessons["5.NBT.A.3a"]
         binding = binding_for(lesson)

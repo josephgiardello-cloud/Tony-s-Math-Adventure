@@ -18,6 +18,7 @@ import subprocess
 import sys
 import threading
 import time
+from dataclasses import replace
 
 import pygame
 
@@ -30,6 +31,7 @@ import math_adventure as ma
 import visuals
 from classroom import LocalClassroom
 from classroom_security import ClassroomSecurity
+from accessibility import AccessibilitySettings
 from fraction_ui import FractionStripTool
 from interaction_ui import BaseTenTool, MathTool, Point
 from learning import CATALOG, MISCONCEPTIONS, LearnerProfile, Selection
@@ -492,7 +494,7 @@ class Sound:
 
 
 class Speaker:
-    """Reads text aloud with a natural neural voice, falling back to the system voice.
+    """Uses the system voice unless the learner explicitly permits the online voice.
 
     The neural voice (Microsoft Edge "Ava" via the optional edge-tts package) needs
     an internet connection; clips are cached on disk so repeated lines play
@@ -507,9 +509,11 @@ class Speaker:
     def __init__(self):
         self.proc = None
         self.enabled = True
+        self.online_voice = False
+        self.notice = ""
         self.generation = 0
         self.lock = threading.Lock()
-        self.ready = None  # (generation, "file", path) or (generation, "fallback", text)
+        self.ready = None
         self.failures = 0
         self.neural = edge_tts is not None and bool(pygame.mixer.get_init())
         if self.neural:
@@ -523,32 +527,44 @@ class Speaker:
         digest = hashlib.sha1(f"{self.VOICE}|{self.RATE}|{text}".encode("utf-8")).hexdigest()
         return os.path.join(self.CACHE_DIR, digest + ".mp3")
 
+    def set_online(self, enabled: bool) -> None:
+        self.stop()
+        with self.lock:
+            self.online_voice = enabled
+
     def say(self, text):
         if not self.enabled:
             return
         self.stop()
+        self.notice = ""
         spoken = speakable(text)
         if not spoken:
             return
-        if self.neural:
+        if self.online_voice and self.neural:
             path = self._cache_path(spoken)
             if os.path.exists(path) and self._play_file(path):
                 return
             generation = self.generation
             threading.Thread(target=self._synthesize, args=(spoken, path, generation), daemon=True).start()
         else:
+            if self.online_voice:
+                self.notice = "Online voice is unavailable; using the local voice."
             self._say_fallback(spoken)
 
     def _synthesize(self, text, path, generation):
+        with self.lock:
+            if generation != self.generation or not self.online_voice:
+                return
         temp = f"{path}.{os.getpid()}.{generation}.part"
         try:
             asyncio.run(edge_tts.Communicate(text, self.VOICE, rate=self.RATE).save(temp))
             if os.path.getsize(temp) == 0:
                 raise OSError("empty audio")
             os.replace(temp, path)
-            result = (generation, "file", path)
+            result = (generation, "file", path, text)
             self.failures = 0
-        except Exception:  # network/service errors: fall back to the system voice
+        except Exception as error:  # network/service errors: fall back to the system voice
+            logging.warning("Online narration failed; using local speech: %s", error)
             try:
                 os.remove(temp)
             except OSError:
@@ -563,14 +579,23 @@ class Speaker:
 
     def update(self):
         """Call once per frame: starts audio that finished synthesizing (main thread only)."""
+        if self.proc is not None:
+            code = self.proc.poll()
+            if code is not None:
+                self.proc = None
+                if code:
+                    self.notice = "Local voice could not speak. Check the system speech settings."
+                    logging.error("Local speech process exited with status %s", code)
         with self.lock:
             ready, self.ready = self.ready, None
         if not ready or ready[0] != self.generation or not self.enabled:
             return
         if ready[1] == "file":
             if not self._play_file(ready[2]):
-                self._say_fallback(ready[2])
+                self.notice = "Online audio could not play; using the local voice."
+                self._say_fallback(ready[3])
         else:
+            self.notice = "Online voice is unavailable; using the local voice."
             self._say_fallback(ready[2])
 
     def _play_file(self, path):
@@ -584,6 +609,8 @@ class Speaker:
 
     def _say_fallback(self, spoken):
         if not self.fallback_ok:
+            self.notice = "Local desktop voice is unavailable on this system."
+            logging.warning(self.notice)
             return
         try:
             if sys.platform == "win32":
@@ -597,8 +624,10 @@ class Speaker:
             else:
                 self.proc = subprocess.Popen(["say", "-v", "Samantha", spoken], stdout=subprocess.DEVNULL,
                                              stderr=subprocess.DEVNULL)
-        except OSError:
+        except OSError as error:
             self.fallback_ok = False
+            self.notice = "Local voice could not start. Check the system speech settings."
+            logging.error("Cannot start local speech: %s", error)
 
     def stop(self):
         with self.lock:
@@ -729,6 +758,7 @@ class Game:
             self.persistence_failed = True
             self.save = new_save()
             self.save_notice = f"Practice is temporary; saving is disabled. {error}"
+        self.speaker.set_online(AccessibilitySettings.from_data(self.save["accessibility"]).desktop_online_voice)
         self.learner = LearnerProfile.from_data(self.save["learning"])
         self.expeditions = ExpeditionProgress.from_data(self.save["expeditions"])
         self.course_progress = CourseProgress.from_data(self.save["course"])
@@ -737,6 +767,8 @@ class Game:
         self.expedition_grade = 0
         self.expedition_focus = 0
         self.expedition_notice = ""
+        self.station_plan_route = "bakery"
+        self.station_plan_load = 16
         self.particles = Particles()
         self.backdrop_confetti = Particles()
         self.t = 0.0
@@ -795,6 +827,8 @@ class Game:
         self.fraction_tool = None
         if self.state == "play" and state != "play" and self.session is not None:
             self.session.pause_timing()
+            if self.session.mission is not None:
+                self.persist()
         self.state = state
         self.fade = 1.0
         self.particles.items.clear()
@@ -805,11 +839,31 @@ class Game:
             self.buttons = {
                 "players": Button((40, 28, 300, 72), "Players", WHITE, INK, size=34),
                 "parent": Button((1560, 28, 320, 72), "Parent report", WHITE, INK, size=34),
+                "voice_settings": Button((40, 105, 300, 44), "Voice privacy (O)", WHITE, INK, size=26),
                 "expeditions": Button((50, 154, 340, 64), "Expeditions", GOLD, INK, size=32),
                 "academy": Button((415, 154, 340, 64), "Math Academy", GREEN, WHITE, size=32),
                 "recommend": Button((780, 154, 410, 64), "Next learning step", WHITE, INK, size=30),
-                "station:bakery": Button((1200, 154, 320, 64), "Station: Bakery (Q)", GOLD, INK, size=25),
-                "station:library": Button((1530, 154, 320, 64), "Station: Library (V)", GOLD, INK, size=25),
+                "station:bakery": Button((1200, 154, 320, 64), "Bakery 19 first (Q)", GOLD, INK, size=25),
+                "station:library": Button((1530, 154, 320, 64), "Library 18 first (V)", GOLD, INK, size=25),
+            }
+            missions = self.save.get("station_missions", {})
+            for route, x, key, restart in (("bakery", 1200, "Q", "J"), ("library", 1530, "V", "K")):
+                if route in missions:
+                    name = "Bakery" if route == "bakery" else "Library"
+                    self.buttons[f"resume:{route}"] = Button((x, 154, 155, 64), f"Resume {name} ({key})", GOLD, INK, size=19)
+                    self.buttons[f"station:{route}"] = Button((x + 165, 154, 155, 64), f"Restart ({restart})", WHITE, INK, size=20)
+        elif state == "voice_settings":
+            self.buttons = {
+                "back": Button((70, 40, 240, 76), "Back", WHITE, INK, size=34),
+                "voice_local": Button((340, 700, 560, 100), "Use local voice (1)", GREEN, WHITE, size=36),
+                "voice_online": Button((1020, 700, 560, 100), "Allow online voice (2)", GOLD, INK, size=34),
+            }
+        elif state == "station_plan":
+            self.buttons = {
+                "back": Button((70, 40, 240, 76), "Back", WHITE, INK, size=34),
+                "load:12": Button((330, 635, 500, 100), "Load 12 (1)", GREEN, WHITE, size=38),
+                "load:16": Button((1090, 635, 500, 100), "Load 16 (2)", GOLD, INK, size=38),
+                "station_start": Button((680, 815, 560, 110), "Start delivery", GREEN, WHITE, size=42),
             }
         elif state == "expeditions":
             self.speaker.stop()
@@ -848,7 +902,8 @@ class Game:
                 "read": Button((1720, 36, 104, 104), icon="speaker", color=WHITE, text_color=INK, round_button=True),
                 "go": Button((1380, 880, 460, 140), "Let's go!", GREEN, size=64, icon="arrow"),
             }
-            self.set_bubble(world["intro"], speak=self.session.grade <= 1)
+            self.set_bubble(self.session.mission.intro if self.session.mission is not None else world["intro"],
+                            speak=self.session.grade <= 1)
             self.buttons["go"].pulse = True
         elif state == "play":
             self.session.resume_timing()
@@ -884,7 +939,8 @@ class Game:
             record = worlds.setdefault(session.world["id"], {"best": 0, "chapters": 0})
             record["best"] = max(record.get("best", 0), session.chapter_rating)
             record["chapters"] = record.get("chapters", 0) + 1
-        self.save["stars"] = self.save.get("stars", 0) + session.chapter_stars
+        if session.mission is None:
+            self.save["stars"] = self.save.get("stars", 0) + session.chapter_stars
         self.persist()
 
     def persist(self):
@@ -893,6 +949,17 @@ class Game:
         self.save["learning"] = self.learner.to_data()
         self.save["expeditions"] = self.expeditions.to_data()
         self.save["course"] = self.course_progress.to_data()
+        if self.session is not None and self.session.mission is not None:
+            missions = self.save.get("station_missions")
+            if not isinstance(missions, dict):
+                raise ValueError("Invalid Station Delivery checkpoints")
+            missions = dict(missions)
+            route = self.session.mission.route
+            if self.session.chapter_complete:
+                missions.pop(route, None)
+            else:
+                missions[route] = self.session.station_checkpoint()
+            self.save["station_missions"] = missions
         try:
             self.store.write(self.save)
             self.save_notice = self.store.notice
@@ -914,6 +981,24 @@ class Game:
         self.session = None
         self.recent_unlocks = ()
         self.save_notice = store.notice
+        self.speaker.set_online(AccessibilitySettings.from_data(data["accessibility"]).desktop_online_voice)
+
+    def set_desktop_voice(self, online: bool) -> None:
+        settings = AccessibilitySettings.from_data(self.save["accessibility"])
+        if settings.desktop_online_voice == online:
+            return
+        if online and self.persistence_failed:
+            self.save_notice = "Progress is not saved. Resolve the save warning before allowing the online voice."
+            return
+        if not online:
+            self.speaker.set_online(False)
+        self.save["accessibility"] = replace(settings, desktop_online_voice=online).to_data()
+        self.persist()
+        if online:
+            if self.persistence_failed:
+                self.save["accessibility"] = settings.to_data()
+            else:
+                self.speaker.set_online(True)
 
     def clear_profile_results(self, identifier):
         if self.persistence_failed:
@@ -975,7 +1060,7 @@ class Game:
         self.buttons.pop("learn", None)
         self.buttons.pop("fractions", None)
         if self.session.mission_answer_exposed:
-            self.set_bubble("Let's try that step again. Its answer was explained, so this is assisted practice.")
+            self.set_bubble("Let's try again. The answer was explained, so this assisted step earns one star, not first-try credit.")
         if q.interaction is not None:
             self.buttons["blocks"] = Button((492, 42, 104, 92), "Blocks", GOLD, INK, size=26, radius=28)
         if (place_value_lesson(q.grade, q.skill) is not None
@@ -1169,10 +1254,46 @@ class Game:
         self.go("intro")
 
     def open_station(self, route: str) -> None:
+        if route not in ("bakery", "library"):
+            raise ValueError("Choose the bakery or library route")
+        self.station_plan_route, self.station_plan_load = route, 16
+        self.go("station_plan")
+
+    def start_station(self) -> None:
         self.sound.play("whoosh")
-        self.session = ma.MathSession(grade=2, learner=self.learner, mission_route=route)
+        self.session = ma.MathSession(grade=2, learner=self.learner,
+                                      mission_route=self.station_plan_route, mission_load=self.station_plan_load)
         self.session.pause_timing()
+        self.persist()
         self.go("intro")
+
+    def resume_station(self, route: str) -> None:
+        if self.persistence_failed:
+            raise ValueError(f"Current progress is not safely saved. {self.save_notice}")
+        missions = self.save.get("station_missions")
+        checkpoint = missions.get(route) if isinstance(missions, dict) else None
+        if not isinstance(checkpoint, dict):
+            raise ValueError("No saved Station Delivery mission for this route")
+        self.session = ma.MathSession.resume_station(checkpoint, self.learner)
+        self.persist()
+        self.go("play")
+        session = self.session
+        for button in self.answer_buttons:
+            if button.label in session.wrong_choices:
+                button.enabled, button.state = False, "wrong"
+        if session.solved:
+            for button in self.answer_buttons:
+                button.enabled = False
+                if ma.answers_match(button.label, session.question.answer):
+                    button.state = "correct"
+            self.buttons["hint"].enabled = False
+            self.feedback = "reveal" if session.revealed else "correct"
+            self.set_bubble(f"Answer: {session.question.answer}. {session.story_line}")
+            self.buttons["next"] = Button((1560, 470, 280, 120), "Next", GREEN, size=52, icon="arrow")
+        elif session.mission_evidence_unavailable:
+            self.set_bubble("Your earlier attempt is no longer available for a retry record. Finish this step; it will not count as learning evidence.")
+        elif session.wrong_choices:
+            self.set_bubble("Your previous attempt is saved. Try another choice.")
 
     def expedition_locations(self) -> tuple[Location, ...]:
         return tuple(location for location in LOCATIONS if location.grade == self.expedition_grade)
@@ -1233,6 +1354,10 @@ class Game:
             self.go("parent")
         elif name == "players":
             self.open_players()
+        elif name == "voice_settings":
+            self.go("voice_settings")
+        elif name in ("voice_local", "voice_online"):
+            self.set_desktop_voice(name == "voice_online")
         elif name == "academy":
             self.open_academy()
         elif name == "recommend":
@@ -1251,6 +1376,12 @@ class Game:
             self.open_world(self.expedition_grade)
         elif name.startswith("station:"):
             self.open_station(name.removeprefix("station:"))
+        elif name in ("load:12", "load:16"):
+            self.station_plan_load = int(name.removeprefix("load:"))
+        elif name == "station_start":
+            self.start_station()
+        elif name.startswith("resume:"):
+            self.resume_station(name.removeprefix("resume:"))
         elif name.startswith("visit:"):
             self.open_location(name.removeprefix("visit:"))
         elif name in ("report_grade_prev", "report_grade_next"):
@@ -1296,7 +1427,7 @@ class Game:
                 return
             previous_phase = self.session.diagnostic_phase
             self.session.start_next_chapter()
-            if previous_phase or self.session.diagnostic_phase:
+            if self.session.mission is not None or previous_phase or self.session.diagnostic_phase:
                 self.persist()
             self.go("play")
             self.set_bubble(f"Chapter {self.session.chapter}! More adventures are waiting, {ma.PLAYER_NAME}!")
@@ -1306,7 +1437,7 @@ class Game:
             return
         previous_phase = self.session.diagnostic_phase
         self.session.next_question()
-        if previous_phase or self.session.diagnostic_phase:
+        if self.session.mission is not None or previous_phase or self.session.diagnostic_phase:
             self.persist()
         self.sound.play("whoosh")
         self.new_question_ui()
@@ -1321,6 +1452,8 @@ class Game:
             return
         if result in ("retry", "reveal"):
             session.record_feedback()
+        if result == "correct" and session.mission is not None:
+            self.save["stars"] = self.save.get("stars", 0) + session.last_stars
         self.persist()
         world = session.world
         if result == "correct":
@@ -1392,6 +1525,8 @@ class Game:
         elif self.state == "select":
             if key == pygame.K_u:
                 self.on_button("players")
+            elif key == pygame.K_o:
+                self.on_button("voice_settings")
             elif key == pygame.K_c:
                 self.on_button("academy")
             elif key == pygame.K_n:
@@ -1401,8 +1536,12 @@ class Game:
             elif key == pygame.K_e:
                 self.on_button("expeditions")
             elif key == pygame.K_q:
-                self.on_button("station:bakery")
+                self.on_button("resume:bakery" if "resume:bakery" in self.buttons else "station:bakery")
             elif key == pygame.K_v:
+                self.on_button("resume:library" if "resume:library" in self.buttons else "station:library")
+            elif key == pygame.K_j and "resume:bakery" in self.buttons:
+                self.on_button("station:bakery")
+            elif key == pygame.K_k and "resume:library" in self.buttons:
                 self.on_button("station:library")
             elif key in (pygame.K_RIGHT, pygame.K_d):
                 self.focus = (self.focus + 1) % 9
@@ -1414,6 +1553,18 @@ class Game:
                 self.focus = (self.focus - 3) % 9
             elif key in (pygame.K_RETURN, pygame.K_SPACE, pygame.K_KP_ENTER):
                 self.open_world(self.focus)
+        elif self.state == "voice_settings":
+            if key in (pygame.K_1, pygame.K_KP1):
+                self.set_desktop_voice(False)
+            elif key in (pygame.K_2, pygame.K_KP2):
+                self.set_desktop_voice(True)
+        elif self.state == "station_plan":
+            if key in (pygame.K_1, pygame.K_KP1):
+                self.station_plan_load = 12
+            elif key in (pygame.K_2, pygame.K_KP2):
+                self.station_plan_load = 16
+            elif key in (pygame.K_RETURN, pygame.K_SPACE, pygame.K_KP_ENTER):
+                self.start_station()
         elif self.state == "expeditions":
             if key in (pygame.K_LEFT, pygame.K_RIGHT):
                 self.expedition_focus = (self.expedition_focus + (1 if key == pygame.K_RIGHT else -1)) % 3
@@ -1593,6 +1744,42 @@ class Game:
                     pygame.draw.polygon(surface, (255, 255, 255), star_points(*center, 19), 3)
             blit_text(surface, world["name"], 50, WHITE, (rect.x + 26, rect.bottom - 64), anchor="bottomleft", outline=4)
             blit_text(surface, world["tagline"], 28, (255, 240, 200), (rect.x + 30, rect.bottom - 22), anchor="bottomleft", outline=3)
+        for button in self.buttons.values():
+            button.draw(surface, self.t)
+
+    def draw_voice_settings(self, surface):
+        surface.blit(self.select_bg, (0, 0))
+        panel(surface, (180, 160, 1560, 700), WHITE, 36)
+        blit_text(surface, "Desktop voice privacy", 64, INK, (960, 205))
+        settings = AccessibilitySettings.from_data(self.save["accessibility"])
+        mode = "Online voice allowed" if settings.desktop_online_voice else "Local voice only"
+        blit_text(surface, f"{self.profile_name}: {mode}", 40, INK, (960, 300))
+        lines = (
+            "Local voice is the default. Windows and macOS use their installed system voice.",
+            "A local voice may not be available on other systems.",
+            "Online voice sends spoken text to Microsoft and caches audio on this computer.",
+            "Internet is needed for new online clips. Previously sent requests may still finish.",
+            "This choice is saved for this player. Browser narration remains local-only.",
+        )
+        for index, line in enumerate(lines):
+            blit_text(surface, line, 30, INK, (280, 375 + index * 52), anchor="topleft")
+        for button in self.buttons.values():
+            button.draw(surface, self.t)
+
+    def draw_station_plan(self, surface):
+        surface.blit(self.select_bg, (0, 0))
+        panel(surface, (180, 155, 1560, 800), WHITE, 36)
+        blit_text(surface, "Plan Rosie's delivery", 64, INK, (960, 205))
+        lines = (
+            f"Visit the {self.station_plan_route} first. The train starts with 28 packages.",
+            "Choose 12 or 16 more packages to load at the station.",
+            "The bakery needs 19 and the library needs 18.",
+            "Your load changes the cargo and how much the festival will need later.",
+            f"Selected: load {self.station_plan_load} packages.",
+            "Starting replaces the saved mission for this route only.",
+        )
+        for index, line in enumerate(lines):
+            blit_text(surface, line, 30, INK, (280, 300 + index * 49), anchor="topleft")
         for button in self.buttons.values():
             button.draw(surface, self.t)
 
@@ -2005,6 +2192,10 @@ class Game:
         surface = self.canvas
         if self.state == "select":
             self.draw_select(surface)
+        elif self.state == "voice_settings":
+            self.draw_voice_settings(surface)
+        elif self.state == "station_plan":
+            self.draw_station_plan(surface)
         elif self.state == "intro":
             self.draw_intro(surface)
             for button in self.buttons.values():
@@ -2027,6 +2218,9 @@ class Game:
             size, lines = TEXT.fit(self.save_notice, (25, 22, 19), W - 90, 60)
             for i, line in enumerate(lines):
                 blit_text(surface, line, size, INK, (45, H - 70 + i * int(size * 1.15)), anchor="topleft")
+        elif getattr(self.speaker, "notice", ""):
+            panel(surface, (20, H - 74, W - 40, 64), (255, 228, 210), 16)
+            blit_text(surface, self.speaker.notice, 25, INK, (45, H - 53), anchor="midleft")
 
     def present(self):
         window_w, window_h = self.window.get_size()

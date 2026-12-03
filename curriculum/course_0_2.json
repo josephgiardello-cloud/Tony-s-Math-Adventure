@@ -3631,13 +3631,15 @@
       "2.OA.C.3"
     ],
     "title": "Test odd and even by pairing",
-    "discover": "At the adventure supply station, a puzzle asks you to test odd and even by pairing. Explore a small case first, then look for the rule that makes the next case work.",
+    "discover": "Rosie has five apples. Imagine giving each apple a partner. What happens after you make as many pairs as you can?",
     "teaching": [
-      "Represent the story or array before calculating; keep each step or row visible.",
-      "Use equal groups, inverse operations, or a mental strategy appropriate to the numbers.",
-      "Check the result by rebuilding the total or verifying that no object is left unpaired when testing evenness."
+      "A pair has two objects. Match each object with one partner, without using an object twice.",
+      "If every object has a partner, the number is even. If one object is left without a partner, the number is odd.",
+      "You can also count by twos. If you land on the total, it is even; if one more object remains, it is odd.",
+      "An even number can be split into two equal groups. For example, 8 = 4 + 4.",
+      "On the two-row tile board, use one column for each pair. A column with just one painted tile represents the unpaired object."
     ],
-    "worked": "Pair 16 counters into eight pairs, so 16 is even and 16=8+8.",
+    "worked": "Pair 16 counters into eight pairs. None is left over, so 16 is even. Putting one counter from each pair in each group gives 16 = 8 + 8.",
     "guided": {
       "kind": "tiles",
       "prompt": "Build twelve counters as six pairs. Use BLUE for color 1.",
@@ -3690,8 +3692,8 @@
         9
       ]
     },
-    "misconception": "A missing part may occur before, inside, or after an operation; identify which amount is unknown instead of assuming it is always the total.",
-    "support_note": "Tiles do not enforce adjacency of paired objects."
+    "misconception": "A number is not odd just because it is large, or even because it has two digits. Check for pairs and whether one object is left over.",
+    "support_note": "Discovery is an ungraded reflection. The fixed two-row tile boards show pairs as columns; they check the completed grid, not a learner's pairing process, physical objects, or spoken explanation."
   },
   {
     "id": "2.OA.C.4",
@@ -4339,24 +4341,24 @@
     "title": "Mentally shift by ten or one hundred",
     "discover": "At the number-bundling station, a puzzle asks you to mentally shift by ten or one hundred. Explore a small case first, then look for the rule that makes the next case work.",
     "teaching": [
-      "Separate hundreds, tens, and ones before applying the operation.",
-      "Regroup a place only by exchanging equal value, such as ten ones for one ten.",
-      "Check the written result with the inverse operation or a place-value estimate."
+      "Adding or subtracting ten leaves the ones unchanged; adding or subtracting one hundred leaves the tens and ones unchanged.",
+      "When ten more or less crosses a hundred, trade one hundred for ten tens, or ten tens for one hundred.",
+      "Check the change with the inverse operation. Ten hundreds make one thousand, so 900 plus 100 is 1000."
     ],
-    "worked": "For 463, adding 100 gives 563; subtracting 10 gives 453 because only the named place changes.",
+    "worked": "190 plus 10 is 200: ten tens make one more hundred. For 200 minus 10, trade one hundred for ten tens, leaving 190. Also, 463 plus 100 is 563.",
     "guided": {
       "kind": "entry",
       "prompt": "Mentally add or subtract one ten or hundred.",
       "labels": [
         "348 + 100",
-        "348 - 10"
+        "300 - 10"
       ],
       "answers": [
         "448",
-        "338"
+        "290"
       ],
       "hint": "Add or subtract the named unit; regroup if the change crosses a hundred.",
-      "explanation": "The hundreds digit changes in the first; tens in the second."
+      "explanation": "348 + 100 = 448. For 300 - 10, exchange one hundred for ten tens; nine tens remain, so the result is 290."
     },
     "independent": {
       "kind": "entry",
@@ -4400,8 +4402,8 @@
       "hint": "Add or subtract the named unit, and regroup if needed.",
       "explanation": "The results are 712 and 471."
     },
-    "misconception": "A digit's value depends on its place; do not treat a tens or hundreds digit as a count of single ones.",
-    "support_note": "This lesson assesses selected in-game examples only; finite exact-response interactions do not establish mastery of every context or subclause in the full grade-level expectation."
+    "misconception": "Changing by ten can change both the tens and hundreds digits; exchange ten tens and one hundred rather than changing just one digit.",
+    "support_note": "The guided example includes subtracting across a hundred. These fixed in-game checks do not observe mental strategies or establish mastery of the full expectation."
   },
   {
     "id": "2.NBT.B.9",
@@ -5425,13 +5427,16 @@
       "2.G.A.3"
     ],
     "title": "Partition wholes into halves, thirds, and fourths",
-    "discover": "At the shape studio, a puzzle asks you to partition wholes into halves, thirds, and fourths. Explore a small case first, then look for the rule that makes the next case work.",
+    "discover": "Imagine two same-sized rectangles: one has 2 equal shares and the other has 4. If each friend gets one share, which share is larger?",
     "teaching": [
-      "Use defining attributes such as sides, angles, faces, or equal shares to classify the figure.",
-      "Organize a rectangle into equal square rows and columns, or partition a whole into the requested equal parts.",
-      "Count rows, squares, or shares and recombine them to verify the whole."
+      "First identify the whole. Equal shares must each cover the same amount of that whole, not merely be the same color.",
+      "Two equal shares are halves, three are thirds, and four are fourths. One share of a whole cut into three equal pieces is one third.",
+      "All the shares fit together to make the whole: two halves, three thirds, or four fourths make one whole.",
+      "For the same-sized whole, dividing into more equal shares makes each share smaller. One half is larger than one fourth.",
+      "Equal shares can have different shapes if they cover the same amount. Pieces that look alike are not necessarily equal in size.",
+      "In the construction, choose a grid or equal circle sectors, then color the requested shares. Count the shares and check they cover the whole."
     ],
-    "worked": "Three equal shares of one whole are thirds; three thirds reassemble the whole.",
+    "worked": "Split one rectangle into three equal columns. Each column covers one third of the rectangle. Two columns cover two thirds, and all three thirds make the whole.",
     "guided": {
       "kind": "tiles",
       "prompt": "Partition a rectangle into two equal halves using one row and two columns. Use BLUE for color 1, GOLD for color 2.",
@@ -5491,8 +5496,8 @@
       "dynamic_grid": true,
       "layout": "circle"
     },
-    "misconception": "Color, size, pose, or unequal-looking partition boundaries may distract from the defining shape attribute or equal-share requirement.",
-    "support_note": "Dynamic grids now support checked equal-share partitions of rectangles and circle sectors into halves, thirds, or fourths, with learner-selected dimensions and color counts. Arbitrary curved boundaries, off-center partitions, and other freeform equal-area regions remain unsupported."
+    "misconception": "The number or color of pieces alone does not establish equal shares. Check the amount covered by each piece using the same whole.",
+    "support_note": "Discovery is a reflection prompt, not a graded response. Dynamic grids support checked equal-share partitions of rectangles and circle sectors into halves, thirds, or fourths, with learner-selected dimensions and color counts. Arbitrary curved boundaries, off-center partitions, and other freeform equal-area regions remain unsupported."
   },
   {
     "id": "ENRICH.K",

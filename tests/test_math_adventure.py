@@ -4,6 +4,7 @@ import re
 import sys
 import unittest
 from fractions import Fraction
+from unittest.mock import patch
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -87,6 +88,40 @@ class CurriculumStandardsTests(unittest.TestCase):
             examples[shape] = question.answer
         self.assertEqual(set(examples.values()), {"flat", "solid"})
         self.assertEqual(set(examples), solids | {"circle", "triangle", "square", "rectangle", "hexagon"})
+
+    def test_grade_two_parity_practice_uses_groups_within_twenty(self):
+        seen = set()
+        for seed in range(300):
+            question = ma.generate_question(2, random.Random(seed), skill="Odd and Even")
+            kind, item, count = question.visual
+            self.assertEqual((kind, item), ("count", "apple"))
+            self.assertIn(count, range(1, 21))
+            self.assertEqual(question.answer, "odd" if count % 2 else "even")
+            self.assertIn(f"{count // 2} pair", question.explanation)
+            self.assertIn("one is left" if count % 2 else "none is left", question.explanation)
+            seen.add(count)
+        self.assertEqual(seen, set(range(1, 21)))
+
+    def test_grade_two_ten_hundred_changes_cover_boundary_and_regrouping(self):
+        for start in (100, 101, 109, 190, 199, 200, 899, 900):
+            for change in (10, 100):
+                for direction in ("more", "less"):
+                    with self.subTest(start=start, change=change, direction=direction):
+                        rng = random.Random(3)
+                        with patch.object(rng, "randint", return_value=start) as randint, \
+                             patch.object(rng, "choice", side_effect=[change, direction]):
+                            question = ma.generate_question(2, rng, "Ten or Hundred Change")
+                        randint.assert_called_once_with(100, 900)
+                        answer = start + (change if direction == "more" else -change)
+                        self.assertEqual(question.answer, str(answer))
+                        self.assertEqual(sum(ma.answers_match(c, question.answer) for c in question.choices), 1)
+                        self.assertEqual(len(set(question.choices)), 4)
+                        self.assertNotIn("Change only the chosen place", question.hint)
+                        if change == 10 and start // 100 != answer // 100:
+                            self.assertIn("ten tens", question.explanation.lower())
+                            self.assertIn("hundred", question.hint)
+                        if change == 100:
+                            self.assertIn("tens and ones stay the same", question.hint)
 
     def test_grade_five_place_values_vary_and_are_mathematically_correct(self):
         units = {"thousands": 1000, "hundreds": 100, "tens": 10, "ones": 1,
@@ -210,7 +245,10 @@ class AnswerMatchingTests(unittest.TestCase):
 
 class SessionTests(unittest.TestCase):
     def test_station_route_changes_cargo_only_after_correct_answers(self):
-        for route, first, second in (("bakery", "bakery", "library"), ("library", "library", "bakery")):
+        route_keys = {}
+        for route, first, second, cargoes, deliveries in (
+                ("bakery", "bakery", "library", (44, 25, 38, 20, 30, 0), (19, 18)),
+                ("library", "library", "bakery", (44, 26, 39, 20, 30, 0), (18, 19))):
             with self.subTest(route=route):
                 s = ma.MathSession(grade=2, seed=3, mission_route=route)
                 self.assertIn(f"{first} first", s.story_line)
@@ -223,22 +261,35 @@ class SessionTests(unittest.TestCase):
                 s.next_question()
                 self.assertEqual(s.question.mathematical_key, original_key)
                 self.assertTrue(s.assisted)
-                for index, cargo in enumerate((44, 25, 38, 20, 30, 0)):
+                route_keys[route] = []
+                for index, cargo in enumerate(cargoes):
+                    route_keys[route].append(s.question.mathematical_key)
+                    if index in (1, 3):
+                        stop, amount = (first, deliveries[0]) if index == 1 else (second, deliveries[1])
+                        self.assertIn(f"Deliver {amount} to the {stop}", s.question.prompt)
+                        self.assertEqual(int(s.question.answer), cargo)
                     self.assertEqual(s.submit(s.question.answer), "correct")
                     self.assertEqual((s.mission.cargo, s.story_progress), (cargo, index + 1))
+                    if index == 0:
+                        self.assertEqual((s.last_stars, s.chapter_first_try), (ma.STARS_SECOND_TRY, 0))
                     if index == 1:
-                        self.assertIn(first, s.story_line)
+                        self.assertIn(f"{first} receives {deliveries[0]}", s.story_line)
                     if index == 3:
-                        self.assertIn(second, s.story_line)
+                        self.assertIn(f"{second} receives {deliveries[1]}", s.story_line)
                     if index < 5:
                         s.next_question()
                 self.assertTrue(s.chapter_complete)
+                self.assertEqual((s.chapter_first_try, s.chapter_stars), (5, 5 * ma.STARS_FIRST_TRY + ma.STARS_SECOND_TRY))
                 progress = s.learner.progress("2:One-Step Word Problems")
                 self.assertEqual((progress.questions, progress.first_correct, progress.independent_correct), (7, 6, 5))
                 self.assertTrue(progress.recent[1].assisted)
                 self.assertFalse(any(item.retention for item in progress.recent))
                 s.start_next_chapter()
                 self.assertEqual((s.mission.cargo, s.story_progress), (28, 0))
+        for index in (0, 4, 5):
+            self.assertEqual(route_keys["bakery"][index], route_keys["library"][index])
+        for index in (1, 2, 3):
+            self.assertNotEqual(route_keys["bakery"][index], route_keys["library"][index])
 
     def test_station_mission_rejects_invalid_routes_and_other_grades(self):
         for kwargs in ({"grade": 2, "mission_route": "unknown"},
@@ -246,6 +297,127 @@ class SessionTests(unittest.TestCase):
                        {"grade": 2, "mission_route": "bakery", "location_id": "2:1"}):
             with self.subTest(kwargs=kwargs), self.assertRaises(ValueError):
                 ma.MathSession(**kwargs)
+
+    def test_station_load_choices_change_cargo_and_survive_checkpoints(self):
+        for route, load, cargoes in (
+                ("bakery", 12, (40, 21, 34, 16, 30, 0)),
+                ("library", 12, (40, 22, 35, 16, 30, 0)),
+                ("bakery", 16, (44, 25, 38, 20, 30, 0)),
+                ("library", 16, (44, 26, 39, 20, 30, 0))):
+            with self.subTest(route=route, load=load):
+                s = ma.MathSession(grade=2, seed=3, mission_route=route, mission_load=load)
+                self.assertEqual(s.question.answer, str(28 + load))
+                for index, cargo in enumerate(cargoes):
+                    wrong = wrong_choice(s)
+                    self.assertEqual(s.submit(wrong), "retry")
+                    checkpoint = s.station_checkpoint()
+                    s = ma.MathSession.resume_station(checkpoint, s.learner)
+                    self.assertEqual(s.mission.initial_load, load)
+                    if index == 4:
+                        self.assertEqual(int(s.question.answer), 14 if load == 12 else 10)
+                    self.assertEqual(s.submit(s.question.answer), "correct")
+                    self.assertEqual(s.mission.cargo, cargo)
+                    s = ma.MathSession.resume_station(s.station_checkpoint(), s.learner) if index < 5 else s
+                    if index < 5:
+                        s.next_question()
+                self.assertTrue(s.chapter_complete)
+                s.start_next_chapter()
+                self.assertEqual(s.mission.initial_load, load)
+
+    def test_station_load_rejects_invalid_values_and_legacy_checkpoint_defaults(self):
+        for load in (True, False, 13, 0, "12", 12.0, None):
+            with self.subTest(load=load), self.assertRaises(ValueError):
+                ma.MathSession(grade=2, mission_route="bakery", mission_load=load)
+        s = ma.MathSession(grade=2, seed=3, mission_route="bakery")
+        for solved in (False, True):
+            if solved:
+                s.submit(s.question.answer)
+            old = s.station_checkpoint()
+            old["version"] = 1
+            del old["initial_load"]
+            restored = ma.MathSession.resume_station(old, s.learner)
+            self.assertEqual(restored.mission.initial_load, 16)
+            self.assertEqual(restored.mission.cargo, 44 if solved else 28)
+            self.assertEqual(restored.solved, solved)
+
+    def test_station_hint_without_reveal_keeps_first_try_star_rules(self):
+        s = ma.MathSession(grade=2, seed=3, mission_route="bakery")
+        s.use_hint(kind="hint_requested")
+        self.assertEqual(s.submit(s.question.answer), "correct")
+        self.assertEqual((s.last_stars, s.chapter_first_try), (ma.STARS_FIRST_TRY, 1))
+        self.assertTrue(s.learner.progress("2:One-Step Word Problems").recent[-1].assisted)
+
+    def test_station_checkpoint_preserves_partial_attempt_and_solved_step(self):
+        s = ma.MathSession(grade=2, seed=3, mission_route="library")
+        s.use_hint(kind="hint_requested")
+        wrong = next(choice for choice in s.question.choices if not ma.answers_match(choice, s.question.answer))
+        self.assertEqual(s.submit(wrong), "retry")
+        original_id = s.question_id
+        activities = len(s.learner.progress("2:One-Step Word Problems").activities)
+        restored = ma.MathSession.resume_station(s.station_checkpoint(), s.learner)
+        self.assertEqual((restored.question_id, restored.mission.cargo, restored.tries_left),
+                         (original_id, 28, 1))
+        self.assertTrue(restored.assisted)
+        self.assertIn(wrong, restored.wrong_choices)
+        self.assertEqual(len(restored.learner.progress("2:One-Step Word Problems").activities), activities)
+        self.assertEqual(restored.submit(restored.question.answer), "correct")
+        self.assertEqual((restored.mission.cargo, restored.last_stars), (44, ma.STARS_SECOND_TRY))
+        solved = ma.MathSession.resume_station(restored.station_checkpoint(), restored.learner)
+        self.assertTrue(solved.solved)
+        self.assertEqual(solved.submit(solved.question.answer), "ignored")
+        solved.next_question()
+        self.assertIn("Deliver 18 to the library", solved.question.prompt)
+        self.assertEqual(solved.mission.cargo, 44)
+
+    def test_station_checkpoint_restores_revealed_step_as_assisted(self):
+        s = ma.MathSession(grade=2, seed=3, mission_route="bakery", mission_load=12)
+        wrong = [choice for choice in s.question.choices if not ma.answers_match(choice, s.question.answer)]
+        for choice in wrong[:2]:
+            s.submit(choice)
+        restored = ma.MathSession.resume_station(s.station_checkpoint(), s.learner)
+        self.assertTrue(restored.revealed)
+        self.assertEqual(restored.mission.cargo, 28)
+        restored.next_question()
+        self.assertTrue(restored.assisted and restored.mission_answer_exposed)
+        self.assertEqual(restored.submit(restored.question.answer), "correct")
+        self.assertEqual((restored.last_stars, restored.chapter_first_try), (ma.STARS_SECOND_TRY, 0))
+
+    def test_station_old_retry_does_not_invent_first_attempt_evidence(self):
+        from learning import HISTORY_LIMIT, RECENT_LIMIT
+
+        for intervening in (RECENT_LIMIT, RECENT_LIMIT + HISTORY_LIMIT):
+            for reveal in (False, True):
+                with self.subTest(intervening=intervening, reveal=reveal):
+                    session = ma.MathSession(grade=2, seed=3, mission_route="bakery")
+                    question = session.question
+                    wrong = [c for c in question.choices if not ma.answers_match(c, question.answer)]
+                    session.submit(wrong[0])
+                    checkpoint = session.station_checkpoint()
+                    key = ma.skill_key(2, question.skill)
+                    for index in range(intervening):
+                        session.learner.record(
+                            key, f"intervening-{index}", timestamp=1000 + index,
+                            prompt=question.prompt, solution=question.answer, explanation=question.explanation,
+                            difficulty=question.difficulty, representation=question.representation,
+                            structure=question.structure, fingerprint=question.fingerprint,
+                            mathematical_key=question.mathematical_key, assisted=True, retention=False,
+                            answer=question.answer, correct=True, seconds=1, finished=True)
+                    progress = session.learner.progress(key)
+                    self.assertEqual(any(e.question_id == session.question_id for e in progress.history),
+                                     intervening == RECENT_LIMIT)
+                    counts = (progress.attempts, progress.first_correct, progress.independent_correct)
+                    restored = ma.MathSession.resume_station(checkpoint, session.learner)
+                    self.assertTrue(restored.mission_evidence_unavailable)
+                    self.assertEqual(restored.question_id, session.question_id)
+                    self.assertEqual(restored.submit(wrong[1] if reveal else question.answer),
+                                     "reveal" if reveal else "correct")
+                    self.assertEqual((progress.attempts, progress.first_correct, progress.independent_correct), counts)
+                    if reveal:
+                        restored = ma.MathSession.resume_station(restored.station_checkpoint(), session.learner)
+                        restored.next_question()
+                        self.assertTrue(restored.mission_answer_exposed)
+                        self.assertEqual(restored.submit(restored.question.answer), "correct")
+                    self.assertEqual((restored.last_stars, restored.chapter_first_try), (ma.STARS_SECOND_TRY, 0))
 
     def test_first_try_earns_three_stars_and_advances_story(self):
         s = ma.MathSession(grade=2, seed=1)

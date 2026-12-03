@@ -16,7 +16,7 @@ from curriculum.assessments import BINDINGS, binding_for
 from curriculum.authored_validation import Check, validate_authored
 from curriculum.course import COURSE_FILES, TASK_STAGES, CourseLesson, Response, Task, check, load_course
 from curriculum.quality import Report, run_quality, validate_lessons, witness, witness_is_constructible
-from course_progress import CourseProgress
+from course_progress import CourseProgress, instruction_fingerprint, task_fingerprint
 
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -2758,10 +2758,62 @@ class QualityTests(unittest.TestCase):
         pairs = lessons["2.OA.C.3"].retention
         self.assertFalse(self.require_check(replace(pairs, columns=6)).valid)
         self.assertIsNone(validate_authored(replace(pairs, prompt=pairs.prompt.replace("nine", "ten"))))
+        for empty_y in range(pairs.rows):
+            for empty_x in range(pairs.columns):
+                cells = {(x, y): 1 for y in range(pairs.rows) for x in range(pairs.columns)
+                         if (x, y) != (empty_x, empty_y)}
+                self.assertTrue(check(pairs, Response(cells=cells)))
+                self.assertEqual(sum(sum((x, y) in cells for y in range(pairs.rows)) == 2
+                                     for x in range(pairs.columns)), 4)
         lanterns = lessons["ENRICH.K"].guided
         self.assertIsNone(validate_authored(replace(lanterns, prompt=lanterns.prompt.replace("six blue", "five blue"))))
         tens = lessons["1.NBT.B.2c"].independent
         self.assertFalse(self.require_check(replace(tens, rows=9)).valid)
+
+    def test_pairing_instruction_revision_preserves_assessment_evidence(self) -> None:
+        lesson = next(item for item in self.lessons if item.id == "2.OA.C.3")
+        previous = replace(
+            lesson,
+            discover="At the adventure supply station, a puzzle asks you to test odd and even by pairing. Explore a small case first, then look for the rule that makes the next case work.",
+            teaching=("Represent the story or array before calculating; keep each step or row visible.",
+                      "Use equal groups, inverse operations, or a mental strategy appropriate to the numbers.",
+                      "Check the result by rebuilding the total or verifying that no object is left unpaired when testing evenness."),
+            worked="Pair 16 counters into eight pairs, so 16 is even and 16=8+8.",
+            misconception="A missing part may occur before, inside, or after an operation; identify which amount is unknown instead of assuming it is always the total.")
+        progress = CourseProgress()
+        for stage in ("discover", "teaching", "worked"):
+            self.assertNotEqual(instruction_fingerprint(previous, stage), instruction_fingerprint(lesson, stage))
+        for index, stage in enumerate(TASK_STAGES):
+            self.assertEqual(task_fingerprint(previous, stage), task_fingerprint(lesson, stage))
+            progress.record(previous, stage, True, witness(previous.task(stage)), now=1000 + index)
+        restored = CourseProgress.from_data(progress.to_data())
+        for stage in TASK_STAGES:
+            self.assertTrue(restored.evidence(lesson, stage).last_correct)
+
+    def test_equal_shares_instruction_revision_preserves_assessment_evidence(self) -> None:
+        lesson = next(item for item in self.lessons if item.id == "2.G.A.3")
+        previous = replace(
+            lesson,
+            discover="At the shape studio, a puzzle asks you to partition wholes into halves, thirds, and fourths. Explore a small case first, then look for the rule that makes the next case work.",
+            teaching=("Use defining attributes such as sides, angles, faces, or equal shares to classify the figure.",
+                      "Organize a rectangle into equal square rows and columns, or partition a whole into the requested equal parts.",
+                      "Count rows, squares, or shares and recombine them to verify the whole."),
+            worked="Three equal shares of one whole are thirds; three thirds reassemble the whole.",
+            misconception="Color, size, pose, or unequal-looking partition boundaries may distract from the defining shape attribute or equal-share requirement.")
+        progress = CourseProgress()
+        for index, stage in enumerate(("discover", "teaching", "worked")):
+            progress.viewed(previous, stage, now=1000 + index)
+            self.assertNotEqual(progress.activities[-1].content_id, instruction_fingerprint(lesson, stage))
+        for index, stage in enumerate(TASK_STAGES):
+            task = previous.task(stage)
+            self.assertEqual(task_fingerprint(previous, stage), task_fingerprint(lesson, stage))
+            self.assertTrue(check(task, witness(task)))
+            progress.record(previous, stage, True, witness(task), now=1010 + index)
+        restored = CourseProgress.from_data(progress.to_data())
+        for stage in TASK_STAGES:
+            self.assertTrue(restored.evidence(lesson, stage).last_correct)
+        restored.viewed(lesson, "teaching", now=1020)
+        self.assertEqual(restored.activities[-1].content_id, instruction_fingerprint(lesson, "teaching"))
 
     def test_paired_sequence_plots_accept_any_order_and_invalidate_old_evidence(self) -> None:
         lessons = {lesson.id: lesson for lesson in self.lessons}

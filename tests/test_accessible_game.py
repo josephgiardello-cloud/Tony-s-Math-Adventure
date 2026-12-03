@@ -22,7 +22,7 @@ from curriculum.assessments import BINDINGS
 from curriculum.course import Response, TASK_STAGES
 from curriculum.quality import witness
 from diagnostics import ARRAY_LESSON, ARRAY_SIGNAL, ARRAY_SKILL
-from learning import CATALOG
+from learning import CATALOG, Selection
 from learning_graph import learning_graph
 from manipulatives import BaseTenSpec, FractionStrip, FractionStripSpec
 import math_adventure as ma
@@ -108,6 +108,36 @@ class BrowserLearningTests(unittest.TestCase):
             fields.setdefault("workspace",[self.game.workspace.token])
         return self.game.action(fields)
 
+    def test_browser_settings_preserve_desktop_voice_choice(self):
+        self.game.saved["accessibility"]["desktop_online_voice"] = True
+        self.game.settings = replace(self.game.settings, desktop_online_voice=True)
+        self.action("settings", text_scale=1, high_contrast="", reduce_motion="", simple_layout="",
+                    readable_font="", captions_enabled="on", narration_enabled="", speech_volume=1, speech_rate=1)
+        restored = BrowserGame(self.path)
+        self.assertTrue(restored.settings.desktop_online_voice)
+        self.assertFalse(restored.settings.narration_enabled)
+
+    def test_fraction_number_line_fresh_form_survives_restart(self):
+        lesson = self.game.lessons["3.NF.A.2b"]
+        workspace = self.game.open_course(lesson.id, "independent")
+        form = workspace.assessment
+        assert form is not None
+        self.assertIn("number line", render_page(self.game, "/lesson",
+                                                 {"id": [lesson.id], "stage": ["independent"]}))
+        self.game = BrowserGame(self.path)
+        workspace = self.game.open_course(lesson.id, "independent")
+        self.assertEqual(workspace.assessment, form)
+        self.action("course_add", new_position=str(workspace.task.values[0]))
+        self.game.action(dict(fields_for(workspace.task, witness(workspace.task)),
+                              action=["course_check"], workspace=[workspace.token]))
+        restored = BrowserGame(self.path)
+        record = restored.course.evidence(lesson, "independent")
+        assert record is not None
+        self.assertTrue(record.last_correct and record.last_first_unaided)
+        next_form = restored.open_course(lesson.id, "application").assessment
+        assert next_form is not None
+        self.assertNotEqual(form.mathematical_key, next_form.mathematical_key)
+
     def test_foundational_recommendation_continues_pages_after_restart(self):
         lesson = self.game.lessons["2.NBT.B.7"]
         now = time.time() - 10
@@ -158,6 +188,33 @@ class BrowserLearningTests(unittest.TestCase):
             self.game.story = ma.MathSession(grade=0, seed=2, location_id=location)
             self.assertIn(f"Chapter progress: 0 of {length}.", story(self.game))
 
+    def test_two_step_story_answer_is_saved_as_story_evidence(self):
+        key = "2:Two-Step Word Problems"
+        self.game.story = ma.MathSession(
+            grade=2, seed=7, learner=self.game.learner,
+            selector=lambda grade, rng, now, recent: Selection(CATALOG[key], "Two-step practice"))
+        session = self.game.story
+        self.assertIn(math_markup(session.question.prompt), story(self.game))
+        self.action("story_answer", question=session.question_id, answer=session.question.answer)
+        restored = BrowserGame(self.path)
+        progress = restored.learner.progress(key)
+        self.assertEqual((session.story_progress, progress.questions), (1, 1))
+        self.assertEqual(progress.recent[0].mathematical_key, session.question.mathematical_key)
+
+    def test_parity_story_picture_and_answer_are_accessible_and_saved(self):
+        key = "2:Odd and Even"
+        self.game.story = ma.MathSession(
+            grade=2, seed=3, learner=self.game.learner,
+            selector=lambda grade, rng, now, recent: Selection(CATALOG[key], "Pairing practice"))
+        session = self.game.story
+        question = session.question
+        page = story(self.game)
+        self.assertIn(describe_visual(question.visual), page)
+        self.assertIn(math_markup(question.prompt), page)
+        self.action("story_answer", question=session.question_id, answer=question.answer)
+        restored = BrowserGame(self.path)
+        self.assertEqual(restored.learner.progress(key).questions, 1)
+
     def test_station_mission_uses_route_and_keeps_cargo_after_a_miss(self):
         self.action("story_start", grade=2, mission_route="library")
         session = self.game.story
@@ -173,7 +230,7 @@ class BrowserLearningTests(unittest.TestCase):
         self.action("story_answer", question=session.question_id, answer=session.question.answer)
         self.assertIn("44 packages", story(self.game))
         self.action("story_next", question=session.question_id)
-        self.assertIn("Deliver 19 to the library", story(self.game))
+        self.assertIn("Deliver 18 to the library", story(self.game))
         restored = BrowserGame(self.path)
         self.assertEqual(restored.learner.progress("2:One-Step Word Problems").questions, 1)
         for index in range(1, 6):
@@ -183,6 +240,27 @@ class BrowserLearningTests(unittest.TestCase):
         self.assertTrue(session.chapter_complete)
         self.assertNotIn(session.world["id"], self.game.saved["worlds"])
         self.assertGreater(self.game.saved["stars"], 0)
+
+    def test_station_load_choice_is_validated_and_resume_uses_saved_branch(self):
+        self.action("story_start", grade=2, mission_route="library", mission_load=12)
+        library = self.game.saved["station_missions"]["library"]
+        self.action("story_start", grade=2, mission_route="bakery", mission_load=12)
+        session = self.game.story
+        self.assertIn("loads 12 more", session.question.prompt)
+        for invalid in ("13", "true", "", "99"):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                self.action("story_start", grade=2, mission_route="bakery", mission_load=invalid)
+            self.assertEqual(self.game.saved["station_missions"]["bakery"]["question_id"], session.question_id)
+        self.action("story_answer", question=session.question_id, answer=session.question.answer)
+        stars = self.game.saved["stars"]
+        self.game = BrowserGame(self.path)
+        self.action("station_resume", mission_route="bakery", mission_load=16)
+        self.assertEqual((self.game.story.mission.initial_load, self.game.story.mission.cargo), (12, 40))
+        self.assertEqual(self.game.saved["stars"], stars)
+        self.assertEqual(self.game.saved["station_missions"]["library"], library)
+        self.action("story_start", grade=2, mission_route="bakery", mission_load=16)
+        self.assertEqual(self.game.saved["station_missions"]["bakery"]["initial_load"], 16)
+        self.assertEqual(self.game.saved["station_missions"]["library"], library)
 
     def test_station_revealed_step_remains_assisted_after_restart(self):
         self.action("story_start", grade=2, mission_route="bakery")
@@ -198,6 +276,92 @@ class BrowserLearningTests(unittest.TestCase):
         self.action("story_start", grade=2, mission_route="bakery")
         self.assertTrue(self.game.story.assisted)
         self.assertIn("counts as assisted practice", story(self.game))
+        self.assertIn("earns one star, not first-try credit", story(self.game))
+        session = self.game.story
+        self.action("story_answer", question=session.question_id, answer=session.question.answer)
+        self.assertEqual((session.last_stars, session.chapter_first_try), (ma.STARS_SECOND_TRY, 0))
+        restored = BrowserGame(self.path)
+        self.assertEqual(restored.saved["stars"], ma.STARS_SECOND_TRY)
+
+    def test_station_route_checkpoints_resume_and_preserve_attempts(self):
+        self.action("story_start", grade=2, mission_route="bakery")
+        session = self.game.story
+        self.action("story_hint", question=session.question_id)
+        wrong = next(choice for choice in session.question.choices
+                     if not ma.answers_match(choice, session.question.answer))
+        self.action("story_answer", question=session.question_id, answer=wrong)
+        question_id = session.question_id
+        self.action("story_start", grade=2, mission_route="library")
+        self.action("story_answer", question=self.game.story.question_id, answer=self.game.story.question.answer)
+        self.game = BrowserGame(self.path)
+        self.assertEqual(set(self.game.saved["station_missions"]), {"bakery", "library"})
+        self.action("station_resume", mission_route="bakery")
+        session = self.game.story
+        self.assertEqual((session.question_id, session.tries_left, session.mission.cargo), (question_id, 1, 28))
+        self.assertTrue(session.assisted)
+        self.assertIn(wrong, session.wrong_choices)
+        self.action("story_answer", question=session.question_id, answer=session.question.answer)
+        saved_stars = self.game.saved["stars"]
+        self.game = BrowserGame(self.path)
+        self.action("station_resume", mission_route="bakery")
+        self.assertTrue(self.game.story.solved)
+        self.assertEqual(self.game.story.mission.cargo, 44)
+        with self.assertRaisesRegex(ValueError, "already checked"):
+            self.action("story_answer", question=self.game.story.question_id, answer=self.game.story.question.answer)
+        self.assertEqual(self.game.saved["stars"], saved_stars)
+        self.action("story_next", question=self.game.story.question_id)
+        self.game = BrowserGame(self.path)
+        self.action("station_resume", mission_route="bakery")
+        self.assertIn("Deliver 19 to the bakery", self.game.story.question.prompt)
+        self.action("station_resume", mission_route="library")
+        self.assertTrue(self.game.story.solved)
+        self.assertEqual(self.game.story.mission.cargo, 44)
+
+    def test_station_restart_completion_and_profiles_keep_route_slots_separate(self):
+        self.action("story_start", grade=2, mission_route="library")
+        library_id = self.game.story.question_id
+        self.action("story_start", grade=2, mission_route="bakery")
+        self.action("story_answer", question=self.game.story.question_id, answer=self.game.story.question.answer)
+        old_bakery = self.game.story.question_id
+        self.action("story_start", grade=2, mission_route="bakery")
+        self.assertNotEqual(self.game.story.question_id, old_bakery)
+        self.assertEqual(self.game.saved["station_missions"]["library"]["question_id"], library_id)
+        for step in range(6):
+            session = self.game.story
+            self.action("story_answer", question=session.question_id, answer=session.question.answer)
+            if step < 5:
+                self.action("story_next", question=session.question_id)
+        stars = self.game.saved["stars"]
+        self.assertEqual(set(self.game.saved["station_missions"]), {"library"})
+        self.game = BrowserGame(self.path)
+        self.assertEqual(self.game.saved["stars"], stars)
+        self.assertEqual(set(self.game.saved["station_missions"]), {"library"})
+        identifier = self.game.classroom.create("Learner A")
+        self.game.select_profile(identifier)
+        self.assertEqual(self.game.saved["station_missions"], {})
+        self.action("story_start", grade=2, mission_route="bakery")
+        self.game.select_profile("default")
+        self.assertEqual(set(self.game.saved["station_missions"]), {"library"})
+        self.game.select_profile(identifier)
+        self.assertEqual(set(self.game.saved["station_missions"]), {"bakery"})
+
+    def test_station_save_failure_and_conflict_do_not_split_checkpoint_and_evidence(self):
+        self.action("story_start", grade=2, mission_route="bakery", mission_load=12)
+        session = self.game.story
+        with patch.object(self.game.store, "write", side_effect=SaveError("simulated failure")):
+            self.action("story_answer", question=session.question_id, answer=session.question.answer)
+        self.assertTrue(self.game.persistence_failed)
+        disk = BrowserGame(self.path)
+        self.assertEqual(disk.saved["stars"], 0)
+        self.assertEqual(disk.saved["station_missions"]["bakery"]["result"], "active")
+        self.assertEqual(disk.saved["station_missions"]["bakery"]["initial_load"], 12)
+        self.assertEqual(disk.learner.progress(ma.skill_key(2, session.question.skill)).attempts, 0)
+        stale = BrowserGame(self.path)
+        disk.action({"action": ["story_start"], "grade": ["2"], "mission_route": ["library"]})
+        stale.action({"action": ["station_resume"], "mission_route": ["bakery"]})
+        self.assertTrue(stale.persistence_failed)
+        self.assertIn("NOT saved", stale.notice)
+        self.assertEqual(set(BrowserGame(self.path).saved["station_missions"]), {"bakery", "library"})
 
     def test_story_hint_before_answer_is_saved_as_help_not_an_attempt(self):
         self.game.start_story(1)
@@ -513,6 +677,20 @@ class BrowserLearningTests(unittest.TestCase):
                               action=["course_check"], workspace=[model.token]))
         self.assertTrue(model.solved)
 
+    def test_fresh_parity_checks_and_model_use_browser_grader(self):
+        seen = set()
+        for stage in ("independent", "application", "retention"):
+            ws = self.game.open_course("2.OA.C.3", stage)
+            assert ws.assessment is not None
+            self.assertNotIn(ws.assessment.mathematical_key, seen)
+            seen.add(ws.assessment.mathematical_key)
+            self.game.action(dict(fields_for(ws.task, witness(ws.task)),
+                                  action=["course_check"], workspace=[ws.token]))
+            self.assertTrue(ws.solved)
+        restored = BrowserGame(self.path)
+        self.assertEqual(len([s for s in restored.course.forms.values()
+                              if s.lesson_id == "2.OA.C.3" and s.family == "parity_pairs"]), 3)
+
     def test_grade_three_place_value_fresh_application_and_retention(self):
         seen = set()
         for stage in ("independent", "application", "retention"):
@@ -801,6 +979,24 @@ class BrowserLearningTests(unittest.TestCase):
             self.game.action(dict(fields_for(ws.task, witness(ws.task)),
                                   action=["course_check"], workspace=[ws.token]))
             self.assertTrue(ws.solved)
+
+    def test_fresh_whole_fractions_grade_across_browser_stages(self):
+        seen = set()
+        for stage in ("independent", "application", "retention"):
+            ws = self.game.open_course("3.NF.A.3c", stage)
+            assert ws.assessment is not None
+            self.assertNotIn(ws.assessment.mathematical_key, seen)
+            seen.add(ws.assessment.mathematical_key)
+            if stage == "application":
+                self.assertEqual(ws.task.kind, "number_line")
+                self.assertIn("number line", response_controls(ws).lower())
+                self.game.action({"action": ["course_add"], "workspace": [ws.token],
+                                  "new_position": [str(witness(ws.task).positions[0])]})
+            self.game.action(dict(fields_for(ws.task, witness(ws.task)),
+                                  action=["course_check"], workspace=[ws.token]))
+            self.assertTrue(ws.solved, (stage, ws.task, self.game.message))
+        restored = BrowserGame(self.path)
+        self.assertTrue(restored.course.evidence(ws.lesson, "application").last_correct)
 
     def test_fresh_counting_collections_and_constructions_grade_in_browser(self):
         seen = set()

@@ -128,11 +128,28 @@ def render_page(game: BrowserGame, path: str, fields: Fields) -> str:
 
 def home(game: BrowserGame) -> str:
     cards: list[str] = []
+    missions = game.saved.get("station_missions", {})
+    if not isinstance(missions, dict):
+        raise ValueError("Invalid Station Delivery checkpoints")
     for w in ma.WORLDS:
-        mission = ('<p>Station Delivery: choose which stop comes first. Your calculations change the train load.</p>'
-                   + form(game, "story_start", "Station Delivery: bakery first", grade=2, mission_route="bakery")
-                   + form(game, "story_start", "Station Delivery: library first", grade=2, mission_route="library")
-                   if w["grade"] == 2 else "")
+        mission = ""
+        if w["grade"] == 2:
+            mission = ('<p>Station Delivery: the train starts with 28 packages. Choose how many more to load; '
+                       'your choice changes the cargo and the later festival pickup. The bakery needs 19 packages '
+                       'and the library needs 18. Each route has its own saved mission; restarting replaces only that route.</p>')
+            for route in ("bakery", "library"):
+                if route in missions:
+                    mission += form(game, "station_resume", f"Resume Station Delivery: {route} first", mission_route=route)
+                label = (f"Restart Station Delivery: {route} first" if route in missions
+                         else f"Station Delivery: {route} first")
+                load_id = f"station-load-{route}"
+                mission += ('<form method="post" action="/action">'
+                            + hidden("profile_context", game.profile_context) + hidden("grade", 2)
+                            + hidden("mission_route", route)
+                            + f'<label for="{load_id}">Starting load for {route} first</label>'
+                            + f'<select id="{load_id}" name="mission_load">'
+                              '<option value="16">Load 16 packages</option><option value="12">Load 12 packages</option></select>'
+                            + button(label, "story_start") + '</form>')
         cards.append(f'<section class="world"><img class="world-art" src="/world/{w["id"]}.jpg" alt="" width="480" height="270">'
                      f'<div><h2>{grade_name(w["grade"])}: {e(w["name"])}</h2><p>{e(w["tagline"])}</p>'
                      + form(game,"story_start",f'Start {grade_name(w["grade"])} story',grade=w["grade"])
@@ -479,8 +496,12 @@ def story(game: BrowserGame) -> str:
     selection = ("This mission practices Grade 2 one-step word problems; it does not select skills adaptively."
                  if s.mission is not None else "Skills are chosen from your story and Academy evidence.")
     out+=f'<p>Chapter progress: {s.story_progress} of {s.chapter_length}. {selection}</p>'
-    if s.mission_answer_exposed and not s.solved:
-        out+='<p>This step counts as assisted practice because its answer was explained earlier.</p>'
+    if s.mission_evidence_unavailable and not s.solved:
+        out+='<p>Your earlier attempt is no longer available for a retry record. You can finish this step, but this response will not count as learning evidence.</p>'
+    elif s.mission_answer_exposed and not s.solved:
+        out+='<p>This step counts as assisted practice because its answer was explained earlier. A correct retry earns one star, not first-try credit.</p>'
+    elif s.mission is not None and s.assisted and not s.solved:
+        out+='<p>This step counts as assisted practice because help or an earlier saved attempt was used.</p>'
     out+=f'<p>Skill: {e(q.skill)}. Standard: {e(q.standard)}. Authored difficulty: {q.difficulty}.</p>'
     out+=f'<p>Practice selection: {e(s.selection_reason)}.</p>'
     if s.chapter_complete:

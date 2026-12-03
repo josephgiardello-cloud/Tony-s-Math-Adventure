@@ -109,6 +109,37 @@ async function main() {
     await page.locator("#entry0").fill(a > b ? "more" : a < b ? "fewer" : "equal");
     await activate(page.getByRole("button", { name: "Check my response", exact: true }));
     assert.match(await page.locator("#feedback").textContent(), /Correct\./);
+    const equalSharesUrl = new URL("/lesson?id=2.G.A.3&stage=teaching", config.base);
+    equalSharesUrl.searchParams.set("profile_context", activeContext);
+    await page.goto(equalSharesUrl.href);
+    await audit("equal-shares explanation at 200 percent");
+    await noOverflow("equal-shares explanation");
+    assert.match(await page.locator("#activity").textContent(), /different shapes.*same amount/i);
+    const parityUrl = new URL("/lesson?id=2.OA.C.3&stage=retention&authored=0", config.base);
+    parityUrl.searchParams.set("profile_context", activeContext);
+    await page.goto(parityUrl.href);
+    await audit("fresh parity construction at 200 percent");
+    await noOverflow("fresh parity construction");
+    const parityCount = (await page.locator("#activity").textContent()).match(/Paint (\d+) BLUE counters/);
+    assert.ok(parityCount);
+    const parityCells = page.locator('select[id^="cell"]');
+    for (let i = 0; i < Number(parityCount[1]); i++) await parityCells.nth(i).selectOption("1");
+    await activate(page.getByRole("button", { name: "Check my response", exact: true }));
+    assert.match(await page.locator("#feedback").textContent(), /Correct\./);
+    const wholeFractionUrl = new URL("/lesson?id=3.NF.A.3c&stage=application&authored=0", config.base);
+    wholeFractionUrl.searchParams.set("profile_context", activeContext);
+    await page.goto(wholeFractionUrl.href);
+    await audit("whole-fraction number line at 200 percent");
+    await noOverflow("whole-fraction number line");
+    const fractionalLength = await page.locator(".question math").getAttribute("aria-label");
+    const parts = fractionalLength.match(/^(\d+) over (\d+)$/);
+    assert(parts, "the trail length must have an accessible fraction");
+    const wholeLength = Number(parts[1]) / Number(parts[2]);
+    assert(Number.isInteger(wholeLength));
+    await page.getByLabel("New marker position", { exact: true }).fill(String(wholeLength));
+    await activate(page.getByRole("button", { name: "Add marker", exact: true }));
+    await activate(page.getByRole("button", { name: "Check my response", exact: true }));
+    assert.match(await page.locator("#feedback").textContent(), /Correct\./);
     const numeralsUrl = new URL("/lesson?id=K.CC.C.7&stage=independent&authored=0", config.base);
     numeralsUrl.searchParams.set("profile_context", activeContext);
     await page.goto(numeralsUrl.href);
@@ -347,6 +378,20 @@ async function main() {
       await noOverflow(sample.kind);
       await page.setViewportSize({ width: 1280, height: 900 });
     }
+    const fractionLocation = new URL("/lesson?id=3.NF.A.2b&stage=independent", config.base);
+    fractionLocation.searchParams.set("profile_context", activeContext);
+    await page.goto(fractionLocation.href);
+    await audit("fresh fraction location");
+    const fractionLabel = await page.locator("#activity math").first().getAttribute("aria-label");
+    const fractionMatch = fractionLabel.match(/^(\d+) over (\d+)$/);
+    assert(fractionMatch, `fresh fraction label: ${fractionLabel}`);
+    await page.locator("#new_position").fill(`${fractionMatch[1]}/${fractionMatch[2]}`);
+    await activate(page.getByRole("button", { name: "Add marker", exact: true }));
+    await activate(page.getByRole("button", { name: "Check my response", exact: true }));
+    assert.match(await page.locator("#feedback").textContent(), /Correct\./);
+    await page.setViewportSize({ width: 320, height: 900 });
+    await noOverflow("fresh fraction location");
+    await page.setViewportSize({ width: 1280, height: 900 });
     // Pointer-free story selection, answer-group operation and no-JavaScript grading.
     await page.goto(config.base + "/");
     await activate(page.getByRole("button", { name: "Start Kindergarten story", exact: true }));
@@ -358,14 +403,29 @@ async function main() {
     await activate(page.getByRole("button", { name: "Check answer", exact: true }));
     assert.match(await page.locator("#feedback").textContent(), /Correct\.|Not yet\./);
     await page.goto(config.base + "/");
+    await page.setViewportSize({ width: 320, height: 900 });
+    await audit("station load selection");
+    await noOverflow("station load selection");
+    await page.setViewportSize({ width: 1280, height: 900 });
+    const stationLoad = page.getByLabel("Starting load for library first", { exact: true });
+    await stationLoad.focus();
+    await page.keyboard.press("End");
+    assert.equal(await stationLoad.inputValue(), "12");
     await activate(page.getByRole("button", { name: "Station Delivery: library first", exact: true }));
     await audit("station delivery");
     assert.match(await page.locator("#activity").textContent(), /library first/);
-    for (const [index, answer] of ["44", "25", "38", "20", "10", "0"].entries()) {
+    for (const [index, answer] of ["40", "22", "35", "16", "14", "0"].entries()) {
       await page.getByRole("radio", { name: answer, exact: true }).focus();
       await page.keyboard.press("Space");
       await activate(page.getByRole("button", { name: "Check answer", exact: true }));
       assert.match(await page.locator("#feedback").textContent(), /Correct\./);
+      if (index === 0) {
+        await page.goto(config.base + "/");
+        await audit("station resume controls");
+        assert(await page.getByRole("button", { name: "Restart Station Delivery: library first", exact: true }).isVisible());
+        await activate(page.getByRole("button", { name: "Resume Station Delivery: library first", exact: true }));
+        assert.match(await page.locator("#activity").textContent(), /40 packages/);
+      }
       if (index < 5) await activate(page.getByRole("button", { name: "Continue story", exact: true }));
     }
     assert.match(await page.locator("#activity").textContent(), /empty train rolls back/);

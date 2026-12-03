@@ -60,6 +60,8 @@ BINDINGS = {
     "2.OA.A.1": Binding("two_step_story", "48f4552eb1d9640ebd50757f3f1a3dfa059e8939e87a7bb8e392e8a3b6cf69fb",
                         ((38,16,-9),(26,12,-9),(28,-9,15),(26,18,-7),(28,-9,6))),
     "2.OA.B.2": Binding("binary", "7ab4abadc136fd74dc2f823c297c33c8f952fef9beaeb516e6e14ee9c2fed354", ((0,9,8),(0,8,7),(0,6,9),(0,7,6),(0,9,7),(0,5,8),(0,4,9),(0,6,6))),
+    "2.OA.C.3": Binding("parity_pairs", "97687244e0955c31433540635cf3409e94113973104508428ea814a403566df6",
+                         ((5,), (8,), (9,), (11,), (12,), (14,), (16,), (17,), (18,), (20,))),
     "2.OA.C.4": Binding("row_array", "fffc4e9a893676fcb77109b404ac0ca816f24a2637bf51b7140102ba6feb4d1e", ((5,3),(3,4),(3,2),(4,2),(1,5),(2,2),(1,4),(2,5),(4,5))),
     "2.NBT.B.5": Binding("binary", "05e3919b989be665afff2f73a868589581bd9d82862a417bc26c1a9e3bdc5145", ((1,63,28),(1,63,23),(1,86,22),(0,12,4),(1,18,5),(0,40,23),(0,64,22),(1,76,38),(0,47,26),(0,52,29),(1,61,27),(0,38,45),(1,72,36),(0,48,27),(1,63,26))),
     "2.NBT.A.4": Binding("compare_three_digit", "a0a5d8bad8f1b16d7a1c828c50ac3022811bc32e0d6bae1b58931f42fe51e0cc",
@@ -78,6 +80,10 @@ BINDINGS = {
     "3.NBT.A.2": Binding("binary", "c249f911cacd71b556e2cd32dd2c906c5757f87c04883743a1793dd54fd5bcd5",
                          ((0,425,367),(0,348,276),(1,905,478),(0,456,389),(1,700,265))),
     "3.NF.A.1": Binding("fraction_model", "f8351ca5550139a64a65e29ee1f803daf2e3d0a41c7a8fbdbb631abdc2840f53", ((3,8),(1,8),(3,4),(1,6),(5,8),(2,3))),
+    "3.NF.A.2b": Binding("fraction_location", "ca7511a64fb49df47ecb92c3daa1e2e6fe452f694e404d23c6f3a338470837e2",
+                         ((3,4),(1,1),(5,4),(4,6),(7,6),(7,8),(3,8),(1,8))),
+    "3.NF.A.3c": Binding("whole_fraction", "0e622e6a57e14fd07f91c413b168ddd0c43e0a4eadc71f423793bc500023ea53",
+                          ((3,3),(2,4),(3,4),(3,6))),
     "3.NF.A.3d": Binding("fraction_compare", "401914a8ae3a3df1f710920b3dcb303af0130b43d381fb011b875324da6284d5", ((2,6,5,6),(1,4,1,8),(2,8,5,8),(2,3,2,8),(3,4,3,8),(3,6,4,6))),
     "3.MD.C.7b": Binding("area", "957d834c3fb0b5909124ee44edc746b2f60083a638e6be7191921ad5b648eedc", ((6,4),(3,4),(7,4),(5,3),(2,2),(6,8),(6,3),(6,5))),
     "4.NBT.B.4": Binding("binary", "b64e533ee71997d3dfb51d062a70a72788d47bcee8054201e16087be97fa2e3c", ((0,3648,2579),(0,4786,2957),(1,8003,2468))),
@@ -127,12 +133,15 @@ SCOPES = {
     "coin_money": "mixed coin totals, dollar notation and spending from those totals",
     "ruler_difference": "reading two aligned strips on a whole-unit ruler and comparing or finding a missing length",
     "row_array": "writing equal-addend row equations from arrays, equal-row stories and total-and-row retrieval",
+    "parity_pairs": "identifying odd and even quantities, counting pairs and leftovers, and constructing two-row pair models",
     "binary": "addition and subtraction in the lesson's grade-level number range",
     "teen": "constructing a full ten and extra ones, interpreting a story, and recording a missing addend",
     "multiply": "whole-number products", "divide": "whole-number equal sharing and grouping",
     "group_story": "equal-group arrays and one-step multiplication, sharing and grouping stories within 100",
     "group_unknown": "unknown factors, products, dividends, divisors and quotients in nonzero whole-number facts within 100",
     "fraction_model": "constructing proper fractions with equal-part strips",
+    "fraction_location": "locating fractional distances up to two wholes on a number line with preset equal intervals",
+    "whole_fraction": "whole numbers expressed and located using fractional units",
     "fraction_compare": "proper fractions of the same whole; grade 3 uses unequal shared-numerator or shared-denominator pairs, grade 4 uses different numerators and denominators up to 12 with a supported common unit or half benchmark",
     "fraction_area": "proper fractional rectangle sides tiled with square units, counting tiles and calculating area",
     "area": "area of a single rectangle", "rectangle": "rectangle area and perimeter",
@@ -227,6 +236,8 @@ def mathematical_key(family: str, values: Parameters) -> str:
         canonical = tuple(sorted(sides))
     elif family == "row_array":
         canonical = tuple(sorted(values))
+    elif family == "fraction_location":
+        canonical = (Fraction(*values),)
     elif family == "decimal_place":
         whole, numerator, denominator = values
         canonical = (Fraction(whole) + Fraction(numerator, denominator),)
@@ -285,6 +296,8 @@ def _raw_parameters(key: str) -> tuple[Parameters, ...]:
         return tuple((n,) for n in range(17))
     if family == "count_collection":
         return tuple((n,) for n in range(1, 21))
+    if family == "parity_pairs":
+        return tuple((n,) for n in range(1, 21))
     if family == "cardinality":
         return tuple((n,) for n in range(1, 21))
     if family == "sort_groups":
@@ -323,6 +336,8 @@ def _raw_parameters(key: str) -> tuple[Parameters, ...]:
     if family == "row_array":
         return tuple((a, b) if (a+b) % 2 == 0 else (b, a)
                      for a in range(1, 6) for b in range(a, 6))
+    if family == "fraction_location":
+        return tuple((n, d) for d in (8, 6, 4, 3, 2) for n in range(1, 2*d))
     if family in ("group_story", "group_unknown"):
         return tuple((a, b, (a * 7 + b * 11) % 6)
                      for a in range(1, 11) for b in range(a, 11))
@@ -395,6 +410,9 @@ def _raw_parameters(key: str) -> tuple[Parameters, ...]:
     denominators = (2, 3, 4, 5, 6, 8, 10, 12)
     if family == "fraction_model":
         return tuple((n, d) for d in (2, 3, 4, 6, 8) for n in range(1, d))
+    if family == "whole_fraction":
+        return tuple((whole, denominator) for whole in range(1, 4)
+                     for denominator in (2, 3, 4, 6, 8))
     if family == "fraction_compare":
         choices = (2, 3, 4, 6, 8) if key == "3.NF.A.3d" else denominators
         return tuple((a, b, c, d) for b in choices for a in range(1, b)
@@ -494,6 +512,29 @@ def _entry(prompt: str, hint: str, labels: tuple[str, ...], answers: tuple[objec
 
 def _render(family: str, p: Parameters, stage: str, grade: int) -> Task:
     app = stage == "application"
+    if family == "parity_pairs":
+        n, = p
+        if stage == "independent":
+            return Task.from_data({
+                "kind": "entry", "prompt": f"Is a group of {n} counters odd or even? Write odd or even.",
+                "hint": "Imagine pairing every counter. Is one left over?",
+                "explanation": f"{n} makes {n // 2} {'pair' if n // 2 == 1 else 'pairs'} with {n % 2} left over.",
+                "labels": ["odd or even"], "answers": ["odd" if n % 2 else "even"],
+            })
+        if app:
+            return Task.from_data({
+                "kind": "entry", "prompt": f"Rosie packs {n} apples in pairs. How many pairs can she make, and how many apples are left?",
+                "hint": "Count two apples for each pair, then count any apple without a partner.",
+                "explanation": f"{n} {'apple makes' if n == 1 else 'apples make'} {n // 2} {'pair' if n // 2 == 1 else 'pairs'} with {n % 2} left over.",
+                "labels": ["pairs", "apples left"], "answers": [str(n // 2), str(n % 2)],
+                "answer_formats": ["numeral", "numeral"],
+            })
+        return Task.from_data({
+            "kind": "tiles", "prompt": f"Paint {n} BLUE counters. Put each pair in one column; if one is left, leave it by itself.",
+            "hint": "Use two counters for each full column and count every counter once.",
+            "explanation": f"The {n} counters form {n // 2} {'pair' if n // 2 == 1 else 'pairs'} with {n % 2} left over.",
+            "columns": (n + 1) // 2, "rows": 2, "counts": [n],
+        })
     if family == "decimal_place":
         whole, numerator, denominator = p
         places = 2 if denominator == 100 else 3
@@ -1119,6 +1160,40 @@ def _render(family: str, p: Parameters, stage: str, grade: int) -> Task:
                                               f"{'square meters' if app else 'square units'}.",
                                "labels": ["squares", "square meters" if app else "square units"],
                                "answers": [str(count), str(Fraction(count, tile_area))]})
+    if family == "fraction_location":
+        numerator, denominator = p
+        if stage == "independent":
+            prompt = f"Mark {numerator}/{denominator} on the number line."
+        elif stage == "application":
+            prompt = f"A trail is {numerator}/{denominator} kilometers long. Mark its length on the number line."
+        else:
+            prompt = f"Start at 0 and take {numerator} steps of size 1/{denominator}. Mark where you land."
+        return Task.from_data({"kind": "number_line", "prompt": prompt,
+                               "hint": f"Each whole has {denominator} equal intervals. Count from 0.",
+                               "explanation": f"{numerator} steps of size 1/{denominator} end at {numerator}/{denominator}.",
+                               "minimum": 0, "maximum": 1 if numerator < denominator else 2,
+                               "denominator": denominator, "values": [f"{numerator}/{denominator}"]})
+    if family == "whole_fraction":
+        whole, denominator = p
+        numerator = whole * denominator
+        if stage == "independent":
+            return Task.from_data({"kind": "entry", "prompt": f"Write {whole} whole{'s' if whole != 1 else ''} as a fraction with denominator {denominator}.",
+                                   "hint": f"Count {denominator} equal parts for each whole.",
+                                   "explanation": f"{whole} whole{'s contain' if whole != 1 else ' contains'} {numerator} parts of size 1/{denominator}, so {whole} = {numerator}/{denominator}.",
+                                   "labels": ["fraction"], "answers": [f"{numerator}/{denominator}"],
+                                   "answer_denominators": [denominator]})
+        if stage == "application":
+            return Task.from_data({"kind": "number_line",
+                                   "prompt": f"A trail is {numerator}/{denominator} kilometers long. Mark its length on the number line.",
+                                   "hint": f"Each kilometer contains {denominator} equal steps. Count the steps from zero.",
+                                   "explanation": f"{numerator} parts of size 1/{denominator} make {whole} kilometers.",
+                                   "minimum": 0, "maximum": whole + 1, "denominator": denominator,
+                                   "values": [str(whole)]})
+        return Task.from_data({"kind": "entry",
+                               "prompt": f"How many wholes are {numerator} parts of size 1/{denominator}?",
+                               "hint": f"Group {denominator} equal parts to make each whole.",
+                               "explanation": f"{numerator} parts make {whole} whole{'s' if whole != 1 else ''}.",
+                               "labels": ["wholes"], "answers": [str(whole)], "answer_formats": ["numeral"]})
     if family == "equivalent":
         n, d, target = p
         return _entry(f"A {n}/{d}-meter ribbon is measured in {target}ths of a meter. How many of those parts?"

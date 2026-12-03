@@ -127,8 +127,108 @@ def _validate_decimal_place(problem: Assessment) -> None:
         raise ValueError(f"Independent mathematics check failed: {problem.lesson_id}/{problem.stage}")
 
 
+def _validate_whole_fraction(problem: Assessment) -> None:
+    task, p = problem.task, problem.parameters
+    valid = (problem.lesson_id == "3.NF.A.3c" and len(p) == 2
+             and problem.stage in ("independent", "application", "retention"))
+    if not valid:
+        raise ValueError(f"Independent mathematics check failed: {problem.lesson_id}/{problem.stage}")
+    whole, denominator = p
+    valid = 1 <= whole <= 3 and denominator in (2, 3, 4, 6, 8)
+    if problem.stage == "independent":
+        match = re.fullmatch(r"Write (\d+) whole(s?) as a fraction with denominator (\d+)\.", task.prompt)
+        fraction = re.fullmatch(r"(\d+)/(\d+)", task.answers[0]) if len(task.answers) == 1 else None
+        valid = (valid and task.kind == "entry" and match is not None and fraction is not None
+                 and (int(match[1]), int(match[3])) == p and bool(match[2]) == (whole != 1)
+                 and int(fraction[2]) == denominator and int(fraction[1]) == whole * denominator
+                 and task.labels == ("fraction",) and task.answer_denominators == (denominator,))
+    elif problem.stage == "application":
+        match = re.fullmatch(r"A trail is (\d+)/(\d+) kilometers long\. Mark its length on the number line\.",
+                             task.prompt)
+        valid = (valid and task.kind == "number_line" and match is not None
+                 and int(match[1]) == whole * denominator and int(match[2]) == denominator
+                 and (task.minimum, task.maximum, task.denominator) == (0, whole + 1, denominator)
+                 and task.values == (Fraction(whole),) and not task.partition)
+    else:
+        match = re.fullmatch(r"How many wholes are (\d+) parts of size 1/(\d+)\?", task.prompt)
+        valid = (valid and task.kind == "entry" and match is not None
+                 and int(match[1]) == whole * denominator and int(match[2]) == denominator
+                 and task.labels == ("wholes",) and task.answers == (str(whole),)
+                 and task.answer_formats == ("numeral",))
+    if not valid:
+        raise ValueError(f"Independent mathematics check failed: {problem.lesson_id}/{problem.stage}")
+
+
+def _validate_fraction_location(problem: Assessment) -> None:
+    task, p = problem.task, problem.parameters
+    valid = (problem.lesson_id == "3.NF.A.2b" and len(p) == 2
+             and problem.stage in ("independent", "application", "retention"))
+    if not valid:
+        raise ValueError(f"Independent mathematics check failed: {problem.lesson_id}/{problem.stage}")
+    numerator, denominator = p
+    if problem.stage == "independent":
+        pattern = r"Mark (\d+)/(\d+) on the number line\."
+    elif problem.stage == "application":
+        pattern = r"A trail is (\d+)/(\d+) kilometers long\. Mark its length on the number line\."
+    else:
+        pattern = r"Start at 0 and take (\d+) steps of size 1/(\d+)\. Mark where you land\."
+    match = re.fullmatch(pattern, task.prompt)
+    valid = (denominator in (2, 3, 4, 6, 8) and 1 <= numerator < 2 * denominator
+             and match is not None and (int(match[1]), int(match[2])) == p
+             and task.kind == "number_line" and task.minimum == 0
+             and task.maximum == (1 if numerator < denominator else 2)
+             and task.denominator == denominator and task.values == (Fraction(numerator, denominator),)
+             and not task.partition)
+    if not valid:
+        raise ValueError(f"Independent mathematics check failed: {problem.lesson_id}/{problem.stage}")
+
+
+def _validate_parity_pairs(problem: Assessment) -> None:
+    task, p = problem.task, problem.parameters
+    valid = (problem.lesson_id == "2.OA.C.3" and len(p) == 1
+             and problem.stage in ("independent", "application", "retention"))
+    if not valid:
+        raise ValueError(f"Independent mathematics check failed: {problem.lesson_id}/{problem.stage}")
+    n, = p
+    valid = 1 <= n <= 20
+    if problem.stage == "independent":
+        match = re.fullmatch(r"Is a group of (\d+) counters odd or even\? Write odd or even\.", task.prompt)
+        valid = (valid and match is not None and int(match[1]) == n and task.kind == "entry"
+                 and task.labels == ("odd or even",)
+                 and task.answers == ("odd" if n % 2 else "even",)
+                 and not task.answer_formats)
+    elif problem.stage == "application":
+        match = re.fullmatch(r"Rosie packs (\d+) apples in pairs\. How many pairs can she make, and how many apples are left\?", task.prompt)
+        valid = (valid and match is not None and int(match[1]) == n and task.kind == "entry"
+                 and task.labels == ("pairs", "apples left")
+                 and task.answers == (str(n // 2), str(n % 2))
+                 and task.answer_formats == ("numeral", "numeral"))
+    else:
+        match = re.fullmatch(r"Paint (\d+) BLUE counters\. Put each pair in one column; if one is left, leave it by itself\.", task.prompt)
+        valid = (valid and match is not None and int(match[1]) == n and task.kind == "tiles"
+                 and (task.columns, task.rows) == ((n + 1) // 2, 2)
+                 and task.counts == (n,) and task.layout == "rectangle" and not task.dynamic_grid
+                 and not task.row_counts and not task.column_counts
+                 and not task.vertical_split and not task.blue_tens_rows)
+    if task.kind == "entry":
+        valid = (valid and not task.one_to_one and task.decomposition_total is None and not task.row_equation
+                 and not task.answer_denominators and not task.answer_multiples
+                 and not task.collection and not task.collection_groups)
+    if not valid:
+        raise ValueError(f"Independent mathematics check failed: {problem.lesson_id}/{problem.stage}")
+
+
 def validate(problem: Assessment) -> None:
     task, p, family = problem.task, problem.parameters, problem.family
+    if family == "parity_pairs":
+        _validate_parity_pairs(problem)
+        return
+    if family == "whole_fraction":
+        _validate_whole_fraction(problem)
+        return
+    if family == "fraction_location":
+        _validate_fraction_location(problem)
+        return
     if family == "decimal_place":
         _validate_decimal_place(problem)
         return

@@ -13,8 +13,9 @@ from learning import JSONValue, LearnerProfile
 from expeditions import ExpeditionProgress
 from course_progress import CourseProgress
 from accessibility import AccessibilitySettings
+from station_mission import validate_checkpoint
 
-SCHEMA_VERSION = 17
+SCHEMA_VERSION = 20
 
 
 class SaveError(Exception):
@@ -28,7 +29,7 @@ class SaveVersionError(SaveError):
 def new_save() -> dict[str, JSONValue]:
     return {"schema_version": SCHEMA_VERSION, "worlds": {}, "stars": 0, "learning": {},
             "expeditions": ExpeditionProgress().to_data(), "course": {},
-            "accessibility": AccessibilitySettings().to_data()}
+            "accessibility": AccessibilitySettings().to_data(), "station_missions": {}}
 
 
 def validate_save(data: JSONValue) -> dict[str, JSONValue]:
@@ -76,9 +77,16 @@ def validate_save(data: JSONValue) -> dict[str, JSONValue]:
     ExpeditionProgress.from_data(expeditions)
     CourseProgress.from_data(course)
     preferences = data.get("accessibility", AccessibilitySettings().to_data()) if version < 7 else data.get("accessibility")
+    if version < 19 and isinstance(preferences, dict):
+        preferences = dict(preferences, desktop_online_voice=False)
     settings = AccessibilitySettings.from_data(preferences)
+    missions = data.get("station_missions", {}) if version < 18 else data.get("station_missions")
+    if not isinstance(missions, dict) or set(missions) - {"bakery", "library"}:
+        raise ValueError("Invalid Station Delivery checkpoints")
+    for route, checkpoint in missions.items():
+        validate_checkpoint(checkpoint, route)
     return dict(data, schema_version=SCHEMA_VERSION, stars=stars, worlds=worlds, learning=learning,
-                expeditions=expeditions, course=course, accessibility=settings.to_data())
+                expeditions=expeditions, course=course, accessibility=settings.to_data(), station_missions=missions)
 
 
 class SaveStore:

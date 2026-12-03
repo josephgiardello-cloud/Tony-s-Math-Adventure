@@ -258,6 +258,7 @@ class QuestionMetadata(QuestionFields, total=False):
     multiplicative_fact: tuple[int, int]
     balance_fact: tuple[int, int, int, int]
     part_whole: tuple[int, int]
+    two_step_fact: tuple[int, int, int]
     count_quantity: int
 
 

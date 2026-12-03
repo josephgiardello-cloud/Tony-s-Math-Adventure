@@ -53,6 +53,7 @@ OBJECTIVE_PREREQUISITE_REASONS: Mapping[str, Mapping[str, str]] = MappingProxyTy
             "2.NBT.B.5": "Two-digit place-value computation supports extending the same ideas to hundreds.",
             "2.NBT.A.1a": "Trading ten tens for a hundred supports regrouping across the hundreds place.",
         },
+        "2.G.A.3": {"1.G.A.3": "Equal halves and fourths introduce partitioning a whole into equal shares."},
         "3.OA.A.1": {"2.OA.C.4": "Equal rows and repeated addition provide a model for multiplication as equal groups."},
         "3.OA.A.2": {"3.OA.A.1": "Equal-group multiplication helps relate a quotient to a missing factor."},
         "3.OA.A.3": {
@@ -61,12 +62,30 @@ OBJECTIVE_PREREQUISITE_REASONS: Mapping[str, Mapping[str, str]] = MappingProxyTy
         },
         "3.OA.A.4": {"3.OA.A.2": "A quotient can identify a missing factor in an equal-group equation."},
         "3.NBT.A.2": {"2.NBT.B.7": "Three-digit place-value strategies support fluency within one thousand."},
+        "3.NF.A.1": {"2.G.A.3": "Equal shares of one whole provide the parts that unit fractions name and count."},
+        "3.NF.A.2a": {"3.NF.A.1": "A unit fraction names one equal-length part of the interval from zero to one."},
+        "3.NF.A.2b": {"3.NF.A.2a": "Locating one unit fraction prepares learners to count several equal steps from zero."},
+        "3.NF.A.3a": {"3.NF.A.2b": "Locating fractions on the same number line helps identify equal amounts at the same point."},
+        "3.NF.A.3b": {"3.NF.A.3a": "Understanding equal amounts helps learners create another fraction name for the same amount."},
+        "3.NF.A.3c": {"3.NF.A.2b": "Counting fractional steps beyond one supports recognizing fractions equal to whole numbers."},
+        "3.NF.A.3d": {"3.NF.A.1": "Understanding the size and number of equal parts supports comparing fractions of the same whole."},
         "4.NBT.B.4": {"3.NBT.A.2": "Regrouping within one thousand supports extending a written method to more places."},
+        "4.NF.A.1": {"3.NF.A.3b": "Creating equivalent fractions by repartitioning supports explaining the general equivalence rule."},
+        "4.NF.A.2": {
+            "3.NF.A.3d": "Comparing equal fractional units supports comparing fractions with unlike units.",
+            "4.NF.A.1": "Equivalent fractions can rename amounts in a common unit for comparison.",
+        },
+        "4.NF.B.3a": {"3.NF.A.1": "Counting equal unit fractions supports joining or separating like fractional units."},
         "5.NBT.A.3a": {"4.NBT.A.1": "Relationships between adjacent whole-number places prepare for extending place value to decimals."},
         "5.NBT.B.7": {
             "4.NBT.B.4": "Aligning and regrouping whole-number places supports place-value computation with decimals.",
             "5.NBT.A.3a": "Reading decimal places helps align tenths and hundredths by value.",
         },
+        "5.NF.A.1": {
+            "4.NF.B.3a": "Joining and separating like fractional units supports calculation after finding a common unit.",
+            "4.NF.A.1": "Equivalent fractions rename unlike units as a shared unit before addition or subtraction.",
+        },
+        "5.NF.A.2": {"5.NF.A.1": "Adding and subtracting fractions with unlike units supports solving same-whole story problems."},
     }.items()
 })
 OBJECTIVE_PREREQUISITES: Mapping[str, tuple[str, ...]] = MappingProxyType({

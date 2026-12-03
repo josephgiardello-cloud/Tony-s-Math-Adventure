@@ -16,6 +16,7 @@ class AccessibilitySettings:
     readable_font: bool = True
     captions_enabled: bool = True
     narration_enabled: bool = False
+    desktop_online_voice: bool = False
     speech_volume: float = 0.8
     speech_rate: float = 0.9
 
@@ -27,7 +28,7 @@ class AccessibilitySettings:
         if not isinstance(data, dict) or set(data) != set(cls.__dataclass_fields__):
             raise ValueError("Invalid accessibility preferences")
         for key in ("high_contrast", "reduce_motion", "simple_layout", "readable_font",
-                    "captions_enabled", "narration_enabled"):
+                    "captions_enabled", "narration_enabled", "desktop_online_voice"):
             if type(data[key]) is not bool:
                 raise ValueError(f"{key} must be on or off")
         numbers: dict[str, float] = {}
@@ -39,5 +40,6 @@ class AccessibilitySettings:
         return cls(text_scale=numbers["text_scale"], high_contrast=data["high_contrast"] is True,
                    reduce_motion=data["reduce_motion"] is True, simple_layout=data["simple_layout"] is True,
                    readable_font=data["readable_font"] is True, captions_enabled=data["captions_enabled"] is True,
-                   narration_enabled=data["narration_enabled"] is True, speech_volume=numbers["speech_volume"],
+                   narration_enabled=data["narration_enabled"] is True,
+                   desktop_online_voice=data["desktop_online_voice"] is True, speech_volume=numbers["speech_volume"],
                    speech_rate=numbers["speech_rate"])

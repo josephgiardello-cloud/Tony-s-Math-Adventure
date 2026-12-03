@@ -347,7 +347,7 @@
     "expectation": "Determine parity of groups up to twenty by pairing or counting in twos and express even totals as equal-addend sums.",
     "practice_skills": ["2:Odd and Even"],
     "evidence": ["curriculum\\grade_2.py:_odd_even"],
-    "gap": "The generator mostly samples numbers above twenty and relies on a ones-digit hint; no object pairing, counting-by-twos action, or equal-addend equation is elicited."
+    "gap": "Story practice shows groups of one to twenty apples and asks for parity, but learners cannot pair the apples, count by twos as an action, or write an equal-addend equation."
   },
   {
     "id": "2.OA.C.4",
@@ -417,7 +417,7 @@
     "expectation": "Mentally add and subtract ten or one hundred from starting numbers one hundred through nine hundred.",
     "practice_skills": ["2:Ten or Hundred Change"],
     "evidence": ["curriculum\\grade_2.py:_ten_hundred_more"],
-    "gap": "Starting numbers stop at 800, omitting 801 through 900; selecting the result does not elicit the mental place-value reasoning."
+    "gap": "Selecting the result does not elicit the learner's mental place-value reasoning."
   },
   {
     "id": "2.NBT.B.9",

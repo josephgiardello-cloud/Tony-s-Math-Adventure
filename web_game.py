@@ -123,6 +123,17 @@ class BrowserGame:
 
     def persist(self) -> None:
         self.expeditions.refresh(self.intelligence().reward_targets())
+        if self.story is not None and self.story.mission is not None:
+            missions = self.saved.get("station_missions")
+            if not isinstance(missions, dict):
+                raise ValueError("Invalid Station Delivery checkpoints")
+            missions = dict(missions)
+            route = self.story.mission.route
+            if self.story.chapter_complete:
+                missions.pop(route, None)
+            else:
+                missions[route] = self.story.station_checkpoint()
+            self.saved["station_missions"] = missions
         self.saved.update(learning=self.learner.to_data(), course=self.course.to_data(),
                           expeditions=self.expeditions.to_data(), accessibility=self.settings.to_data())
         try:
@@ -280,8 +291,12 @@ class BrowserGame:
                 self.story.practise_skill(plan.skill_key, plan.reason)
             return "/story#main"
         if command == "story_start":
-            self.start_story(number(fields, "grade", 0, 8), value(fields, "location") or None,
-                             value(fields, "mission_route") or None)
+            route = value(fields, "mission_route") or None
+            load = number(fields, "mission_load", 12, 16, "16") if route is not None else 16
+            self.start_story(number(fields, "grade", 0, 8), value(fields, "location") or None, route, load)
+            return "/story#main"
+        if command == "station_resume":
+            self.resume_station(value(fields, "mission_route"))
             return "/story#main"
         if command.startswith("story_") or command.startswith("tool_"):
             return self.story_action(command, fields)
@@ -391,17 +406,30 @@ class BrowserGame:
         else:
             raise ValueError("Unknown workspace action")
 
-    def start_story(self, grade: int, location: str | None = None, mission_route: str | None = None) -> None:
+    def start_story(self, grade: int, location: str | None = None, mission_route: str | None = None,
+                    mission_load: int = 16) -> None:
         if location is not None and (location not in LOCATION_BY_KEY or not self.expeditions.unlocked(LOCATION_BY_KEY[location])):
             raise ValueError("This optional expedition is not unlocked. Ordinary grade practice is always open.")
         self.story = ma.MathSession(grade=grade, learner=self.learner, location_id=location, mission_route=mission_route,
-                                   selector=self.intelligence().select_story)
+                                   mission_load=mission_load, selector=self.intelligence().select_story)
         self.workspace, self.blocks, self.strips = None, None, None
         self.chapter_saved = False
         progress = self.learner.skills.get(ARRAY_SKILL)
-        if (grade == 2 and progress is not None and progress.diagnostics
+        if mission_route is not None or (grade == 2 and progress is not None and progress.diagnostics
                 and progress.diagnostics[-1].status in ("probe", "retest")):
             self.persist()
+
+    def resume_station(self, route: str) -> None:
+        if self.persistence_failed:
+            raise ValueError(f"Current progress is not safely saved. {self.notice}")
+        missions = self.saved.get("station_missions")
+        checkpoint = missions.get(route) if isinstance(missions, dict) else None
+        if not isinstance(checkpoint, dict):
+            raise ValueError("No saved Station Delivery mission for this route")
+        self.story = ma.MathSession.resume_station(checkpoint, self.learner)
+        self.workspace, self.blocks, self.strips = None, None, None
+        self.chapter_saved = False
+        self.persist()
 
     def story_action(self, command: str, fields: Fields) -> str:
         story = self.story
@@ -462,7 +490,7 @@ class BrowserGame:
                 self.chapter_saved = False
             else:
                 story.next_question()
-            if previous_phase or story.diagnostic_phase:
+            if story.mission is not None or previous_phase or story.diagnostic_phase:
                 self.persist()
             self.blocks, self.strips = None, None
             return "/story#main"

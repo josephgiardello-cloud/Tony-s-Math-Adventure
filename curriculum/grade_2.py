@@ -57,6 +57,52 @@ def _two_step_word(rng: random.Random) -> QuestionData:
              f"{a} + {b} = {a+b}; then {a+b} − {c} = {answer}.", "Do one step at a time.", [a+b+c, answer+10, abs(answer-10)])
 
 
+def two_step_question(rng: random.Random, difficulty: int, representation: str) -> QuestionData:
+    if type(difficulty) is not int or difficulty not in (1, 2, 3):
+        raise ValueError("two-step problem difficulty must be 1-3")
+    if representation not in ("stories", "equations"):
+        raise ValueError("unsupported two-step problem representation")
+    limit, maximum_change = (20, 5) if difficulty == 1 else (100, 20)
+    start = rng.randint(5, 10) if difficulty == 1 else rng.randint(20, 60)
+    changes: list[int] = []
+    current = start
+    for _ in range(2):
+        directions = ([1] if current < limit else []) + ([-1] if current > 0 else [])
+        direction = rng.choice(directions)
+        room = limit - current if direction == 1 else current
+        change = direction * rng.randint(1, min(maximum_change, room))
+        changes.append(change)
+        current += change
+    first, second = changes
+    middle, end = start + first, current
+    unknown_start = difficulty == 3 and bool(rng.randrange(2))
+    answer = start if unknown_start else end
+    def signs(value: int) -> str:
+        return f"{'+' if value > 0 else '-'} {abs(value)}"
+
+    equation = f"{'?' if unknown_start else start} {signs(first)} {signs(second)} = {end if unknown_start else '?'}"
+    def action(value: int) -> str:
+        amount = abs(value)
+        return f"{amount} {'package is' if amount == 1 else 'packages are'} {'loaded' if value > 0 else 'delivered'}"
+
+    opening = "some packages" if unknown_start else f"{start} packages"
+    ending = f" There are now {end} packages. How many were aboard at first?" if unknown_start else " How many packages are aboard now?"
+    story = f"Rosie's train starts with {opening}. Then {action(first)}, and {action(second)}.{ending}"
+    prompt = story if representation == "stories" else f"Find the missing amount: {equation}"
+    hint = ("Undo the last change, then undo the first change." if unknown_start
+            else "Find the amount after the first change, then apply the second change.")
+    explanation = (f"{start} {signs(first)} = {middle}; {middle} {signs(second)} = {end}. "
+                   + (f"The starting amount was {start}." if unknown_start else f"The final amount is {end}."))
+    distractors = [middle, end if unknown_start else start]
+    distractors.extend(candidate for delta in (1, -1, 2, -2, 3, -3)
+                       if 0 <= (candidate := answer + delta) <= limit)
+    data = q(prompt, answer, explanation, hint, distractors)
+    data["representation"] = representation
+    data["structure"] = f"{'start' if unknown_start else 'end'}-{'join' if first > 0 else 'take'}-{'join' if second > 0 else 'take'}"
+    data["two_step_fact"] = (start, first, second)
+    return data
+
+
 def _fluency_twenty(rng: random.Random) -> QuestionData:
     a = rng.randint(7, 12); b = rng.randint(2, 20-a)
     if rng.choice((True, False)):
@@ -69,12 +115,14 @@ def _fluency_twenty(rng: random.Random) -> QuestionData:
 
 
 def _odd_even(rng: random.Random) -> FixedQuestionData:
-    n = rng.randint(10, 99)
+    n = rng.randint(1, 20)
     answer = "even" if n % 2 == 0 else "odd"
     others = ["odd" if answer == "even" else "even", "both", "neither"]
-    reason = "every item can be paired" if answer == "even" else "one item is left without a partner"
-    return pick(f"Rosie counts {n} packages. Is {n} odd or even?", answer, others,
-                f"{n} is {answer}: {reason}.", "Look at the ones digit.")
+    pairs = n // 2
+    reason = "none is left over" if answer == "even" else "one is left without a partner"
+    return pick(f"Rosie has {n} {'apple' if n == 1 else 'apples'}. Is {n} odd or even?", answer, others,
+                f"{n} makes {pairs} {'pair' if pairs == 1 else 'pairs'}; {reason}, so it is {answer}.",
+                "Imagine putting the apples into pairs. Is one left over?", ("count", "apple", n))
 
 
 def _arrays(rng: random.Random) -> QuestionData:
@@ -241,11 +289,18 @@ def _add_four(rng: random.Random) -> QuestionData:
 
 
 def _ten_hundred_more(rng: random.Random) -> QuestionData:
-    n = rng.randint(100, 800)
+    n = rng.randint(100, 900)
     kind = rng.choice((10, 100)); direction = rng.choice(("more", "less"))
     answer = n+kind if direction=="more" else n-kind
+    sign = "+" if direction == "more" else "−"
+    explanation = f"{n} {sign} {kind} = {answer}."
+    if kind == 10 and n // 100 != answer // 100:
+        explanation += (" Ten tens make one hundred." if direction == "more"
+                        else " Trade one hundred for ten tens.")
+    hint = ("Think of one ten. Trade between one hundred and ten tens when needed."
+            if kind == 10 else "Think of one hundred. The tens and ones stay the same.")
     return q(f"The town bus number is {n}. What is {kind} {direction}?", answer,
-             f"{kind} {direction} than {n} is {answer}.", "Change only the chosen place.", [n-1, n+1, n+(kind if direction=="less" else -kind)])
+             explanation, hint, [n-1, n+1, n+(kind if direction=="less" else -kind)])
 
 
 def _measure_length(rng: random.Random) -> QuestionData:

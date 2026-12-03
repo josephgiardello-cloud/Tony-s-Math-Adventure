@@ -25,6 +25,70 @@ from curriculum.course import Response
 from diagnostics import ARRAY_SIGNAL, ARRAY_SKILL
 
 
+class SpeakerPrivacyTests(unittest.TestCase):
+    def test_local_default_never_starts_online_synthesis_and_revocation_cancels_queued_work(self):
+        with patch.object(game_ui, "edge_tts") as edge, \
+             patch.object(pygame.mixer, "get_init", return_value=(44100, -16, 1)), \
+             patch.object(game_ui.os, "makedirs"), \
+             patch.object(game_ui.os.path, "exists", return_value=False), \
+             patch.object(game_ui.threading, "Thread") as thread, \
+             patch.object(game_ui.Speaker, "_say_fallback") as fallback:
+            speaker = game_ui.Speaker()
+            speaker.say("Hello")
+            fallback.assert_called_once_with("Hello")
+            thread.assert_not_called()
+            edge.Communicate.assert_not_called()
+            speaker.set_online(True)
+            speaker.say("Hello again")
+            thread.assert_called_once()
+            old_generation = speaker.generation
+            speaker.set_online(False)
+            speaker._synthesize("Hello again", "unused", old_generation)
+            edge.Communicate.assert_not_called()
+
+    def test_explicit_opt_in_uses_the_online_provider(self):
+        requests = []
+
+        class FakeEdge:
+            @staticmethod
+            def Communicate(text, voice, rate):
+                requests.append((text, voice, rate))
+
+                class Clip:
+                    async def save(self, path):
+                        Path(path).write_bytes(b"audio")
+                return Clip()
+
+        with tempfile.TemporaryDirectory() as directory, \
+             patch.object(game_ui, "edge_tts", FakeEdge), \
+             patch.object(pygame.mixer, "get_init", return_value=(44100, -16, 1)), \
+             patch.object(game_ui.Speaker, "CACHE_DIR", directory):
+            speaker = game_ui.Speaker()
+            speaker.set_online(True)
+            path = speaker._cache_path("Hello")
+            speaker._synthesize("Hello", path, speaker.generation)
+            self.assertEqual(requests, [("Hello", speaker.VOICE, speaker.RATE)])
+            self.assertEqual(Path(path).read_bytes(), b"audio")
+            with patch.object(speaker, "_play_file", return_value=True) as play:
+                speaker.update()
+                play.assert_called_once_with(path)
+
+    def test_local_voice_failure_is_reported_and_online_playback_falls_back_to_spoken_text(self):
+        with patch.object(game_ui, "edge_tts", None), patch.object(pygame.mixer, "get_init", return_value=None):
+            speaker = game_ui.Speaker()
+            speaker.fallback_ok = False
+            with self.assertLogs(level="WARNING"):
+                speaker.say("Hello")
+            self.assertIn("unavailable", speaker.notice)
+            speaker.online_voice = True
+            speaker.ready = (speaker.generation, "file", "clip.mp3", "Hello")
+            with patch.object(speaker, "_play_file", return_value=False), \
+                 patch.object(speaker, "_say_fallback") as fallback:
+                speaker.update()
+                fallback.assert_called_once_with("Hello")
+                self.assertIn("could not play", speaker.notice)
+
+
 class BaseTenInteractionTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -265,6 +329,49 @@ class GuidedGameIntegrationTests(unittest.TestCase):
         self.assertEqual(restored.progress(key).activities, self.game.learner.progress(key).activities)
         after[key]["activities"] = before[key]["activities"]
         self.assertEqual(after, before)
+
+    def test_voice_privacy_choice_is_per_profile_and_saved(self):
+        game = self.game
+        game.persistence_failed = False
+        game.go("select")
+        game.handle_key(pygame.K_o)
+        self.assertEqual(game.state, "voice_settings")
+        game.draw()
+        game.handle_key(pygame.K_2)
+        self.assertTrue(SaveStore(game_ui.SAVE_PATH).load()["accessibility"]["desktop_online_voice"])
+        game.speaker.set_online.assert_called_with(True)
+        identifier = game.classroom.create("Voice test")
+        game.select_profile(identifier)
+        game.speaker.set_online.assert_called_with(False)
+        game.select_profile("default")
+        game.speaker.set_online.assert_called_with(True)
+        game.set_desktop_voice(False)
+        self.assertFalse(SaveStore(game_ui.SAVE_PATH).load()["accessibility"]["desktop_online_voice"])
+        game.speaker.set_online.assert_called_with(False)
+
+    def test_voice_opt_in_does_not_activate_when_saving_fails(self):
+        game = self.game
+        game.persistence_failed = False
+        game.speaker.set_online.reset_mock()
+        with patch.object(game.store, "write", side_effect=SaveError("simulated failure")):
+            game.set_desktop_voice(True)
+        self.assertTrue(game.persistence_failed)
+        self.assertFalse(game.save["accessibility"]["desktop_online_voice"])
+        game.speaker.set_online.assert_not_called()
+        self.assertIn("not saved", game.save_notice.lower())
+        game.persistence_failed = False
+
+    def test_voice_revocation_stops_online_speech_even_if_save_fails(self):
+        game = self.game
+        game.persistence_failed = False
+        game.save["accessibility"]["desktop_online_voice"] = True
+        game.speaker.set_online.reset_mock()
+        with patch.object(game.store, "write", side_effect=SaveError("simulated failure")):
+            game.set_desktop_voice(False)
+        game.speaker.set_online.assert_called_once_with(False)
+        self.assertFalse(game.save["accessibility"]["desktop_online_voice"])
+        self.assertIn("not saved", game.save_notice.lower())
+        game.persistence_failed = False
 
     def test_abandoned_array_followup_is_saved_on_desktop_and_not_reissued(self):
         game = self.game
@@ -681,6 +788,58 @@ class GuidedGameIntegrationTests(unittest.TestCase):
             tool.submit()
             self.assertTrue(tool.solved)
 
+    def test_whole_fraction_fresh_forms_render_and_grade_in_desktop(self):
+        from curriculum.quality import witness
+        game = self.game
+        game.go("select")
+        game.handle_key(pygame.K_c)
+        tool = game.interaction
+        self.assertIsInstance(tool, CourseTool)
+        lesson = next(item for item in tool.lessons if item.id == "3.NF.A.3c")
+        seen = set()
+        for stage in (4, 5, 6):
+            tool.open(lesson, stage)
+            self.assertIsNotNone(tool.assessment)
+            self.assertNotIn(tool.assessment.mathematical_key, seen)
+            seen.add(tool.assessment.mathematical_key)
+            game.draw()
+            tool.response = witness(tool.task)
+            tool.submit()
+            self.assertTrue(tool.solved)
+
+    def test_fresh_parity_checks_and_model_render_in_desktop(self):
+        from curriculum.quality import witness
+        game = self.game
+        game.go("select")
+        game.handle_key(pygame.K_c)
+        tool = game.interaction
+        self.assertIsInstance(tool, CourseTool)
+        lesson = next(item for item in tool.lessons if item.id == "2.OA.C.3")
+        seen = set()
+        for stage in (4, 5, 6):
+            tool.open(lesson, stage)
+            assert tool.assessment is not None
+            self.assertNotIn(tool.assessment.mathematical_key, seen)
+            seen.add(tool.assessment.mathematical_key)
+            game.draw()
+            tool.response = witness(tool.task)
+            tool.submit()
+            self.assertTrue(tool.solved)
+
+    def test_equal_shares_explanation_is_scrollable_in_desktop(self):
+        game = self.game
+        game.go("select")
+        game.handle_key(pygame.K_c)
+        tool = game.interaction
+        self.assertIsInstance(tool, CourseTool)
+        lesson = next(item for item in tool.lessons if item.id == "2.G.A.3")
+        tool.open(lesson, 1)
+        game.draw()
+        self.assertGreater(tool.max_scroll, 0)
+        tool.wheel(-100)
+        self.assertEqual(tool.scroll, tool.max_scroll)
+        game.draw()
+
     def test_fresh_three_digit_comparisons_render_and_grade_in_desktop(self):
         from curriculum.quality import witness
         game = self.game
@@ -721,6 +880,9 @@ class GuidedGameIntegrationTests(unittest.TestCase):
                 game.go("select")
                 game.draw()
                 game.handle_key(key)
+                self.assertEqual(game.state, "station_plan")
+                game.draw()
+                game.handle_key(pygame.K_RETURN)
                 self.assertEqual(game.state, "intro")
                 self.assertEqual(game.session.mission.route, route)
                 game.go("play")
@@ -728,13 +890,107 @@ class GuidedGameIntegrationTests(unittest.TestCase):
                 game.choose(game.session.question.choices.index(game.session.question.answer))
                 self.assertEqual(game.session.mission.cargo, 44)
                 game.advance()
-                self.assertIn(f"Deliver 19 to the {route}", game.session.question.prompt)
+                amount = 19 if route == "bakery" else 18
+                self.assertIn(f"Deliver {amount} to the {route}", game.session.question.prompt)
                 game.draw()
                 for index in range(1, 6):
                     game.choose(game.session.question.choices.index(game.session.question.answer))
                     game.advance()
                 self.assertEqual(game.state, "complete")
                 self.assertNotIn(game.session.world["id"], game.save["worlds"])
+
+    def test_station_revealed_retry_earns_one_star_in_desktop(self):
+        game = self.game
+        game.go("select")
+        game.handle_key(pygame.K_q)
+        game.handle_key(pygame.K_RETURN)
+        game.go("play")
+        session = game.session
+        wrong = [choice for choice in session.question.choices
+                 if not ma.answers_match(choice, session.question.answer)]
+        for choice in wrong[:2]:
+            game.choose(session.question.choices.index(choice))
+        game.advance()
+        self.assertTrue(session.mission_answer_exposed)
+        game.choose(session.question.choices.index(session.question.answer))
+        self.assertEqual((session.last_stars, session.chapter_first_try), (ma.STARS_SECOND_TRY, 0))
+        self.assertEqual(session.mission.cargo, 44)
+
+    def test_station_checkpoint_resumes_on_desktop_and_browser(self):
+        from web_game import BrowserGame
+        game = self.game
+        game.go("select")
+        game.handle_key(pygame.K_q)
+        game.handle_key(pygame.K_1)
+        game.handle_key(pygame.K_RETURN)
+        game.go("play")
+        session = game.session
+        wrong = next(choice for choice in session.question.choices
+                     if not ma.answers_match(choice, session.question.answer))
+        game.choose(session.question.choices.index(wrong))
+        original_id = session.question_id
+        game.save = game.store.load()
+        game.learner = LearnerProfile.from_data(game.save["learning"])
+        game.session = None
+        game.go("select")
+        game.handle_key(pygame.K_q)
+        resumed = game.session
+        self.assertEqual((resumed.question_id, resumed.tries_left, resumed.mission.cargo), (original_id, 1, 28))
+        self.assertFalse(game.answer_buttons[resumed.question.choices.index(wrong)].enabled)
+        game.choose(resumed.question.choices.index(resumed.question.answer))
+        self.assertEqual(game.save["stars"], ma.STARS_SECOND_TRY)
+        browser = BrowserGame(Path(game_ui.SAVE_PATH))
+        browser.action({"action": ["station_resume"], "mission_route": ["bakery"]})
+        self.assertTrue(browser.story.solved)
+        self.assertEqual(browser.story.mission.cargo, 40)
+        self.assertEqual(browser.story.mission.initial_load, 12)
+        self.assertEqual(browser.saved["stars"], ma.STARS_SECOND_TRY)
+
+    def test_browser_station_checkpoint_resumes_and_restarts_on_desktop(self):
+        from web_game import BrowserGame
+        game = self.game
+        browser = BrowserGame(Path(game_ui.SAVE_PATH))
+        browser.action({"action": ["story_start"], "grade": ["2"], "mission_route": ["library"],
+                        "mission_load": ["12"]})
+        session = browser.story
+        browser.action({"action": ["story_answer"], "question": [session.question_id],
+                        "answer": [session.question.answer]})
+        game.save = game.store.load()
+        game.learner = LearnerProfile.from_data(game.save["learning"])
+        game.go("select")
+        game.handle_key(pygame.K_v)
+        self.assertTrue(game.session.solved)
+        self.assertEqual(game.session.mission.cargo, 40)
+        self.assertEqual(game.session.mission.initial_load, 12)
+        self.assertTrue(game.buttons["next"].enabled)
+        self.assertTrue(all(not button.enabled for button in game.answer_buttons))
+        game.go("select")
+        game.handle_key(pygame.K_k)
+        self.assertEqual(game.state, "station_plan")
+        self.assertEqual(game.save["station_missions"]["library"]["initial_load"], 12)
+        game.handle_key(pygame.K_2)
+        game.handle_key(pygame.K_ESCAPE)
+        self.assertEqual(game.state, "select")
+        self.assertEqual(game.save["station_missions"]["library"]["question_id"], session.question_id)
+        self.assertEqual(game.save["station_missions"]["library"]["initial_load"], 12)
+        game.handle_key(pygame.K_k)
+        game.handle_key(pygame.K_RETURN)
+        self.assertEqual(game.state, "intro")
+        self.assertEqual(game.session.mission.cargo, 28)
+        self.assertNotEqual(game.session.question_id, session.question_id)
+        self.assertEqual(game.save["stars"], ma.STARS_FIRST_TRY)
+
+    def test_two_step_story_question_renders_and_advances_on_desktop(self):
+        game = self.game
+        spec = CATALOG[skill_key(2, "Two-Step Word Problems")]
+        game.session = ma.MathSession(
+            grade=2, seed=7, learner=game.learner,
+            selector=lambda grade, rng, now, recent: Selection(spec, "Two-step practice"))
+        game.go("play")
+        game.draw()
+        game.choose(game.session.question.choices.index(game.session.question.answer))
+        self.assertEqual(game.session.story_progress, 1)
+        self.assertEqual(game.learner.progress(spec.key).questions, 1)
 
     def test_answer_unlock_persists_and_optional_mission_returns_to_routes(self):
         from test_learning import observe

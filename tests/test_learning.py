@@ -211,7 +211,8 @@ class EvidenceTests(unittest.TestCase):
 
     def test_new_k2_skills_require_independent_evidence_and_route_to_foundations(self):
         for grade, name in ((0, "Decompose Numbers"), (1, "True or False Equations"),
-                            (2, "Arrays as Addition"), (2, "One-Step Word Problems")):
+                            (2, "Arrays as Addition"), (2, "One-Step Word Problems"),
+                            (2, "Two-Step Word Problems")):
             key = skill_key(grade, name)
             spec = CATALOG[key]
             learner = LearnerProfile()
@@ -252,6 +253,34 @@ class EvidenceTests(unittest.TestCase):
         self.assertEqual(structures, {"join_result", "take_result", "join_start", "join_change",
                                       "take_start", "take_change"})
 
+    def test_two_step_stories_and_equations_share_bounded_mathematics(self):
+        skill = "Two-Step Word Problems"
+        structures = set()
+        for level in (1, 2, 3):
+            limit = 20 if level == 1 else 100
+            for seed in range(250):
+                story = ma.generate_question(2, random.Random(seed), skill, difficulty=level, representation="stories")
+                equation = ma.generate_question(2, random.Random(seed), skill, difficulty=level, representation="equations")
+                self.assertEqual(story.two_step_fact, equation.two_step_fact)
+                self.assertEqual(story.mathematical_key, equation.mathematical_key)
+                self.assertEqual(story.answer, equation.answer)
+                self.assertEqual(len(set(story.choices)), 4)
+                self.assertTrue(all(0 <= int(choice) <= limit for choice in story.choices))
+                start, first, second = story.two_step_fact
+                middle, end = start + first, start + first + second
+                self.assertTrue(all(0 <= value <= limit for value in (start, middle, end)))
+                expected = start if story.structure.startswith("start-") else end
+                self.assertEqual(int(story.answer), expected)
+                tokens = equation.prompt.split(": ", 1)[1].replace("?", equation.answer).split()
+                left = int(tokens[0]) + (int(tokens[2]) if tokens[1] == "+" else -int(tokens[2]))
+                left += int(tokens[4]) if tokens[3] == "+" else -int(tokens[4])
+                self.assertEqual(left, int(tokens[6]))
+                self.assertEqual(story.mathematical_key,
+                                 replace(story, two_step_fact=(start, second, first)).mathematical_key)
+                structures.add(story.structure)
+        self.assertEqual(structures, {f"{unknown}-{first}-{second}" for unknown in ("start", "end")
+                                      for first in ("join", "take") for second in ("join", "take")})
+
     def test_new_skills_need_final_level_evidence_for_both_concepts(self):
         cases = (
             (0, "Decompose Numbers", "missing_part", "missing_second", "missing_first",
@@ -260,6 +289,7 @@ class EvidenceTests(unittest.TestCase):
              "same value on both sides", "left side is greater"),
             (2, "Arrays as Addition", "total", "total", "missing_row_size", "4", "4"),
             (2, "One-Step Word Problems", "join_start", "join_start", "take_change", "4", "4"),
+            (2, "Two-Step Word Problems", "end-join-take", "end-take-join", "start-join-take", "4", "4"),
         )
         for grade, name, first_structure, second_structure, needed_structure, initial_answer, needed_answer in cases:
             profile = LearnerProfile()

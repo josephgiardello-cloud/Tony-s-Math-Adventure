@@ -928,13 +928,14 @@
     "standards": [
       "3.NF.A.2b"
     ],
-    "title": "Locate a fraction on a number line by counting unit-fraction lengths f",
-    "discover": "Locate a fraction on a number line by counting unit-fraction lengths f. Begin with a concrete case, name the quantities and their relationship, then connect that reasoning to a second representation.",
+    "title": "Locate fractions on a number line",
+    "discover": "Imagine a path from 0 to 1 split into four equal steps. Where would you land after three steps? What happens if you take one more?",
     "teaching": [
-      "Name the whole and partition it into equal parts; a numerator counts parts of size one denominator-unit.",
-      "Use only denominators 2, 3, 4, 6, or 8 in Grade 3; compare only fractions of the same-sized whole."
+      "The distance from 0 to 1 is one whole. Split each whole into equal intervals; the denominator tells how many intervals make one whole.",
+      "Start at 0. The numerator tells how many intervals to count. The point at the end is the fraction's location.",
+      "Keep the same interval size past 1. Four fourths reach 1, so five fourths are one fourth beyond 1."
     ],
-    "worked": "On a strip divided into 8 equal parts, 3 parts are 3/8. Each part is 1/8, so the amount is three unit fractions; the whole must stay the same when comparing.",
+    "worked": "Divide each whole into six equal intervals. Four steps from 0 land at 4/6. Six steps reach 1, and seven steps land at 7/6, one sixth beyond 1.",
     "guided": {
       "kind": "number_line",
       "prompt": "Locate 3/4 by counting fourth-length steps from zero.",
@@ -984,7 +985,7 @@
       ]
     },
     "misconception": "Do not change the whole or compare denominator size alone; equal partitions must represent equal-sized pieces.",
-    "support_note": "The game assesses finite in-game responses; it cannot fully assess unrestricted written explanations, learner-generated models, or open-ended proof."
+    "support_note": "The number line checks a marker on preset equal intervals, not a learner-created partition, an unrestricted explanation, or a freehand diagram."
   },
   {
     "id": "3.NF.A.3a",

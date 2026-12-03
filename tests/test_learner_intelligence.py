@@ -890,6 +890,45 @@ class LearnerIntelligenceTests(unittest.TestCase):
         self.assertIn(learning_graph().objective_prerequisite_reasons[lesson.id][foundation.id], action.reason)
         self.assertIsNotNone(lesson.task("independent"))
 
+    def test_fraction_foundations_follow_observed_support_without_blocking_targets(self):
+        for target_id, foundation_id in (("3.NF.A.1", "2.G.A.3"),
+                                         ("3.NF.A.3b", "3.NF.A.3a"),
+                                         ("4.NF.A.2", "3.NF.A.3d"),
+                                         ("5.NF.A.1", "4.NF.B.3a"),
+                                         ("5.NF.A.2", "5.NF.A.1")):
+            with self.subTest(target=target_id):
+                course = CourseProgress()
+                engine = LearnerIntelligence(LearnerProfile(), course, self.lessons)
+                target, foundation = engine.lessons[target_id], engine.lessons[foundation_id]
+                course.record(foundation, "independent", False, Response(), now=999)
+                self.assertEqual(engine._lesson_action(target, 999).lesson_id, target_id)
+                course.record(target, "independent", False, Response(), now=1000)
+                course.record(foundation, "independent", True, witness(foundation.independent), now=1001)
+                self.assertEqual(engine._lesson_action(target, 1001).lesson_id, target_id)
+                course.record(foundation, "independent", False, Response(), now=1002)
+                restored = CourseProgress.from_data(course.to_data())
+                engine = LearnerIntelligence(LearnerProfile(), restored, self.lessons)
+                action = engine._lesson_action(target, 1003)
+                self.assertEqual((action.lesson_id, action.stage), (foundation_id, "guided"))
+                self.assertIn(learning_graph().objective_prerequisite_reasons[target_id][foundation_id],
+                              action.reason)
+                restored.record(foundation, "independent", True, witness(foundation.independent), now=1004)
+                self.assertEqual(engine._lesson_action(target, 1005).lesson_id, target_id)
+                self.assertIsNotNone(target.task("application"))
+
+    def test_fraction_foundation_chain_revisits_the_earliest_observed_difficulty(self):
+        target = self.engine.lessons["3.NF.A.3b"]
+        middle = self.engine.lessons["3.NF.A.3a"]
+        foundation = self.engine.lessons["3.NF.A.2b"]
+        for index, lesson in enumerate((target, middle, foundation)):
+            self.course.record(lesson, "independent", False, Response(), now=1000 + index)
+        action = self.engine._lesson_action(target, 1003)
+        self.assertEqual((action.lesson_id, action.stage), (foundation.id, "guided"))
+        self.assertIn("Foundation for 3.NF.A.3b", action.reason)
+        self.assertIn("Foundation for 3.NF.A.3a", action.reason)
+        self.course.record(foundation, "independent", True, witness(foundation.independent), now=1004)
+        self.assertEqual(self.engine._lesson_action(target, 1005).lesson_id, middle.id)
+
     def test_hundred_bundling_uses_observed_tens_difficulty_as_a_suggested_foundation(self):
         lesson = self.engine.lessons["2.NBT.A.1a"]
         foundation = self.engine.lessons["1.NBT.B.2a"]

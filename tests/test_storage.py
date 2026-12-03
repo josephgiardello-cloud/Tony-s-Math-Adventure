@@ -15,6 +15,7 @@ from curriculum.quality import witness
 from diagnostics import ARRAY_SKILL, DiagnosticEpisode
 from learner_intelligence import LearnerIntelligence
 from learning_events import replay_academy_activities, replay_academy_events
+import math_adventure as ma
 from storage import SCHEMA_VERSION, SaveError, SaveStore, SaveVersionError, new_save
 from test_learning import GENERIC, observe
 
@@ -36,6 +37,58 @@ class SaveStoreTests(unittest.TestCase):
         self.assertEqual(data["learning"], {})
         self.store.write(data)
         self.assertEqual(json.loads(self.store.backup.read_text(encoding="utf-8"))["stars"], 72)
+
+    def test_station_checkpoints_migrate_and_reject_invalid_state(self):
+        legacy = dict(new_save(), schema_version=17)
+        del legacy["station_missions"]
+        self.path.write_text(json.dumps(legacy), encoding="utf-8")
+        self.assertEqual(self.store.load()["station_missions"], {})
+        session = ma.MathSession(grade=2, seed=4, mission_route="library")
+        session.submit(session.question.answer)
+        checkpoint = session.station_checkpoint()
+        data = new_save()
+        data["station_missions"] = {"library": checkpoint}
+        self.store.write(data)
+        self.assertEqual(SaveStore(self.path).load()["station_missions"]["library"], checkpoint)
+        for field, value in (("question_step", 6), ("route", "bakery"), ("question_id", ""),
+                             ("wrong_choices", ["not an answer"]), ("chapter_stars", 999),
+                             ("elapsed", float("nan")), ("initial_load", True), ("initial_load", 13),
+                             ("initial_load", "12")):
+            with self.subTest(field=field):
+                bad = deepcopy(data)
+                bad["station_missions"]["library"][field] = value
+                with self.assertRaises(SaveError):
+                    self.store.write(bad)
+
+    def test_schema_nineteen_preserves_legacy_mission_and_preferences(self):
+        session = ma.MathSession(grade=2, mission_route="library")
+        session.submit(session.question.answer)
+        checkpoint = session.station_checkpoint()
+        checkpoint["version"] = 1
+        del checkpoint["initial_load"]
+        old = dict(new_save(), schema_version=19, stars=3, station_missions={"library": checkpoint})
+        old["accessibility"]["desktop_online_voice"] = True
+        self.path.write_text(json.dumps(old), encoding="utf-8")
+        loaded = self.store.load()
+        self.assertEqual(loaded["schema_version"], SCHEMA_VERSION)
+        self.assertEqual(loaded["stars"], 3)
+        self.assertTrue(loaded["accessibility"]["desktop_online_voice"])
+        restored = ma.MathSession.resume_station(loaded["station_missions"]["library"], session.learner)
+        self.assertEqual((restored.mission.initial_load, restored.mission.cargo), (16, 44))
+
+    def test_old_saves_default_desktop_voice_to_local(self):
+        legacy = dict(new_save(), schema_version=18, stars=12)
+        del legacy["accessibility"]["desktop_online_voice"]
+        self.path.write_text(json.dumps(legacy), encoding="utf-8")
+        restored = self.store.load()
+        self.assertEqual(restored["stars"], 12)
+        self.assertFalse(restored["accessibility"]["desktop_online_voice"])
+        restored["accessibility"]["desktop_online_voice"] = True
+        self.store.write(restored)
+        self.assertTrue(SaveStore(self.path).load()["accessibility"]["desktop_online_voice"])
+        restored["accessibility"]["desktop_online_voice"] = "yes"
+        with self.assertRaises(SaveError):
+            self.store.write(restored)
 
     def test_learning_survives_restart_and_remains_local(self):
         profile = LearnerProfile()

@@ -25,14 +25,14 @@ from curriculum.place_value import question as place_value_question
 from curriculum.arithmetic import PREREQUISITES, question as arithmetic_question
 from curriculum.grade_k import compare_groups_question, count_objects_question, decompose_question
 from curriculum.grade_1 import equal_sign_question
-from curriculum.grade_2 import array_question, array_question_for_dimensions, compare_three_question, one_step_question
+from curriculum.grade_2 import array_question, array_question_for_dimensions, compare_three_question, one_step_question, two_step_question
 from curriculum.grade_3 import divide_pearls_question
 from diagnostics import ARRAY_LESSON, ARRAY_SIGNAL, ARRAY_SKILL, DIAGNOSTIC_EXPOSURE_LIMIT
-from learning import CATALOG, MISCONCEPTION_HINTS, LearnerProfile, Selection, SkillSpec, skill_key, structure_for
+from learning import CATALOG, JSONValue, MISCONCEPTION_HINTS, LearnerProfile, Selection, SkillSpec, skill_key, structure_for
 from manipulatives import ArithmeticSpec, BaseTenBoard, BaseTenSpec, FractionStripSpec
 from lessons import arithmetic_strategy
 from expeditions import LOCATION_BY_KEY, Location
-from station_mission import StationMission
+from station_mission import StationMission, validate_checkpoint
 
 # ---------------------------------------------------------------------------
 # Shared-universe contract. Keep these identifiers stable when a launcher or
@@ -272,6 +272,7 @@ class MathQuestion:
     balance_fact: tuple[int, int, int, int] | None = None
     part_whole: tuple[int, int] | None = None
     count_quantity: int | None = None
+    two_step_fact: tuple[int, int, int] | None = None
 
     @property
     def fingerprint(self) -> str:
@@ -279,6 +280,10 @@ class MathQuestion:
 
     @property
     def mathematical_key(self) -> str:
+        if self.two_step_fact is not None:
+            start, first, second = self.two_step_fact
+            identity = ("two-step-v1", start, *sorted((first, second)))
+            return hashlib.sha256(repr(identity).encode("utf-8")).hexdigest()
         if self.count_quantity is not None:
             identity = ("count-quantity-v1", self.count_quantity)
             return hashlib.sha256(repr(identity).encode("utf-8")).hexdigest()
@@ -357,6 +362,7 @@ def _build_question(grade: int, chosen: Skill, data: QuestionData | FixedQuestio
         balance_fact=data.get("balance_fact"),
         part_whole=data.get("part_whole"),
         count_quantity=data.get("count_quantity"),
+        two_step_fact=data.get("two_step_fact"),
     )
 
 
@@ -395,6 +401,8 @@ def generate_question(grade: int, rng: random.Random | None = None, skill: str |
         data = array_question(rng, difficulty or 1, representation or spec.representations[0])
     elif grade == 2 and chosen.name == "One-Step Word Problems":
         data = one_step_question(rng, difficulty or 1, representation or spec.representations[0])
+    elif grade == 2 and chosen.name == "Two-Step Word Problems":
+        data = two_step_question(rng, difficulty or 1, representation or spec.representations[0])
     elif grade == 3 and chosen.name == "Divide Pearls":
         data = divide_pearls_question(rng, difficulty or 1, representation or spec.representations[0])
     elif spec.max_difficulty > 1 and difficulty is not None:
@@ -418,14 +426,18 @@ class MathSession:
     location_id: str | None = None
     selector: Callable[[int, random.Random, float, list[str]], Selection] | None = field(default=None, repr=False)
     mission_route: str | None = None
+    mission_load: int = 16
     rng: random.Random = field(init=False, repr=False)
     question: MathQuestion = field(init=False)
+    mission_evidence_unavailable: bool = field(init=False, default=False)
 
     def __post_init__(self):
         if self.mission_route is not None:
             if self.grade != 2 or self.location_id is not None:
                 raise ValueError("Station Delivery is a separate Grade 2 mission")
-            StationMission(self.mission_route)
+            StationMission(self.mission_route, initial_load=self.mission_load)
+        elif self.mission_load != 16 or type(self.mission_load) is not int:
+            raise ValueError("Starting loads apply only to Station Delivery")
         if self.location_id is not None:
             if self.location_id not in LOCATION_BY_KEY or LOCATION_BY_KEY[self.location_id].grade != self.grade:
                 raise ValueError("unknown expedition or expedition grade mismatch")
@@ -437,6 +449,7 @@ class MathSession:
         if grade != self.grade:
             self.location_id = None
             self.mission_route = None
+            self.mission_load = 16
         self.grade = grade
         self.total_stars = 0
         self.correct = 0
@@ -453,7 +466,76 @@ class MathSession:
         self.story_progress = 0
         self.chapter_stars = 0
         self.chapter_first_try = 0
-        self.mission = StationMission(self.mission_route) if self.mission_route is not None else None
+        self.mission = StationMission(self.mission_route, initial_load=self.mission_load) if self.mission_route is not None else None
+
+    def station_checkpoint(self) -> dict[str, JSONValue]:
+        if self.mission is None or self.chapter_complete:
+            raise ValueError("No unfinished Station Delivery mission to save")
+        result = "revealed" if self.revealed else "correct" if self.solved else "active"
+        question_step = self.mission.step - (result == "correct")
+        elapsed = self._elapsed
+        if self._timing_since is not None:
+            elapsed += max(0.0, self.timer() - self._timing_since)
+        data: dict[str, JSONValue] = {
+            "version": 2, "route": self.mission.route, "initial_load": self.mission.initial_load,
+            "question_step": question_step,
+            "result": result, "question_id": self.question_id, "wrong_choices": sorted(self.wrong_choices),
+            "assisted": self.assisted, "answer_exposed": self.mission_answer_exposed,
+            "chapter": self.chapter, "chapter_stars": self.chapter_stars,
+            "chapter_first_try": self.chapter_first_try, "total_stars": self.total_stars,
+            "attempts": self.attempts, "correct": self.correct, "streak": self.streak,
+            "best_streak": self.best_streak, "last_stars": self.last_stars,
+            "elapsed": elapsed, "response_seconds": self.response_seconds,
+        }
+        validate_checkpoint(data, self.mission.route)
+        return data
+
+    @classmethod
+    def resume_station(cls, data: dict[str, JSONValue], learner: LearnerProfile) -> MathSession:
+        route = data.get("route")
+        if not isinstance(route, str):
+            raise ValueError("Invalid Station Delivery route")
+        validate_checkpoint(data, route)
+        step, result = data["question_step"], data["result"]
+        assert isinstance(step, int) and isinstance(result, str)
+        initial_load = data.get("initial_load", 16)
+        assert isinstance(initial_load, int)
+        session = cls(grade=2, learner=LearnerProfile(), mission_route=route, mission_load=initial_load)
+        session.learner = learner
+        assert session.mission is not None
+        for _ in range(step):
+            session.mission.advance()
+        question, difficulty = session.mission.question()
+        skill = next(item for item in CURRICULUM[2] if item.name == "One-Step Word Problems")
+        session.question = _build_question(2, skill, question, session.rng, difficulty)
+        session._activate_question(CATALOG[skill_key(2, skill.name)], "Station Delivery mission",
+                                   retention=False, diagnostic_phase="")
+        if result == "correct":
+            session.mission.advance()
+        session.story_progress = session.mission.step
+        for name in ("chapter", "chapter_stars", "chapter_first_try", "total_stars",
+                     "attempts", "correct", "streak", "best_streak", "last_stars"):
+            setattr(session, name, data[name])
+        session.skill_stats = {skill.name: [session.correct, session.attempts]}
+        question_id, wrong = data["question_id"], data["wrong_choices"]
+        assisted, exposed = data["assisted"], data["answer_exposed"]
+        elapsed, response_seconds = data["elapsed"], data["response_seconds"]
+        assert (isinstance(question_id, str) and isinstance(wrong, list)
+                and all(isinstance(item, str) for item in wrong)
+                and isinstance(assisted, bool) and isinstance(exposed, bool)
+                and isinstance(elapsed, (int, float)) and isinstance(response_seconds, (int, float)))
+        session.question_id = question_id
+        session.wrong_choices = set(wrong)
+        session.tries_left = MAX_TRIES - len(wrong)
+        session.assisted, session.mission_answer_exposed = assisted, exposed
+        session.solved, session.revealed = result != "active", result == "revealed"
+        session._elapsed, session.response_seconds = float(elapsed), float(response_seconds)
+        session._timing_since = None if session.solved else session.timer()
+        progress = learner.progress(skill_key(2, skill.name))
+        if wrong and not any(item.question_id == question_id for item in progress.recent):
+            session.mission_evidence_unavailable = True
+            session.assisted = True
+        return session
 
     @property
     def world(self) -> WorldSpec:
@@ -510,6 +592,7 @@ class MathSession:
         """Balance new skills, support and due reviews using persisted evidence."""
         now = self.wall_clock()
         if self.mission is not None:
+            unrecorded_reveal = self.mission_evidence_unavailable and self.revealed
             data, difficulty = self.mission.question()
             skill = next(item for item in CURRICULUM[2] if item.name == "One-Step Word Problems")
             self.question = _build_question(2, skill, data, self.rng, difficulty)
@@ -517,7 +600,7 @@ class MathSession:
             self._activate_question(spec, "Station Delivery mission",
                                     retention=False, diagnostic_phase="")
             progress = self.learner.progress(spec.key)
-            if any((item.fingerprint == self.question.fingerprint
+            if unrecorded_reveal or any((item.fingerprint == self.question.fingerprint
                     or (self.question.mathematical_key and item.mathematical_key == self.question.mathematical_key))
                    and len(item.responses) == MAX_TRIES and not any(response.correct for response in item.responses)
                    for item in (*progress.history, *progress.recent)):
@@ -662,6 +745,7 @@ class MathSession:
         self.diagnostic_notice = ""
         self.assisted = False
         self.mission_answer_exposed = False
+        self.mission_evidence_unavailable = False
         self.response_seconds = 0.0
         self._timing_since = self.timer()
         self._elapsed = 0.0
@@ -702,6 +786,10 @@ class MathSession:
             elapsed += max(0.0, self.timer() - self._timing_since)
         seconds = max(0.0, elapsed - self.response_seconds)
         self.response_seconds = elapsed
+        if self.mission_evidence_unavailable:
+            if self.solved:
+                self.pause_timing()
+            return
         q = self.question
         self.diagnostic_notice = ""
         progress = self.learner.progress(skill_key(q.grade, q.skill))
@@ -740,7 +828,7 @@ class MathSession:
         stats = self.skill_stats.setdefault(self.question.skill, [0, 0])
         stats[1] += 1
         if answers_match(answer, self.question.answer):
-            first_try = self.tries_left == MAX_TRIES
+            first_try = self.tries_left == MAX_TRIES and not self.mission_answer_exposed
             self.last_stars = STARS_FIRST_TRY if first_try else STARS_SECOND_TRY
             self.chapter_first_try += int(first_try)
             self.total_stars += self.last_stars
