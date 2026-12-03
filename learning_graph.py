@@ -86,6 +86,14 @@ OBJECTIVE_PREREQUISITE_REASONS: Mapping[str, Mapping[str, str]] = MappingProxyTy
             "4.NF.A.1": "Equivalent fractions rename unlike units as a shared unit before addition or subtraction.",
         },
         "5.NF.A.2": {"5.NF.A.1": "Adding and subtracting fractions with unlike units supports solving same-whole story problems."},
+        "5.NF.B.4a": {
+            "3.NF.A.1": "Unit fractions provide the fractional-unit language for multiplying a fraction by a whole.",
+            "4.NF.B.4a": "Multiplying a fraction by a whole extends repeated equal fractional units.",
+        },
+        "5.NF.B.4b": {
+            "5.NF.B.4a": "Multiplying a fraction by a whole prepares the area interpretation of a product of two fractions.",
+            "4.MD.A.3": "Area reasoning for rectangles connects fractional side lengths to tiled area.",
+        },
     }.items()
 })
 OBJECTIVE_PREREQUISITES: Mapping[str, tuple[str, ...]] = MappingProxyType({

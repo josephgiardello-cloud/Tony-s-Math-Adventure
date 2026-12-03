@@ -1,7 +1,7 @@
 """Explicit, bounded fresh-assessment families; never rewrite arbitrary prose."""
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from fractions import Fraction
 from functools import lru_cache
 import hashlib
@@ -10,6 +10,9 @@ import math
 import random
 
 from .course import CourseLesson, TASK_STAGES, Task
+from .fraction_engine import (ComparisonExpression, EquivalenceExpression, FractionCertificate,
+                              FractionExpression, derive_comparison, derive_equivalence, derive_product,
+                              derive_quotient, derive_sum)
 
 PARAMETER_STAGES = ("independent", "application", "retention")
 REVISION = 1
@@ -321,6 +324,42 @@ def mathematical_key(family: str, values: Parameters) -> str:
     return hashlib.sha256(repr((family, canonical)).encode()).hexdigest()
 
 
+def difficulty_level(family: str, values: Parameters) -> int:
+    """Return a stable 1-3 level for a reviewed fresh assessment."""
+    if family in ("equivalent", "equivalent_grade3"):
+        n, d, target = values
+        if family == "equivalent_grade3":
+            if d <= 3 and target <= 6:
+                return 1
+            if n == 2 and d == 4 and target == 8:
+                return 2
+            return 3
+        if d <= 3 and target <= 6:
+            return 1
+        if d <= 4 and target <= 8:
+            return 2
+        return 3
+    if family == "fraction_location":
+        n, d = values
+        if n <= d and d <= 4:
+            return 1
+        if n <= d and d <= 6:
+            return 2
+        return 3
+    if family == "fraction_area":
+        a, b, c, d = values
+        if max(a, b, c, d) <= 4:
+            return 1
+        if max(a, b, c, d) <= 5:
+            return 2
+        return 3
+    if family == "fraction_add":
+        return 1 if max(values[1], values[3]) <= 4 else 2 if max(values[1], values[3]) <= 8 else 3
+    if family == "fraction_compare":
+        return 1 if max(values[1], values[3]) <= 4 else 2 if max(values[1], values[3]) <= 8 else 3
+    return 1
+
+
 def _raw_parameters(key: str) -> tuple[Parameters, ...]:
     family = BINDINGS[key].family
     if family == "count":
@@ -547,7 +586,8 @@ def _entry(prompt: str, hint: str, labels: tuple[str, ...], answers: tuple[objec
                           "labels": list(labels), "answers": list(rendered)})
 
 
-def _render(family: str, p: Parameters, stage: str, grade: int) -> Task:
+def _render(family: str, p: Parameters, stage: str, grade: int,
+            certificate: FractionCertificate | None = None) -> Task:
     app = stage == "application"
     if family == "parity_pairs":
         n, = p
@@ -1146,8 +1186,10 @@ def _render(family: str, p: Parameters, stage: str, grade: int) -> Task:
                               "columns": d, "rows": 1, "counts": [n]})
     if family == "fraction_compare":
         a, b, c, d = p
-        left, right = Fraction(a, b), Fraction(c, d)
-        symbol = "<" if left < right else ">" if left > right else "="
+        if (certificate is None or not isinstance(certificate.expression, ComparisonExpression)
+                or not isinstance(certificate.answer, str)):
+            raise ValueError("Fraction comparison requires a derivation certificate")
+        symbol = certificate.answer
         prompt = (f"A blue ribbon is {a}/{b} meter long and a red ribbon is {c}/{d} meter long. "
                   "Compare the blue length to the red length using <, >, or =.") if app else (
                   f"For the same whole, compare {a}/{b} and {c}/{d} using <, >, or =.")
@@ -1175,6 +1217,11 @@ def _render(family: str, p: Parameters, stage: str, grade: int) -> Task:
                                "labels": ["Comparison"], "answers": [symbol]})
     if family == "fraction_area":
         a, b, c, d = p
+        if (certificate is None or not isinstance(certificate.expression, FractionExpression)
+                or certificate.expression.operation != "multiply"
+                or not isinstance(certificate.answer, Fraction)):
+            raise ValueError("Fraction area requires a product certificate")
+        product = certificate.steps[0].value
         if stage == "independent":
             return Task.from_data({
                 "kind": "tiles",
@@ -1183,10 +1230,10 @@ def _render(family: str, p: Parameters, stage: str, grade: int) -> Task:
                            "Paint the width-only region blue, the height-only region gold, and their overlap green. "
                            "Leave the rest empty."),
                 "hint": "The green overlap belongs to both bands. Compare each cell with the chosen width and height.",
-                "explanation": (f"The overlap has {a*c} of the {b*d} equal parts of the whole, "
-                                f"so {a}/{b} times {c}/{d} is {a*c}/{b*d}."),
+                "explanation": (f"The overlap has {product.numerator} of the {product.denominator} equal parts of the whole, "
+                                f"so {a}/{b} times {c}/{d} is {product.numerator}/{product.denominator}."),
                 "columns": b, "rows": d,
-                "counts": [a*(d-c), c*(b-a), a*c], "fraction_area_model": [a, c],
+                "counts": [a*(d-c), c*(b-a), product.numerator], "fraction_area_model": [a, c],
             })
         denominator = math.lcm(b, d)
         columns, rows = a * (denominator // b), c * (denominator // d)
@@ -1209,9 +1256,13 @@ def _render(family: str, p: Parameters, stage: str, grade: int) -> Task:
                                               f"Each has area 1/{tile_area}, so the area is {count}/{tile_area} "
                                               f"{'square meters' if app else 'square units'}.",
                                "labels": ["squares", "square meters" if app else "square units"],
-                               "answers": [str(count), str(Fraction(count, tile_area))]})
+                               "answers": [str(count), str(certificate.answer)]})
     if family == "fraction_location":
         numerator, denominator = p
+        if (certificate is None or not isinstance(certificate.expression, FractionExpression)
+                or certificate.expression.operation != "multiply"
+                or not isinstance(certificate.answer, Fraction)):
+            raise ValueError("Fraction location requires a unit-step certificate")
         if stage == "independent":
             return Task.from_data({
                 "kind": "number_line",
@@ -1221,7 +1272,7 @@ def _render(family: str, p: Parameters, stage: str, grade: int) -> Task:
                 "explanation": (f"{denominator} equal parts per whole is one way to locate "
                                 f"{numerator}/{denominator}; other supported partitions can also work."),
                 "minimum": 0, "maximum": 1 if numerator < denominator else 2,
-                "denominator": denominator, "values": [f"{numerator}/{denominator}"],
+                "denominator": denominator, "values": [str(certificate.answer)],
                 "partition": True, "partition_choices": [2, 3, 4, 6, 8],
             })
         elif stage == "application":
@@ -1232,7 +1283,7 @@ def _render(family: str, p: Parameters, stage: str, grade: int) -> Task:
                                "hint": f"Each whole has {denominator} equal intervals. Count from 0.",
                                "explanation": f"{numerator} steps of size 1/{denominator} end at {numerator}/{denominator}.",
                                "minimum": 0, "maximum": 1 if numerator < denominator else 2,
-                               "denominator": denominator, "values": [f"{numerator}/{denominator}"]})
+                               "denominator": denominator, "values": [str(certificate.answer)]})
     if family == "whole_fraction":
         whole, denominator = p
         numerator = whole * denominator
@@ -1256,8 +1307,10 @@ def _render(family: str, p: Parameters, stage: str, grade: int) -> Task:
                                "labels": ["wholes"], "answers": [str(whole)], "answer_formats": ["numeral"]})
     if family in ("equivalent", "equivalent_grade3"):
         n, d, target = p
+        if certificate is None or not isinstance(certificate.expression, EquivalenceExpression):
+            raise ValueError("Fraction equivalence requires a derivation certificate")
+        selected = certificate.steps[0].value.numerator
         if stage == "independent":
-            selected = n * target // d
             return Task.from_data({
                 "kind": "tiles",
                 "prompt": (f"Tony needs {n}/{d} of a ribbon. Paint that amount on strip A, "
@@ -1270,7 +1323,7 @@ def _render(family: str, p: Parameters, stage: str, grade: int) -> Task:
                 "row_counts": [selected, selected], "strip_partitions": [d, target],
             })
         if app:
-            smaller = n * target // d
+            smaller = selected
             return Task.from_data({
                 "kind": "order",
                 "prompt": (f"Tony compares two same-sized ribbons. Arrange an explanation of why "
@@ -1294,9 +1347,9 @@ def _render(family: str, p: Parameters, stage: str, grade: int) -> Task:
             "prompt": (f"Write a fraction equal to {n}/{d} using a different denominator. "
                        f"Choose a denominator from {', '.join(map(str, allowed))}."),
             "hint": "Keep the whole and amount the same when you change the size of the parts.",
-            "explanation": f"One possible equivalent fraction is {n*target//d}/{target}.",
+            "explanation": f"One possible equivalent fraction is {selected}/{target}.",
             "labels": ["Equivalent fraction"],
-            "answers": [f"{n*target//d}/{target}"],
+            "answers": [f"{selected}/{target}"],
             "answer_formats": ["fraction"],
             "answer_fraction_denominators": [value for value in allowed if value != d],
         })
@@ -1308,13 +1361,22 @@ def _render(family: str, p: Parameters, stage: str, grade: int) -> Task:
             op, a, b, c, d = p
         left, right = Fraction(a, b), Fraction(c, d)
         if family == "fraction_add":
-            sign, answer = ("+", left+right) if op == 0 else ("-", left-right)
+            if certificate is None or not isinstance(certificate.answer, Fraction):
+                raise ValueError("Fraction addition requires a derivation certificate")
+            sign, answer = ("+" if op == 0 else "-"), certificate.answer
             left_text, right_text = f"{a}/{b}", f"{c}/{d}"
             prompt = (f"Join {left_text} m and {right_text} m of ribbon. Total meters?" if op == 0 else
                       f"Use {right_text} m from a {left_text}-meter ribbon. Meters remaining?") if app else f"Compute ({left_text}) {sign} ({right_text})."
             hint = "Use equal-sized fraction units before combining or separating."
         else:
-            sign, answer = ("*", left*right) if op == 0 else ("/", left/right)
+            if family == "fraction_divide":
+                if (certificate is None or not isinstance(certificate.expression, FractionExpression)
+                        or certificate.expression.operation != "divide"
+                        or not isinstance(certificate.answer, Fraction)):
+                    raise ValueError("Fraction division requires a quotient certificate")
+                sign, answer = "/", certificate.answer
+            else:
+                sign, answer = ("*", left*right) if op == 0 else ("/", left/right)
             prompt = (f"A change of {left} meters per minute lasts {right} minutes. Net change in meters?"
                       if family == "signed_product" and op == 0 and right > 0 else
                       f"A ribbon is {left} meters long. One piece-length is {right} meters. How many piece-lengths?"
@@ -1323,9 +1385,13 @@ def _render(family: str, p: Parameters, stage: str, grade: int) -> Task:
         return _entry(prompt, hint, ("Value",), (answer,))
     if family == "fraction_times":
         n, d, whole = p
+        if (certificate is None or not isinstance(certificate.expression, FractionExpression)
+                or certificate.expression.operation != "multiply"
+                or not isinstance(certificate.answer, Fraction)):
+            raise ValueError("Fraction multiplication requires a product certificate")
         return _entry(f"Each of {whole} projects needs {n}/{d} meter of ribbon. Total meters?" if app else
                       f"Find ({n}/{d}) * {whole}.", "Count that many copies of the fraction.",
-                      ("Value",), (Fraction(n*whole, d),))
+                      ("Value",), (certificate.answer,))
     if family == "volume":
         a, b, c = p
         return _entry(f"An exhibit box is {a} cm long, {b} cm wide and {c} cm high. Find its volume.",
@@ -1392,6 +1458,7 @@ class Assessment:
     parameters: Parameters
     mathematical_key: str
     task: Task
+    certificate: FractionCertificate | None = field(default=None, repr=False)
 
     @property
     def id(self) -> str:
@@ -1402,8 +1469,27 @@ def build(lesson: CourseLesson, stage: str, parameters: Parameters) -> Assessmen
     binding = binding_for(lesson)
     if binding is None or parameters not in parameter_pool(lesson.id):
         raise ValueError("Assessment parameters are outside the reviewed lesson domain")
+    if binding.family == "fraction_add":
+        certificate = derive_sum(lesson.id, parameters)
+    elif binding.family in ("equivalent", "equivalent_grade3"):
+        certificate = derive_equivalence(lesson.id, parameters)
+    elif binding.family == "fraction_compare":
+        certificate = derive_comparison(lesson.id, parameters)
+    elif binding.family == "fraction_area":
+        certificate = derive_product(lesson.id, parameters)
+    elif binding.family == "fraction_times":
+        n, d, whole = parameters
+        certificate = derive_product(lesson.id, (n, d, whole, 1))
+    elif binding.family == "fraction_location":
+        n, d = parameters
+        certificate = derive_product(lesson.id, (n, 1, 1, d))
+    elif binding.family == "fraction_divide":
+        certificate = derive_quotient(lesson.id, parameters)
+    else:
+        certificate = None
     result = Assessment(lesson.id, stage, definition(lesson, stage), binding.family, parameters,
-                        mathematical_key(binding.family, parameters), _render(binding.family, parameters, stage, lesson.grade))
+                        mathematical_key(binding.family, parameters),
+                        _render(binding.family, parameters, stage, lesson.grade, certificate), certificate)
     from .assessment_validation import validate
     validate(result)
     return result

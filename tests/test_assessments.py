@@ -14,9 +14,15 @@ from curriculum.assessments import (
     BINDINGS, FAMILY_STAGE_REVISIONS, PARAMETER_STAGES, binding_for, build, choose, mathematical_key,
     parameter_pool, source_fingerprint,
 )
-from curriculum.assessment_validation import validate
+from curriculum.assessment_validation import (validate, verify_fraction_comparison_certificate,
+                                               verify_fraction_equivalence_certificate,
+                                               verify_fraction_product_certificate,
+                                               verify_fraction_quotient_certificate, verify_fraction_sum_certificate)
 from curriculum.authored_validation import validate_authored
 from curriculum.course import Response, Task, check, load_course
+from curriculum.fraction_engine import (ComparisonExpression, EquivalenceExpression, FractionExpression,
+                                        RationalTerm, derive_comparison, derive_equivalence, derive_product,
+                                        derive_quotient, derive_sum)
 from curriculum.quality import validate_generated, witness, witness_is_constructible
 from learner_intelligence import LearnerIntelligence
 from learning import LearnerProfile
@@ -27,6 +33,60 @@ class FreshAssessmentTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.lessons = {lesson.id: lesson for lesson in load_course()}
+
+    def test_equivalent_fraction_certificates_cover_each_form_and_representation(self):
+        for key in ("3.NF.A.3b", "4.NF.A.1"):
+            for parameters in parameter_pool(key):
+                n, d, target = parameters
+                for stage in PARAMETER_STAGES:
+                    with self.subTest(lesson=key, parameters=parameters, stage=stage):
+                        form = build(self.lessons[key], stage, parameters)
+                        certificate = form.certificate
+                        assert certificate is not None
+                        self.assertTrue(verify_fraction_equivalence_certificate(certificate, key, parameters))
+                        self.assertEqual(certificate.answer, Fraction(n, d))
+                        self.assertEqual(certificate.steps[0].value, RationalTerm(n * target // d, target))
+                        self.assertEqual(form.id, replace(form, certificate=None).id)
+                        self.assertTrue(witness_is_constructible(form.task, witness(form.task)))
+                        validate(form)
+
+    def test_equivalent_fraction_certificate_rejects_tampering(self):
+        lesson = self.lessons["4.NF.A.1"]
+        parameters = parameter_pool(lesson.id)[0]
+        for stage in PARAMETER_STAGES:
+            form = build(lesson, stage, parameters)
+            certificate = form.certificate
+            assert certificate is not None
+            assert isinstance(certificate.answer, Fraction)
+            expression = certificate.expression
+            assert isinstance(expression, EquivalenceExpression)
+            step = certificate.steps[0]
+            bad_step = replace(step, value=RationalTerm(step.value.numerator + 1, step.value.denominator))
+            for modified in (
+                replace(certificate, skill_id="3.NF.A.3b"),
+                replace(certificate, expression=replace(expression, target_denominator=parameters[1])),
+                replace(certificate, preconditions=("positive_denominators",)),
+                replace(certificate, steps=(replace(step, rule="unknown"),)),
+                replace(certificate, steps=(bad_step,)),
+                replace(certificate, steps=()),
+                replace(certificate, answer=certificate.answer + 1),
+                derive_sum(lesson.id, (0, 1, 2, 1, 3)),
+            ):
+                with self.subTest(stage=stage, certificate=modified):
+                    self.assertFalse(verify_fraction_equivalence_certificate(modified, lesson.id, parameters))
+                    with self.assertRaisesRegex(ValueError, "Independent mathematics"):
+                        validate(replace(form, certificate=modified))
+            with self.assertRaisesRegex(ValueError, "Independent mathematics"):
+                validate(replace(form, certificate=None))
+
+    def test_equivalent_fraction_derivation_rejects_invalid_refinements(self):
+        for parameters in ((1, 0, 2), (0, 2, 4), (3, 2, 4), (1, 2, 2),
+                           (1, 2, 3), (1, -2, 4), (True, 2, 4), (1, 2)):
+            with self.subTest(parameters=parameters), self.assertRaises(ValueError):
+                derive_equivalence("4.NF.A.1", parameters)
+        certificate = derive_equivalence("3.NF.A.3b", (2, 2, 4))
+        self.assertEqual(certificate.answer, 1)
+        self.assertEqual(certificate.steps[0].value, RationalTerm(4, 4))
 
     def test_equivalent_fraction_strip_constructs_given_amount_and_deduplicates_exposure(self):
         lesson = self.lessons["4.NF.A.1"]
@@ -317,6 +377,9 @@ class FreshAssessmentTests(unittest.TestCase):
             for form in forms:
                 task = form.task
                 self.assertEqual(task.values, (Fraction(numerator, denominator),))
+                self.assertTrue(verify_fraction_product_certificate(
+                    form.certificate, lesson.id, (numerator, 1, 1, denominator)))
+                self.assertEqual(form.id, replace(form, certificate=None).id)
                 self.assertTrue(witness_is_constructible(task, witness(task)))
                 self.assertTrue(check(task, Response(positions=[Fraction(numerator, denominator)],
                                                      denominator=denominator)))
@@ -345,6 +408,86 @@ class FreshAssessmentTests(unittest.TestCase):
         self.assertNotEqual(first.mathematical_key, second.mathematical_key)
         self.assertIsNone(choose(lesson, "retention",
                                  {mathematical_key(binding.family, p) for p in pool}))
+
+    def test_fraction_location_certificate_rejects_tampering(self):
+        lesson = self.lessons["3.NF.A.2b"]
+        numerator, denominator = parameter_pool(lesson.id)[0]
+        for stage in PARAMETER_STAGES:
+            form = build(lesson, stage, (numerator, denominator))
+            certificate = form.certificate
+            assert certificate is not None and certificate.proof is not None
+            assert isinstance(certificate.answer, Fraction)
+            step = certificate.steps[0]
+            for modified in (
+                None,
+                replace(certificate, skill_id="wrong"),
+                replace(certificate, steps=(replace(step, value=RationalTerm(
+                    step.value.numerator + 1, step.value.denominator)),)),
+                replace(certificate, answer=certificate.answer + 1),
+                replace(certificate, proof=replace(certificate.proof, value=certificate.proof.value + 1)),
+                derive_product(lesson.id, (numerator, denominator, 1, 1)),
+            ):
+                with self.subTest(stage=stage, certificate=modified):
+                    self.assertFalse(verify_fraction_product_certificate(
+                        modified, lesson.id, (numerator, 1, 1, denominator)))
+                    with self.assertRaisesRegex(ValueError, "Independent mathematics"):
+                        validate(replace(form, certificate=modified))
+
+    def test_fraction_location_certificate_preserves_pending_save_and_assistance(self):
+        lesson = self.lessons["3.NF.A.2b"]
+        progress = CourseProgress()
+        form = progress.offer(lesson, "independent", now=1000, rng=random.Random(3))
+        assert form is not None
+        progress.help_used(lesson, "independent", form, kind="hint_requested", now=1001)
+        saved = progress.to_data()
+        self.assertNotIn("certificate", json.dumps(saved))
+        restored = CourseProgress.from_data(saved)
+        resumed = restored.offer(lesson, "independent", now=1002, rng=random.Random(4))
+        self.assertEqual(form, resumed)
+        assert resumed is not None
+        evidence = restored.record(lesson, "independent", True, witness(resumed.task),
+                                   now=1003, instance=resumed)
+        self.assertEqual((evidence.fresh_first_correct, evidence.fresh_unaided), (1, 0))
+        self.assertFalse(restored.retention_due(lesson, now=1003 + DAY))
+        independent = restored.offer(lesson, "independent", now=1004, new=True, rng=random.Random(3))
+        application = restored.offer(lesson, "application", now=1005, rng=random.Random(3))
+        assert independent is not None and application is not None
+        restored.record(lesson, "independent", True, witness(independent.task), now=1006, instance=independent)
+        restored.record(lesson, "application", True, witness(application.task), now=1007, instance=application)
+        self.assertFalse(restored.retention_due(lesson, now=1007 + DAY - 1))
+        retention = restored.offer(lesson, "retention", now=1007 + DAY, rng=random.Random(3))
+        assert retention is not None
+        evidence = restored.record(lesson, "retention", True, witness(retention.task),
+                                   now=1007 + DAY + 1, instance=retention)
+        self.assertEqual(evidence.delayed_at, 1007 + DAY + 1)
+        self.assertEqual(len({f.mathematical_key for f in (form, independent, application, retention)}), 4)
+        self.assertEqual(CourseProgress.from_data(restored.to_data()).to_data(), restored.to_data())
+
+    def test_fraction_location_tasks_match_previous_generated_content(self):
+        lesson = self.lessons["3.NF.A.2b"]
+        for n, d in parameter_pool(lesson.id):
+            for stage in PARAMETER_STAGES:
+                data = {"kind": "number_line", "minimum": 0, "maximum": 1 if n < d else 2,
+                        "denominator": d, "values": [f"{n}/{d}"]}
+                if stage == "independent":
+                    data.update({
+                        "prompt": (f"Choose 2, 3, 4, 6, or 8 equal parts per whole so a tick can show "
+                                   f"{n}/{d}. Mark that point on the number line."),
+                        "hint": "Choose equal parts that can locate the amount exactly, then count from 0.",
+                        "explanation": (f"{d} equal parts per whole is one way to locate {n}/{d}; "
+                                        "other supported partitions can also work."),
+                        "partition": True, "partition_choices": [2, 3, 4, 6, 8],
+                    })
+                else:
+                    data.update({
+                        "prompt": (f"A trail is {n}/{d} kilometers long. Mark its length on the number line."
+                                   if stage == "application" else
+                                   f"Start at 0 and take {n} steps of size 1/{d}. Mark where you land."),
+                        "hint": f"Each whole has {d} equal intervals. Count from 0.",
+                        "explanation": f"{n} steps of size 1/{d} end at {n}/{d}.",
+                    })
+                with self.subTest(parameters=(n, d), stage=stage):
+                    self.assertEqual(build(lesson, stage, (n, d)).task, Task.from_data(data))
 
     def test_fraction_location_partition_revision_keeps_prior_exposure(self):
         lesson = self.lessons["3.NF.A.2b"]
@@ -2047,6 +2190,86 @@ class FreshAssessmentTests(unittest.TestCase):
                     self.assertCountEqual(displayed, [(str(a), str(b)), (str(c), str(d))])
                     self.assertEqual(displayed[0][1] == displayed[1][1], key.startswith("4."))
 
+    def test_fraction_sum_certificates_are_bound_to_each_generated_form(self):
+        for key in ("4.NF.B.3a", "5.NF.A.1"):
+            for operation in (0, 1):
+                parameters = next(p for p in parameter_pool(key) if p[0] == operation)
+                for stage in PARAMETER_STAGES:
+                    with self.subTest(lesson=key, operation=operation, stage=stage):
+                        problem = build(self.lessons[key], stage, parameters)
+                        certificate = problem.certificate
+                        self.assertIsNotNone(certificate)
+                        assert certificate is not None
+                        self.assertTrue(verify_fraction_sum_certificate(certificate, key, parameters))
+                        self.assertEqual(Fraction(problem.task.answers[0]), certificate.answer)
+                        assert isinstance(certificate.expression, FractionExpression)
+                        self.assertEqual(certificate.expression.operation,
+                                         "add" if operation == 0 else "subtract")
+                        validate(problem)
+
+    def test_fraction_sum_certificate_rejects_tampering(self):
+        lesson = self.lessons["5.NF.A.1"]
+        parameters = next(p for p in parameter_pool(lesson.id) if p[0] == 0)
+        problem = build(lesson, "independent", parameters)
+        certificate = problem.certificate
+        assert certificate is not None
+        assert isinstance(certificate.answer, Fraction)
+        first = certificate.steps[0]
+        bad_step = replace(first, value=RationalTerm(first.value.numerator + 1, first.value.denominator))
+        for modified in (
+            replace(certificate, skill_id="4.NF.B.3a"),
+            replace(certificate, preconditions=()),
+            replace(certificate, steps=(bad_step, *certificate.steps[1:])),
+            replace(certificate, steps=certificate.steps[:-1]),
+            replace(certificate, answer=certificate.answer + 1),
+        ):
+            with self.subTest(certificate=modified):
+                self.assertFalse(verify_fraction_sum_certificate(modified, lesson.id, parameters))
+                with self.assertRaises(ValueError):
+                    validate(replace(problem, certificate=modified))
+        with self.assertRaises(ValueError):
+            validate(replace(problem, certificate=None))
+        with self.assertRaises(ValueError):
+            validate(replace(problem, task=replace(problem.task, answers=("999",))))
+
+    def test_arithmetic_assessments_reject_invalid_expression_proofs(self):
+        for key in ("4.NF.B.3a", "5.NF.A.1", "5.NF.B.4a", "5.NF.B.4b", "6.NS.A.1"):
+            lesson = self.lessons[key]
+            parameters = parameter_pool(key)[0]
+            for stage in PARAMETER_STAGES:
+                form = build(lesson, stage, parameters)
+                certificate = form.certificate
+                assert certificate is not None and certificate.proof is not None
+                proof = certificate.proof
+                child = proof.children[0]
+                damaged_child = replace(child, value=child.value + 1)
+                damaged = replace(proof, children=(damaged_child, *proof.children[1:]))
+                for invalid in (None, damaged, replace(proof, value=proof.value + 1)):
+                    with self.subTest(lesson=key, stage=stage, proof=invalid):
+                        with self.assertRaisesRegex(ValueError, "Independent mathematics"):
+                            validate(replace(form, certificate=replace(certificate, proof=invalid)))
+
+    def test_tampered_proof_cannot_be_submitted_as_active_form(self):
+        lesson = self.lessons["5.NF.A.1"]
+        progress = CourseProgress()
+        form = progress.offer(lesson, "independent", now=1000, rng=random.Random(12))
+        assert form is not None and form.certificate is not None and form.certificate.proof is not None
+        proof = form.certificate.proof
+        damaged = replace(proof, value=proof.value + 1)
+        altered = replace(form, certificate=replace(form.certificate, proof=damaged))
+        self.assertEqual(form.id, altered.id)
+        with self.assertRaisesRegex(ValueError, "active validated form"):
+            progress.record(lesson, "independent", True, witness(form.task), now=1001, instance=altered)
+        evidence = progress.record(lesson, "independent", True, witness(form.task), now=1002, instance=form)
+        self.assertEqual(evidence.fresh_first_correct, 1)
+
+    def test_fraction_sum_derivation_rejects_invalid_domains(self):
+        for parameters in ((0, 1, 0, 1, 2), (1, 1, 2, 1, -3), (2, 1, 2, 1, 3),
+                           (0, True, 2, 1, 3), (0, 1, 2)):
+            with self.subTest(parameters=parameters), self.assertRaises(ValueError):
+                derive_sum("5.NF.A.1", parameters)
+        self.assertEqual(derive_sum("5.NF.A.1", (1, 1, 3, 5, 6)).answer, Fraction(-1, 2))
+
     def test_fraction_comparisons_cover_reviewed_strategies_and_exclude_examples(self):
         examples = {
             "3.NF.A.3d": ((2, 6, 5, 6), (1, 4, 1, 8), (2, 8, 5, 8),
@@ -2073,6 +2296,9 @@ class FreshAssessmentTests(unittest.TestCase):
                                     or (2*a-b)*(2*c-d) <= 0)
                 for stage in PARAMETER_STAGES:
                     instance = build(self.lessons[key], stage, (a, b, c, d))
+                    self.assertTrue(verify_fraction_comparison_certificate(
+                        instance.certificate, key, (a, b, c, d)))
+                    self.assertEqual(instance.id, replace(instance, certificate=None).id)
                     self.assertEqual(re.findall(r"(\d+)/(\d+)", instance.task.prompt),
                                      [(str(a), str(b)), (str(c), str(d))])
                     self.assertEqual(instance.task.answers[0],
@@ -2085,6 +2311,47 @@ class FreshAssessmentTests(unittest.TestCase):
                 self.assertEqual(strategies, {"numerator", "denominator"})
             else:
                 self.assertIn("=", symbols)
+
+    def test_fraction_comparison_certificate_rejects_tampering(self):
+        lesson = self.lessons["4.NF.A.2"]
+        parameters = parameter_pool(lesson.id)[0]
+        for stage in PARAMETER_STAGES:
+            form = build(lesson, stage, parameters)
+            certificate = form.certificate
+            assert certificate is not None
+            expression = certificate.expression
+            assert isinstance(expression, ComparisonExpression)
+            step = certificate.steps[0]
+            bad_step = replace(step, value=RationalTerm(step.value.numerator + 1, step.value.denominator))
+            for modified in (
+                replace(certificate, skill_id="3.NF.A.3d"),
+                replace(certificate, expression=replace(expression, left=expression.right)),
+                replace(certificate, preconditions=()),
+                replace(certificate, steps=(bad_step, certificate.steps[1])),
+                replace(certificate, steps=(replace(step, rule="unknown"), certificate.steps[1])),
+                replace(certificate, steps=()),
+                replace(certificate, answer="=" if certificate.answer != "=" else "<"),
+                derive_sum(lesson.id, (0, 1, 2, 1, 3)),
+            ):
+                with self.subTest(stage=stage, certificate=modified):
+                    self.assertFalse(verify_fraction_comparison_certificate(modified, lesson.id, parameters))
+                    with self.assertRaisesRegex(ValueError, "Independent mathematics"):
+                        validate(replace(form, certificate=modified))
+            for changed in (replace(form, certificate=None),
+                            replace(form, task=replace(form.task, answers=("invalid",))),
+                            replace(form, task=replace(form.task, prompt=form.task.prompt + " Extra."))):
+                with self.assertRaisesRegex(ValueError, "Independent mathematics"):
+                    validate(changed)
+
+    def test_fraction_comparison_derivation_handles_equality_and_invalid_inputs(self):
+        for parameters, answer in (((1, 2, 2, 4), "="), ((-1, 2, 1, 3), "<"),
+                                   ((5, 3, 3, 2), ">")):
+            certificate = derive_comparison("4.NF.A.2", parameters)
+            self.assertEqual(certificate.answer, answer)
+            self.assertTrue(verify_fraction_comparison_certificate(certificate, "4.NF.A.2", parameters))
+        for parameters in ((1, 0, 1, 2), (1, 2, 1, -3), (True, 2, 1, 3), (1, 2, 3)):
+            with self.subTest(parameters=parameters), self.assertRaises(ValueError):
+                derive_comparison("4.NF.A.2", parameters)
 
     def test_number_line_movement_domain_excludes_examples_and_checks_each_stage(self):
         lesson = self.lessons["2.MD.B.6"]
@@ -2152,6 +2419,8 @@ class FreshAssessmentTests(unittest.TestCase):
             self.assertTrue(0 < a < b <= 6 and 0 < c < d <= 6)
             for stage in PARAMETER_STAGES:
                 instance = build(lesson, stage, (a, b, c, d))
+                self.assertTrue(verify_fraction_product_certificate(instance.certificate, lesson.id, (a, b, c, d)))
+                self.assertEqual(instance.id, replace(instance, certificate=None).id)
                 if stage == "independent":
                     model = instance.task
                     self.assertEqual((model.columns, model.rows, model.fraction_area_model), (b, d, (a, c)))
@@ -2184,6 +2453,118 @@ class FreshAssessmentTests(unittest.TestCase):
         self.assertIsNotNone(next_form)
         assert next_form is not None
         self.assertNotEqual(first.mathematical_key, next_form.mathematical_key)
+
+    def test_fraction_times_whole_certificates_cover_each_form_and_stage(self):
+        lesson = self.lessons["5.NF.B.4a"]
+        for n, d, whole in parameter_pool(lesson.id):
+            for stage in PARAMETER_STAGES:
+                with self.subTest(parameters=(n, d, whole), stage=stage):
+                    form = build(lesson, stage, (n, d, whole))
+                    self.assertTrue(verify_fraction_product_certificate(
+                        form.certificate, lesson.id, (n, d, whole, 1)))
+                    self.assertEqual(Fraction(form.task.answers[0]), Fraction(n, d) * whole)
+                    self.assertEqual(form.id, replace(form, certificate=None).id)
+                    validate(form)
+
+    def test_fraction_product_certificates_reject_tampering(self):
+        for key in ("5.NF.B.4a", "5.NF.B.4b"):
+            lesson = self.lessons[key]
+            parameters = parameter_pool(key)[0]
+            product_parameters = ((*parameters, 1) if key == "5.NF.B.4a" else parameters)
+            for stage in PARAMETER_STAGES:
+                form = build(lesson, stage, parameters)
+                certificate = form.certificate
+                assert certificate is not None
+                assert isinstance(certificate.answer, Fraction)
+                expression = certificate.expression
+                assert isinstance(expression, FractionExpression)
+                step = certificate.steps[0]
+                bad_step = replace(step, value=RationalTerm(step.value.numerator + 1, step.value.denominator))
+                for modified in (
+                    replace(certificate, skill_id="wrong"),
+                    replace(certificate, expression=replace(expression, operation="add")),
+                    replace(certificate, preconditions=()),
+                    replace(certificate, steps=(bad_step,)),
+                    replace(certificate, steps=(replace(step, rule="unknown"),)),
+                    replace(certificate, steps=()),
+                    replace(certificate, answer=certificate.answer + 1),
+                    derive_comparison(key, (1, 2, 1, 3)),
+                ):
+                    with self.subTest(lesson=key, stage=stage, certificate=modified):
+                        self.assertFalse(verify_fraction_product_certificate(modified, key, product_parameters))
+                        with self.assertRaisesRegex(ValueError, "Independent mathematics"):
+                            validate(replace(form, certificate=modified))
+                for changed in (replace(form, certificate=None),
+                                replace(form, task=replace(form.task, prompt=form.task.prompt + " Extra."))):
+                    with self.assertRaisesRegex(ValueError, "Independent mathematics"):
+                        validate(changed)
+
+    def test_fraction_product_derivation_handles_zero_signed_and_invalid_inputs(self):
+        for parameters, answer in (((0, 3, 5, 2), 0), ((-1, 2, 3, 4), Fraction(-3, 8)),
+                                   ((5, 3, 3, 2), Fraction(5, 2))):
+            certificate = derive_product("5.NF.B.4b", parameters)
+            self.assertEqual(certificate.answer, answer)
+            self.assertTrue(verify_fraction_product_certificate(certificate, "5.NF.B.4b", parameters))
+        for parameters in ((1, 0, 1, 2), (1, 2, 1, -3), (True, 2, 1, 3), (1, 2, 3)):
+            with self.subTest(parameters=parameters), self.assertRaises(ValueError):
+                derive_product("5.NF.B.4b", parameters)
+
+    def test_fraction_quotient_certificates_cover_each_form_and_stage(self):
+        lesson = self.lessons["6.NS.A.1"]
+        for parameters in parameter_pool(lesson.id):
+            a, b, c, d = parameters
+            for stage in PARAMETER_STAGES:
+                with self.subTest(parameters=parameters, stage=stage):
+                    form = build(lesson, stage, parameters)
+                    self.assertTrue(verify_fraction_quotient_certificate(form.certificate, lesson.id, parameters))
+                    self.assertEqual(Fraction(form.task.answers[0]), Fraction(a, b) / Fraction(c, d))
+                    self.assertEqual(form.id, replace(form, certificate=None).id)
+                    validate(form)
+
+    def test_fraction_quotient_certificate_rejects_tampering(self):
+        lesson = self.lessons["6.NS.A.1"]
+        parameters = parameter_pool(lesson.id)[0]
+        for stage in PARAMETER_STAGES:
+            form = build(lesson, stage, parameters)
+            certificate = form.certificate
+            assert certificate is not None
+            assert isinstance(certificate.answer, Fraction)
+            expression = certificate.expression
+            assert isinstance(expression, FractionExpression)
+            reciprocal, result = certificate.steps
+            bad_reciprocal = replace(reciprocal, value=RationalTerm(
+                reciprocal.value.numerator + 1, reciprocal.value.denominator))
+            bad_result = replace(result, value=RationalTerm(result.value.numerator + 1, result.value.denominator))
+            for modified in (
+                replace(certificate, skill_id="wrong"),
+                replace(certificate, expression=replace(expression, operation="multiply")),
+                replace(certificate, preconditions=("positive_denominators",)),
+                replace(certificate, steps=(bad_reciprocal, result)),
+                replace(certificate, steps=(reciprocal, bad_result)),
+                replace(certificate, steps=(reciprocal,)),
+                replace(certificate, answer=certificate.answer + 1),
+                derive_product(lesson.id, (1, 2, 1, 3)),
+            ):
+                with self.subTest(stage=stage, certificate=modified):
+                    self.assertFalse(verify_fraction_quotient_certificate(modified, lesson.id, parameters))
+                    with self.assertRaisesRegex(ValueError, "Independent mathematics"):
+                        validate(replace(form, certificate=modified))
+            for changed in (replace(form, certificate=None),
+                            replace(form, task=replace(form.task, answers=("999",))),
+                            replace(form, task=replace(form.task, prompt=form.task.prompt + " Extra."))):
+                with self.assertRaisesRegex(ValueError, "Independent mathematics"):
+                    validate(changed)
+
+    def test_fraction_quotient_derivation_handles_signs_zero_and_invalid_inputs(self):
+        for parameters, answer in (((0, 3, 5, 2), 0), ((1, 2, -3, 4), Fraction(-2, 3)),
+                                   ((-5, 3, -3, 2), Fraction(10, 9))):
+            certificate = derive_quotient("6.NS.A.1", parameters)
+            self.assertEqual(certificate.answer, answer)
+            self.assertTrue(verify_fraction_quotient_certificate(certificate, "6.NS.A.1", parameters))
+        for parameters in ((1, 0, 1, 2), (1, 2, 0, 3), (1, 2, 1, -3),
+                           (True, 2, 1, 3), (1, 2, 3)):
+            with self.subTest(parameters=parameters), self.assertRaises(ValueError):
+                derive_quotient("6.NS.A.1", parameters)
 
     def test_fractional_area_revision_preserves_exposures_and_other_stages(self):
         lesson = self.lessons["5.NF.B.4b"]

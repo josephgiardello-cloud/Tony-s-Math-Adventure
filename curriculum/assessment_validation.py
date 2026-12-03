@@ -7,7 +7,10 @@ import math
 import re
 from typing import TYPE_CHECKING
 
-from .course import numeric_value
+from .course import Task, numeric_value
+from .fraction_engine import (ComparisonExpression, EquivalenceExpression, FractionCertificate,
+                              FractionExpression, RationalTerm)
+from .proof_validation import verify_arithmetic_proof
 
 if TYPE_CHECKING:
     from .assessments import Assessment
@@ -179,6 +182,9 @@ def _validate_fraction_location(problem: Assessment) -> None:
              and task.kind == "number_line" and task.minimum == 0
              and task.maximum == (1 if numerator < denominator else 2)
              and task.denominator == denominator and task.values == (Fraction(numerator, denominator),)
+             and verify_fraction_product_certificate(problem.certificate, problem.lesson_id,
+                                                     (numerator, 1, 1, denominator))
+             and problem.certificate is not None and task.values == (problem.certificate.answer,)
              and (task.partition and task.partition_choices == (2, 3, 4, 6, 8)
                   if problem.stage == "independent" else not task.partition and not task.partition_choices))
     if not valid:
@@ -238,9 +244,176 @@ def _validate_fraction_area_model(problem: Assessment) -> None:
                  and not task.dynamic_grid and task.layout == "rectangle"
                  and not task.strip_partitions and not task.vertical_split and not task.blue_tens_rows
                  and not task.row_counts and not task.column_counts
-                 and Fraction(a*c, b*d) == Fraction(a, b) * Fraction(c, d))
+                 and Fraction(a*c, b*d) == Fraction(a, b) * Fraction(c, d)
+                 and verify_fraction_product_certificate(problem.certificate, problem.lesson_id, p))
     if not valid:
         raise ValueError(f"Independent mathematics check failed: {problem.lesson_id}/{problem.stage}")
+
+
+def validate_fraction_arithmetic(family: str, parameters: tuple[int, ...],
+                                 task: Task) -> bool:
+    """Independently derive a fraction operation result from parameters, not stored answer fields."""
+    answers = tuple(Fraction(value) for value in task.answers)
+    if len(answers) != 1:
+        return False
+    value = answers[0]
+    if family == "fraction_add":
+        if len(parameters) != 5:
+            return False
+        op, a, b, c, d = parameters
+        left, right = Fraction(a, b), Fraction(c, d)
+        expected = left + right if op == 0 else left - right
+        return value == expected
+    if family == "fraction_times":
+        if len(parameters) != 3:
+            return False
+        n, d, whole = parameters
+        return value == Fraction(n, d) * whole
+    if family == "fraction_divide":
+        if len(parameters) != 4:
+            return False
+        a, b, c, d = parameters
+        if c == 0:
+            return False
+        return value == Fraction(a, b) / Fraction(c, d)
+    if family == "fraction_model":
+        n, d = parameters
+        return task.kind == "tiles" and task.columns == d and task.rows == 1 and task.counts == (n,)
+    return False
+
+
+def verify_fraction_sum_certificate(certificate: FractionCertificate | None, skill_id: str,
+                                    parameters: tuple[int, ...]) -> bool:
+    """Check each derivation step with integer identities, independently of the producer."""
+    if certificate is None or len(parameters) != 5 or any(type(value) is not int for value in parameters):
+        return False
+    op, a, b, c, d = parameters
+    if op not in (0, 1) or b <= 0 or d <= 0:
+        return False
+    expression = certificate.expression
+    if (not isinstance(expression, FractionExpression) or not isinstance(certificate.answer, Fraction)
+            or not isinstance(expression.left, RationalTerm) or not isinstance(expression.right, RationalTerm)
+            or certificate.skill_id != skill_id or not skill_id
+            or certificate.preconditions != ("positive_denominators",)
+            or expression.operation != ("add" if op == 0 else "subtract")
+            or (expression.left.numerator, expression.left.denominator) != (a, b)
+            or (expression.right.numerator, expression.right.denominator) != (c, d)
+            or tuple(step.rule for step in certificate.steps) !=
+               ("equivalent_left", "equivalent_right", "combine_like_units")):
+        return False
+    left, right, result = (step.value for step in certificate.steps)
+    if (left.denominator != right.denominator or result.denominator != left.denominator
+            or left.numerator * b != a * left.denominator
+            or right.numerator * d != c * right.denominator):
+        return False
+    combined = left.numerator + right.numerator if op == 0 else left.numerator - right.numerator
+    expected_numerator = a * d + c * b if op == 0 else a * d - c * b
+    return (verify_arithmetic_proof(certificate.proof, expression)
+            and certificate.proof is not None and certificate.proof.value == certificate.answer
+            and result.numerator == combined
+            and result.numerator * b * d == expected_numerator * result.denominator
+            and certificate.answer.numerator * result.denominator ==
+                result.numerator * certificate.answer.denominator)
+
+
+def verify_fraction_equivalence_certificate(certificate: FractionCertificate | None, skill_id: str,
+                                            parameters: tuple[int, ...]) -> bool:
+    """Verify refinement and value preservation without repeating the derivation."""
+    if certificate is None or len(parameters) != 3 or any(type(value) is not int for value in parameters):
+        return False
+    numerator, denominator, target = parameters
+    if not 0 < numerator <= denominator or target <= denominator or target % denominator:
+        return False
+    expression = certificate.expression
+    if (not isinstance(expression, EquivalenceExpression)
+            or certificate.skill_id != skill_id or not skill_id
+            or certificate.preconditions != ("positive_denominators", "whole_number_refinement")
+            or (expression.source.numerator, expression.source.denominator) != (numerator, denominator)
+            or expression.target_denominator != target
+            or len(certificate.steps) != 1 or certificate.steps[0].rule != "scale_equal_parts"):
+        return False
+    scaled = certificate.steps[0].value
+    return (scaled.denominator == target and scaled.numerator * denominator == numerator * target
+            and certificate.answer == Fraction(numerator, denominator))
+
+
+def verify_fraction_comparison_certificate(certificate: FractionCertificate | None, skill_id: str,
+                                           parameters: tuple[int, ...]) -> bool:
+    """Verify common-unit steps and the comparison using cross-products."""
+    if certificate is None or len(parameters) != 4 or any(type(value) is not int for value in parameters):
+        return False
+    a, b, c, d = parameters
+    if b <= 0 or d <= 0:
+        return False
+    expression = certificate.expression
+    if (not isinstance(expression, ComparisonExpression)
+            or certificate.skill_id != skill_id or not skill_id
+            or certificate.preconditions != ("positive_denominators",)
+            or (expression.left.numerator, expression.left.denominator) != (a, b)
+            or (expression.right.numerator, expression.right.denominator) != (c, d)
+            or tuple(step.rule for step in certificate.steps) != ("equivalent_left", "equivalent_right")):
+        return False
+    left, right = (step.value for step in certificate.steps)
+    expected = "<" if a * d < c * b else ">" if a * d > c * b else "="
+    return (left.denominator == right.denominator
+            and left.numerator * b == a * left.denominator
+            and right.numerator * d == c * right.denominator
+            and certificate.answer == expected)
+
+
+def verify_fraction_product_certificate(certificate: FractionCertificate | None, skill_id: str,
+                                        parameters: tuple[int, ...]) -> bool:
+    """Verify a product derivation separately using exact rational multiplication."""
+    if certificate is None or len(parameters) != 4 or any(type(value) is not int for value in parameters):
+        return False
+    a, b, c, d = parameters
+    if b <= 0 or d <= 0:
+        return False
+    expression = certificate.expression
+    if (not isinstance(expression, FractionExpression) or expression.operation != "multiply"
+            or not isinstance(certificate.answer, Fraction)
+            or not isinstance(expression.left, RationalTerm) or not isinstance(expression.right, RationalTerm)
+            or certificate.skill_id != skill_id or not skill_id
+            or certificate.preconditions != ("positive_denominators",)
+            or (expression.left.numerator, expression.left.denominator) != (a, b)
+            or (expression.right.numerator, expression.right.denominator) != (c, d)
+            or len(certificate.steps) != 1
+            or certificate.steps[0].rule != "multiply_numerators_and_denominators"):
+        return False
+    result = certificate.steps[0].value
+    return (verify_arithmetic_proof(certificate.proof, expression)
+            and certificate.proof is not None and certificate.proof.value == certificate.answer
+            and result.numerator == a * c and result.denominator == b * d
+            and certificate.answer == Fraction(a, b) * Fraction(c, d))
+
+
+def verify_fraction_quotient_certificate(certificate: FractionCertificate | None, skill_id: str,
+                                         parameters: tuple[int, ...]) -> bool:
+    """Verify reciprocal steps and check the quotient by inverse multiplication."""
+    if certificate is None or len(parameters) != 4 or any(type(value) is not int for value in parameters):
+        return False
+    a, b, c, d = parameters
+    if b <= 0 or d <= 0 or c == 0:
+        return False
+    expression = certificate.expression
+    if (not isinstance(expression, FractionExpression) or expression.operation != "divide"
+            or not isinstance(certificate.answer, Fraction)
+            or not isinstance(expression.left, RationalTerm) or not isinstance(expression.right, RationalTerm)
+            or certificate.skill_id != skill_id or not skill_id
+            or certificate.preconditions != ("positive_denominators", "nonzero_divisor")
+            or (expression.left.numerator, expression.left.denominator) != (a, b)
+            or (expression.right.numerator, expression.right.denominator) != (c, d)
+            or tuple(step.rule for step in certificate.steps) !=
+               ("reciprocal_of_divisor", "multiply_by_reciprocal")):
+        return False
+    reciprocal, result = (step.value for step in certificate.steps)
+    return (verify_arithmetic_proof(certificate.proof, expression)
+            and certificate.proof is not None and certificate.proof.value == certificate.answer
+            and reciprocal.numerator * c == reciprocal.denominator * d
+            and result.numerator == a * reciprocal.numerator
+            and result.denominator == b * reciprocal.denominator
+            and certificate.answer * Fraction(c, d) == Fraction(a, b)
+            and certificate.answer == Fraction(result.numerator, result.denominator))
 
 
 def validate(problem: Assessment) -> None:
@@ -680,7 +853,11 @@ def validate(problem: Assessment) -> None:
     if family == "fraction_compare":
         a, b, c, d = p
         expected = "<" if a*d < c*b else ">" if a*d > c*b else "="
-        if task.kind != "entry" or task.answers != (expected,):
+        prompt = (f"A blue ribbon is {a}/{b} meter long and a red ribbon is {c}/{d} meter long. "
+                  "Compare the blue length to the red length using <, >, or =.") if problem.stage == "application" else (
+                  f"For the same whole, compare {a}/{b} and {c}/{d} using <, >, or =.")
+        if (task.kind != "entry" or task.prompt != prompt or task.answers != (expected,)
+                or not verify_fraction_comparison_certificate(problem.certificate, problem.lesson_id, p)):
             raise ValueError(f"Independent mathematics check failed: {problem.lesson_id}/{problem.stage}")
         return
     if family == "row_array":
@@ -866,9 +1043,21 @@ def validate(problem: Assessment) -> None:
         a, b, c, d = p
         side_product = Fraction(a, b) * Fraction(c, d)
         tile_denominator = math.lcm(b, d)
+        columns, rows = a * (tile_denominator // b), c * (tile_denominator // d)
+        if problem.stage == "application":
+            prompt = (f"A rectangular garden is {a}/{b} meter by {c}/{d} meter. "
+                      f"It is tiled with squares of side 1/{tile_denominator} meter. "
+                      "How many squares cover it, and what is its area in square meters?")
+            labels = ("squares", "square meters")
+        else:
+            prompt = (f"A rectangle is covered by {rows} rows of {columns} squares, each with side "
+                      f"1/{tile_denominator} unit. How many squares cover it, and what is its area in square units?")
+            labels = ("squares", "square units")
         valid = (task.kind == "entry" and len(answers) == 2
+                 and problem.stage in ("application", "retention") and task.prompt == prompt and task.labels == labels
                  and answers[0] == side_product * tile_denominator**2
-                 and answers[1] == side_product)
+                 and answers[1] == side_product
+                 and verify_fraction_product_certificate(problem.certificate, problem.lesson_id, p))
     elif family in ("equivalent", "equivalent_grade3"):
         n, d, target = p
         grade3 = family == "equivalent_grade3"
@@ -927,6 +1116,7 @@ def validate(problem: Assessment) -> None:
                      and int(exemplar[2]) == target and int(exemplar[1])*d == n*target)
         else:
             valid = len(answers) == 1 and answers[0]*d == n*target
+        valid = valid and verify_fraction_equivalence_certificate(problem.certificate, problem.lesson_id, p)
     elif family in ("fraction_add", "signed_product", "fraction_divide"):
         if family == "fraction_divide":
             a, b, c, d = p
@@ -937,13 +1127,30 @@ def validate(problem: Assessment) -> None:
             value = answers[0]
             if family == "fraction_add":
                 valid = value*b*d == (a*d+c*b if op == 0 else a*d-c*b)
+                valid = valid and validate_fraction_arithmetic("fraction_add", p, task)
+                valid = valid and verify_fraction_sum_certificate(problem.certificate, problem.lesson_id, p)
+                valid = valid and problem.certificate is not None and value == problem.certificate.answer
+            elif family == "fraction_divide":
+                left, right = Fraction(a, b), Fraction(c, d)
+                prompt = (f"A ribbon is {left} meters long. One piece-length is {right} meters. "
+                          "How many piece-lengths?" if problem.stage == "application"
+                          else f"Compute ({left}) / ({right}).")
+                valid = (task.kind == "entry" and task.prompt == prompt and task.labels == ("Value",)
+                         and validate_fraction_arithmetic("fraction_divide", p, task)
+                         and verify_fraction_quotient_certificate(problem.certificate, problem.lesson_id, p)
+                         and problem.certificate is not None and value == problem.certificate.answer)
             elif op == 0:
                 valid = value*b*d == a*c
             else:
                 valid = value*c*b == a*d
     elif family == "fraction_times":
         n, d, whole = p
-        valid = len(answers) == 1 and answers[0]*d == sum(n for _ in range(whole))
+        prompt = (f"Each of {whole} projects needs {n}/{d} meter of ribbon. Total meters?"
+                  if problem.stage == "application" else f"Find ({n}/{d}) * {whole}.")
+        valid = (task.kind == "entry" and task.prompt == prompt and task.labels == ("Value",)
+                 and len(answers) == 1 and answers[0]*d == sum(n for _ in range(whole))
+                 and validate_fraction_arithmetic("fraction_times", p, task)
+                 and verify_fraction_product_certificate(problem.certificate, problem.lesson_id, (n, d, whole, 1)))
     elif family == "volume":
         a, b, c = p
         layer = sum(a for _ in range(b))

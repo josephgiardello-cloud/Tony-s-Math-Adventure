@@ -22,8 +22,10 @@ from .core import normalize_answer, numeric_value  # pyright: ignore[reportUnkno
 from .course import CourseLesson, Response, TASK_STAGES, Task, check, load_course
 from .extension_scope import ALGEBRA_I
 from .standards import LEAF_STANDARDS
-from .assessments import BINDINGS, PARAMETER_STAGES, SCOPES, binding_for, build, parameter_pool
+from .assessments import (BINDINGS, PARAMETER_STAGES, SCOPES, binding_for, build,
+                          difficulty_level, parameter_pool)
 from .authored_validation import validate_authored
+from .expansion import validate_lesson_expansions
 
 
 @dataclass(frozen=True)
@@ -340,6 +342,9 @@ def validate_generated(lessons: Iterable[CourseLesson]) -> Report:
             continue
         pool = parameter_pool(lesson.id)
         counts["fresh_lessons"] += 1
+        levels = Counter(difficulty_level(binding.family, parameters) for parameters in pool)
+        for level in (1, 2, 3):
+            counts[f"difficulty_{level}_forms"] += levels[level]
         amount_count = (len({Fraction(n, d) for n, d, _ in pool})
                         if binding.family in ("equivalent", "equivalent_grade3") else len(pool))
         counts["fresh_distinct_mathematics"] += amount_count
@@ -376,6 +381,12 @@ def run_quality(directory: Path | None = None) -> Report:
         return Report({}, (Finding("error", "course_load", str(error)),),
                       ("Course validation did not run because the course could not be loaded.",))
     report = validate_lessons(lessons, full_inventory=True)
+    expansion_errors = validate_lesson_expansions(lessons)
+    if expansion_errors:
+        findings = list(report.findings)
+        findings.extend(Finding("error", "lesson_expansion_contract", error)
+                        for error in expansion_errors)
+        report = Report(report.counts, tuple(findings), report.limitations)
     fresh = validate_generated(lessons)
     report = Report(dict(report.counts, **fresh.counts), report.findings + fresh.findings,
                     report.limitations + fresh.limitations)
