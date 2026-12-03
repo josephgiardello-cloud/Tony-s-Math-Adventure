@@ -8,10 +8,10 @@ import re
 from typing import TYPE_CHECKING
 
 from .course import Task, numeric_value
-from .equation_engine import AlgebraicExpression, Equation, EquationCertificate, Variable
+from .equation_engine import AlgebraicExpression, Equation, EquationCertificate, EquivalenceCertificate, Variable
 from .fraction_engine import (ComparisonExpression, EquivalenceExpression, FractionCertificate,
                               FractionExpression, RationalTerm)
-from .proof_validation import verify_arithmetic_proof, verify_equation_certificate
+from .proof_validation import verify_arithmetic_proof, verify_equation_certificate, verify_equivalence_certificate
 
 if TYPE_CHECKING:
     from .assessments import Assessment
@@ -283,7 +283,7 @@ def validate_fraction_arithmetic(family: str, parameters: tuple[int, ...],
     return False
 
 
-def verify_fraction_sum_certificate(certificate: FractionCertificate | EquationCertificate | None, skill_id: str,
+def verify_fraction_sum_certificate(certificate: object, skill_id: str,
                                     parameters: tuple[int, ...]) -> bool:
     """Check each derivation step with integer identities, independently of the producer."""
     if not isinstance(certificate, FractionCertificate) or len(parameters) != 5 or any(type(value) is not int for value in parameters):
@@ -317,7 +317,7 @@ def verify_fraction_sum_certificate(certificate: FractionCertificate | EquationC
                 result.numerator * certificate.answer.denominator)
 
 
-def verify_fraction_equivalence_certificate(certificate: FractionCertificate | EquationCertificate | None, skill_id: str,
+def verify_fraction_equivalence_certificate(certificate: object, skill_id: str,
                                             parameters: tuple[int, ...]) -> bool:
     """Verify refinement and value preservation without repeating the derivation."""
     if not isinstance(certificate, FractionCertificate) or len(parameters) != 3 or any(type(value) is not int for value in parameters):
@@ -338,7 +338,7 @@ def verify_fraction_equivalence_certificate(certificate: FractionCertificate | E
             and certificate.answer == Fraction(numerator, denominator))
 
 
-def verify_fraction_comparison_certificate(certificate: FractionCertificate | EquationCertificate | None, skill_id: str,
+def verify_fraction_comparison_certificate(certificate: object, skill_id: str,
                                            parameters: tuple[int, ...]) -> bool:
     """Verify common-unit steps and the comparison using cross-products."""
     if not isinstance(certificate, FractionCertificate) or len(parameters) != 4 or any(type(value) is not int for value in parameters):
@@ -362,7 +362,7 @@ def verify_fraction_comparison_certificate(certificate: FractionCertificate | Eq
             and certificate.answer == expected)
 
 
-def verify_fraction_product_certificate(certificate: FractionCertificate | EquationCertificate | None, skill_id: str,
+def verify_fraction_product_certificate(certificate: object, skill_id: str,
                                         parameters: tuple[int, ...]) -> bool:
     """Verify a product derivation separately using exact rational multiplication."""
     if not isinstance(certificate, FractionCertificate) or len(parameters) != 4 or any(type(value) is not int for value in parameters):
@@ -388,7 +388,7 @@ def verify_fraction_product_certificate(certificate: FractionCertificate | Equat
             and certificate.answer == Fraction(a, b) * Fraction(c, d))
 
 
-def verify_fraction_quotient_certificate(certificate: FractionCertificate | EquationCertificate | None, skill_id: str,
+def verify_fraction_quotient_certificate(certificate: object, skill_id: str,
                                          parameters: tuple[int, ...]) -> bool:
     """Verify reciprocal steps and check the quotient by inverse multiplication."""
     if not isinstance(certificate, FractionCertificate) or len(parameters) != 4 or any(type(value) is not int for value in parameters):
@@ -490,6 +490,45 @@ def _validate_linear_equation(problem: Assessment) -> None:
         raise ValueError(f"Independent mathematics check failed: {problem.lesson_id}/{problem.stage}")
 
 
+def _validate_affine_equivalence(problem: Assessment) -> None:
+    p, task, certificate = problem.parameters, problem.task, problem.certificate
+    valid = (problem.lesson_id == "6.EE.A.4" and problem.stage in ("independent", "application", "retention")
+             and len(p) == 3 and all(type(value) is int for value in p))
+    if not valid:
+        raise ValueError(f"Independent mathematics check failed: {problem.lesson_id}/{problem.stage}")
+    a, b, variant = p
+    valid = 2 <= a <= 8 and 1 <= b <= 8 and variant in (0, 1)
+    if not valid:
+        raise ValueError(f"Independent mathematics check failed: {problem.lesson_id}/{problem.stage}")
+    constant = a * b + (0 if problem.stage == "retention" else variant)
+    expressions = Equation(
+        AlgebraicExpression("multiply", RationalTerm(a, 1),
+                            AlgebraicExpression("add", Variable(), RationalTerm(b, 1))),
+        AlgebraicExpression("add", AlgebraicExpression("multiply", RationalTerm(a, 1), Variable()),
+                            RationalTerm(constant, 1)))
+    if problem.stage == "independent":
+        prompt = (f"Are {a} * (x + {b}) and {a} * x + {constant} equal for every rational x? "
+                  "Answer yes or no.")
+    elif problem.stage == "application":
+        prompt = (f"Tony fills {a} bags, each with x green tokens and {b} gold tokens. "
+                  f"Is {a} * x + {constant} the total for every nonnegative whole-number x? Answer yes or no.")
+    else:
+        prompt = f"Complete {a} * (x + {b}) = {a} * x + __ for every rational x."
+    expected = str(a * b) if problem.stage == "retention" else "yes" if constant == a * b else "no"
+    valid = (isinstance(certificate, EquivalenceCertificate) and certificate.skill_id == problem.lesson_id
+             and certificate.expressions == expressions and verify_equivalence_certificate(certificate)
+             and certificate.answer == (constant == a * b)
+             and task.kind == "entry" and task.prompt == prompt and task.answers == (expected,)
+             and task.explanation == f"Distributing gives {a} * x + {a * b}."
+             and task.hint == "Distribute the number of groups to both parts inside the parentheses."
+             and task.labels == ("constant" if problem.stage == "retention" else "yes or no",)
+             and not task.answer_formats and not task.answer_denominators and not task.answer_fraction_denominators
+             and not task.answer_multiples and not task.one_to_one and task.decomposition_total is None
+             and not task.row_equation and not task.collection and not task.collection_groups)
+    if not valid:
+        raise ValueError(f"Independent mathematics check failed: {problem.lesson_id}/{problem.stage}")
+
+
 def _validate_fraction_story(problem: Assessment) -> None:
     p, task, certificate = problem.parameters, problem.task, problem.certificate
     valid = (problem.lesson_id == "5.NF.A.2" and problem.stage in ("independent", "application", "retention")
@@ -558,6 +597,9 @@ def validate(problem: Assessment) -> None:
         return
     if family == "one_step":
         _validate_one_step(problem)
+        return
+    if family == "affine_equivalence":
+        _validate_affine_equivalence(problem)
         return
     if family == "fraction_story":
         _validate_fraction_story(problem)

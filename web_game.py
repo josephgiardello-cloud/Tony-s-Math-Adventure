@@ -24,6 +24,8 @@ from classroom_security import ClassroomSecurity, validate_pin
 from course_progress import CourseProgress
 from curriculum.assessments import Assessment, binding_for, PARAMETER_STAGES
 from curriculum.course import CourseLesson, Response, STAGES, TASK_STAGES, Task, check, incorrect_feedback, load_course
+from curriculum.derivations import SolutionStep
+from curriculum.skill_engine import explain_challenge
 from diagnostics import ARRAY_SKILL, OPERATION_STATUS_TEXT, diagnostic_text
 from expeditions import ExpeditionProgress, LOCATION_BY_KEY
 from learner_intelligence import LearnerIntelligence
@@ -62,6 +64,7 @@ class CourseWorkspace:
     response: Response = field(default_factory=Response)
     solved: bool = False
     token: str = field(default_factory=lambda: secrets.token_urlsafe(24))
+    solution_steps: tuple[SolutionStep, ...] = ()
 
     @property
     def task(self) -> Task:
@@ -76,6 +79,7 @@ class CourseWorkspace:
         if task.kind == "box_plot":
             self.response.positions = [Fraction(task.minimum)]*5
         self.solved = False
+        self.solution_steps = ()
         self.token = secrets.token_urlsafe(24)
 
 
@@ -322,16 +326,27 @@ class BrowserGame:
             ws.reset()
             self.message = "Construction cleared. The problem and any hint history are unchanged."
         else:
-            if command == "course_hint":
+            if command in ("course_hint", "course_steps"):
+                steps: tuple[SolutionStep, ...] = ()
+                if command == "course_steps":
+                    if ws.assessment is None:
+                        raise ValueError("This authored example has no verified generated solution steps")
+                    steps = explain_challenge(ws.lesson, ws.assessment)
                 edit_error = ""
                 try:
                     ws.response = self.read_response(fields)
                 except ValueError as error:
-                    logging.warning("Hint requested with an incomplete construction: %s", error)
+                    logging.warning("Support requested with an incomplete construction: %s", error)
                     edit_error = f" The incomplete edit was not saved: {error}. Your prior construction is retained."
-                self.course.help_used(ws.lesson, ws.stage, ws.assessment, kind="hint_requested")
+                self.course.help_used(ws.lesson, ws.stage, ws.assessment,
+                                      kind="support_used" if command == "course_steps" else "hint_requested")
                 self.course.studied(ws.lesson)
-                self.message, self.error = ws.task.hint + edit_error, bool(edit_error)
+                if command == "course_steps":
+                    ws.solution_steps = steps
+                    self.message = "Solution steps shown below. This counts as help, not an unaided response." + edit_error
+                else:
+                    self.message = ws.task.hint + edit_error
+                self.error = bool(edit_error)
             else:
                 ws.response = self.read_response(fields)
             if command == "course_check":
@@ -355,7 +370,7 @@ class BrowserGame:
                 self.error = not correct
                 if correct and ws.stage == "retention" and record.delayed_at != record.last_at:
                     self.message += " This was practice, not a delayed-retention check."
-            elif command != "course_hint":
+            elif command not in ("course_hint", "course_steps"):
                 self.edit_model(command, fields, ws)
             ws.token = secrets.token_urlsafe(24)
         self.persist()

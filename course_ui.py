@@ -13,6 +13,8 @@ import pygame
 from course_progress import CourseProgress
 from curriculum.course import CourseLesson, Response, STAGES, TASK_STAGES, Task, check, curve_coefficients, incorrect_feedback
 from curriculum.assessments import Assessment, PARAMETER_STAGES, binding_for
+from curriculum.derivations import SolutionStep
+from curriculum.skill_engine import explain_challenge
 from curriculum.extension_scope import ALGEBRA_I
 from diagnostics import OPERATION_STATUS_TEXT, PATTERN_INSTRUCTION, diagnostic_text, transfer_summary
 from interaction_ui import Point, ToolText
@@ -49,6 +51,7 @@ class CourseTool(ToolText):
         self.authored = False
         self.solved = False
         self.message = ""
+        self.solution_steps: tuple[SolutionStep, ...] = ()
         self.error = False
         self.color = 1
         self.drag: tuple[str, int] | None = None
@@ -72,7 +75,7 @@ class CourseTool(ToolText):
 
     @property
     def task(self) -> Task | None:
-        if self.lesson is None or self.evidence_view or STAGES[self.stage] not in TASK_STAGES:
+        if self.lesson is None or self.evidence_view or self.solution_steps or STAGES[self.stage] not in TASK_STAGES:
             return None
         return self.assessment.task if self.assessment is not None else self.lesson.task(STAGES[self.stage])
 
@@ -104,6 +107,7 @@ class CourseTool(ToolText):
         self.cancel_pointer()
         self.response, self.field, self.input = Response(), 0, ""
         self.solved, self.error, self.message, self.scroll = False, False, "", 0
+        self.solution_steps = ()
         task = self.task
         if task is None or self.lesson is None:
             return
@@ -198,6 +202,7 @@ class CourseTool(ToolText):
         elif command.startswith("lesson:"):
             self.focus = int(command.split(":")[1])
         elif command == "evidence":
+            self.solution_steps = ()
             if self.lesson is None and self.available:
                 self.lesson, self.stage = self.available[self.focus], 0
                 self.evidence_view = True
@@ -220,6 +225,25 @@ class CourseTool(ToolText):
                 self.profile.help_used(self.lesson, STAGES[self.stage], self.assessment, kind="hint_requested")
             self.message, self.error = self.task.hint, False
             self.note_study()
+        elif command == "steps" and (self.task is not None or self.solution_steps):
+            if self.solution_steps:
+                self.solution_steps = ()
+                self.scroll = 0
+                return
+            try:
+                if self.lesson is None or self.assessment is None:
+                    raise ValueError("This authored example has no verified generated solution steps")
+                steps = explain_challenge(self.lesson, self.assessment)
+                self.profile.help_used(self.lesson, STAGES[self.stage], self.assessment, kind="support_used")
+                self.cancel_pointer()
+                self.solution_steps = steps
+                self.evidence_view = False
+                self.scroll = 0
+                self.message, self.error = "Solution shown. This counts as help, not an unaided response.", False
+                self.note_study()
+            except ValueError as error:
+                logging.error("Cannot show Academy solution steps: %s", error)
+                self.message, self.error = str(error), True
         elif command == "check":
             self.submit()
         elif command == "next":
@@ -651,6 +675,11 @@ class CourseTool(ToolText):
             self.perform("evidence")
         elif key in (pygame.K_F7, pygame.K_F8):
             self.perform("new_problem" if key == pygame.K_F7 else "toggle_authored")
+        elif key == pygame.K_F9 and (self.task is not None or self.solution_steps):
+            self.perform("steps")
+        elif self.solution_steps:
+            if key in (pygame.K_UP, pygame.K_DOWN):
+                self.wheel(2 if key == pygame.K_UP else -2)
         elif self.solved and key in (pygame.K_RETURN, pygame.K_KP_ENTER, pygame.K_SPACE):
             self.perform("next")
         elif self.task is None:
@@ -823,6 +852,9 @@ class CourseTool(ToolText):
         task = self.task
         if self.evidence_view:
             self.reading(surface, self.evidence_text(lesson))
+        elif self.solution_steps:
+            self.reading(surface, "Verified solution steps\nThe answer is revealed; this counts as assistance.\n\n"
+                         + "\n".join(f"{i + 1}. {step.statement}" for i, step in enumerate(self.solution_steps)))
         elif task is None:
             content = (lesson.discover if self.stage == 0 else
                        "\n".join(f"{i + 1}. {step}" for i, step in enumerate(lesson.teaching)) +
@@ -840,7 +872,10 @@ class CourseTool(ToolText):
         self.button(surface, "catalog", "All lessons", (50, 966, 250, 72), WHITE)
         self.button(surface, "previous", "Previous", (690, 966, 210, 72), WHITE)
         self.button(surface, "next", "Finish" if self.stage == 6 else "Next stage", (930, 966, 250, 72), GREEN)
-        if task is not None:
+        if (task is not None or self.solution_steps) and self.assessment is not None and self.assessment.certificate is not None:
+            self.button(surface, "steps", "Back to problem (F9)" if self.solution_steps else "Solution steps (F9)",
+                        (315, 966, 350, 72), GOLD)
+        if task is not None and not self.solution_steps:
             self.button(surface, "reset", "Reset", (1210, 966, 180, 72), WHITE)
             self.button(surface, "hint", "Hint (F2)", (1420, 966, 200, 72), GOLD)
             self.button(surface, "check", "Check (F3)", (1650, 966, 220, 72), GREEN)

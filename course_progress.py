@@ -12,8 +12,8 @@ from fractions import Fraction
 
 from curriculum.course import CourseLesson, Response, TASK_STAGES, check
 from curriculum.core import numeric_value
-from curriculum.assessments import (Assessment, PARAMETER_STAGES, binding_for, build, choose, definition,
-                                    mathematical_key, parameter_pool)
+from curriculum.assessments import Assessment, PARAMETER_STAGES, binding_for, definition
+from curriculum.skill_engine import rebuild_challenge as build, select_challenge as choose
 from curriculum.extension_scope import ALGEBRA_I
 from curriculum.standards import LEAF_STANDARDS
 from diagnostics import (DIAGNOSTIC_LIMIT, DIAGNOSTIC_PATTERNS, OPERATION_UNRESOLVED, PATTERN_INSTRUCTION,
@@ -558,14 +558,14 @@ class CourseProgress:
         episode.active_id = ""
         seen = {state.mathematical_key for state in self.forms.values()
                 if state.family != "fixed" and state.lesson_id == lesson.id}
-        available = [p for p in parameter_pool(lesson.id)
-                     if (_transfer_eligible(binding.family, p, episode) if episode.status == "transfer"
-                         else _diagnostic_eligible(binding.family, stage, p, episode.pattern, episode.operation))
-                     and mathematical_key(binding.family, p) not in seen]
-        if not available:
+        def eligible(parameters: tuple[int, ...]) -> bool:
+            return (_transfer_eligible(binding.family, parameters, episode) if episode.status == "transfer"
+                    else _diagnostic_eligible(binding.family, stage, parameters, episode.pattern, episode.operation))
+
+        instance = choose(lesson, stage, seen, rng, parameter_filter=eligible)
+        if instance is None:
             episode.status = "transfer_unavailable" if episode.status == "transfer" else "unavailable"
             raise ValueError("No unseen diagnostic mathematics remains. Use authored practice; this follow-up is unavailable.")
-        instance = build(lesson, stage, (rng or random.SystemRandom()).choice(available))
         self._fixed(lesson, stage)
         self.forms[instance.id] = FormState(lesson.id, stage, instance.definition, instance.family,
                                            instance.mathematical_key, instance.parameters, now)
@@ -643,12 +643,13 @@ class CourseProgress:
                 and independent_form is not None and independent_form.family == "binary"
                 and len(independent_form.parameters) == 3 and independent_form.parameters[0] in (0, 1)):
             operation = 1 - independent_form.parameters[0]
-            available = [p for p in parameter_pool(lesson.id)
-                         if p[0] == operation and mathematical_key("binary", p) not in seen]
-            if not available:
+            def other_operation(parameters: tuple[int, ...]) -> bool:
+                return parameters[0] == operation
+
+            instance = choose(lesson, stage, seen, rng, parameter_filter=other_operation)
+            if instance is None:
                 name = "addition" if operation == 0 else "subtraction"
                 raise ValueError(f"No unseen {name} operation remains for this application. Use authored practice.")
-            instance = build(lesson, stage, (rng or random.SystemRandom()).choice(available))
         else:
             instance = choose(lesson, stage, seen, rng)
         if instance is None:

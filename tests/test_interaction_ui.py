@@ -671,7 +671,7 @@ class GuidedGameIntegrationTests(unittest.TestCase):
         game.course_progress.record(lesson, "independent", False, response, instance=instance)
         game.go("select")
         game.focus = 1
-        with patch("course_progress.parameter_pool", return_value=()):
+        with patch("curriculum.assessments.parameter_pool", return_value=()):
             game.recommend_learning()
         self.assertIn("No unseen diagnostic", game.interaction.message)
         self.assertTrue(game.interaction.error)
@@ -706,6 +706,40 @@ class GuidedGameIntegrationTests(unittest.TestCase):
         self.assertIn("A denominator names the size of the equal parts", reading.call_args.args[1])
         self.assertEqual(CourseProgress.from_data(SaveStore(game_ui.SAVE_PATH).load()["course"])
                          .operation_episode(lesson).status, "instruction")
+
+    def test_verified_solution_steps_open_with_f9_and_count_as_help_after_reset(self):
+        from curriculum.quality import witness
+
+        game = self.game
+        game.go("select")
+        game.focus = 7
+        game.handle_key(pygame.K_c)
+        tool = game.interaction
+        lesson = next(item for item in tool.lessons if item.id == "7.EE.B.4a")
+        tool.open(lesson, 4)
+        instance = tool.assessment
+        self.assertFalse(tool.solution_steps)
+        tool.handle_key(pygame.K_F9)
+        self.assertTrue(tool.solution_steps)
+        self.assertTrue(game.course_progress.forms[instance.id].pending_help)
+        self.assertEqual(game.course_progress.forms[instance.id].attempts, 0)
+        with patch.object(tool, "reading") as reading:
+            game.draw()
+        self.assertIn("Divide both sides by the nonzero coefficient", reading.call_args.args[1])
+        self.assertNotIn("check", tool.buttons)
+        tool.handle_key(pygame.K_F3)
+        self.assertEqual(game.course_progress.forms[instance.id].attempts, 0)
+        tool.handle_key(pygame.K_F9)
+        self.assertFalse(tool.solution_steps)
+        tool.perform("reset")
+        self.assertTrue(game.course_progress.forms[instance.id].pending_help)
+        saved = CourseProgress.from_data(SaveStore(game_ui.SAVE_PATH).load()["course"])
+        self.assertTrue(saved.forms[instance.id].pending_help)
+        tool.response = witness(tool.task)
+        tool.submit()
+        evidence = game.course_progress.evidence(lesson, "independent")
+        self.assertEqual(evidence.fresh_first_attempts, 1)
+        self.assertEqual(evidence.fresh_unaided, 0)
 
     def test_counting_followup_teaches_one_to_one_in_desktop(self):
         from curriculum.quality import witness
@@ -866,6 +900,22 @@ class GuidedGameIntegrationTests(unittest.TestCase):
             assert tool.assessment is not None
             self.assertNotIn(tool.assessment.mathematical_key, seen)
             seen.add(tool.assessment.mathematical_key)
+            game.draw()
+            tool.response = witness(tool.task)
+            tool.submit()
+            self.assertTrue(tool.solved)
+
+    def test_fresh_affine_equivalence_stages_render_and_grade_in_desktop(self):
+        from curriculum.quality import witness
+        game = self.game
+        game.go("select")
+        game.handle_key(pygame.K_c)
+        tool = game.interaction
+        self.assertIsInstance(tool, CourseTool)
+        lesson = next(item for item in tool.lessons if item.id == "6.EE.A.4")
+        for stage in (4, 5, 6):
+            tool.open(lesson, stage)
+            self.assertIsNotNone(tool.assessment)
             game.draw()
             tool.response = witness(tool.task)
             tool.submit()

@@ -1,6 +1,7 @@
 """Explicit, bounded fresh-assessment families; never rewrite arbitrary prose."""
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from fractions import Fraction
 from functools import lru_cache
@@ -10,8 +11,9 @@ import math
 import random
 
 from .course import CourseLesson, TASK_STAGES, Task
-from .equation_engine import (AlgebraicExpression, Equation, EquationCertificate, Variable,
-                              derive_equation, linear_equation, one_step_equation)
+from .equation_engine import (AlgebraicExpression, Equation, EquationCertificate, EquivalenceCertificate,
+                              Variable, derive_equation, derive_equivalence as derive_affine_equivalence,
+                              linear_equation, one_step_equation)
 from .fraction_engine import (ComparisonExpression, EquivalenceExpression, FractionCertificate,
                               FractionExpression, RationalTerm, derive_comparison, derive_equivalence, derive_product,
                               derive_quotient, derive_sum)
@@ -122,6 +124,8 @@ BINDINGS = {
     "5.MD.C.5b": Binding("volume", "fba8943ef4386572215a06341009244cbba1a2eeacec79f892f50e4ccc698b9b", ((4,2,3),(3,2,2),(5,3,4),(2,3,4),(1,3,4))),
     "6.RP.A.3b": Binding("rate", "69476f12500f23e23a9ff42e66f3789bb9ccb1ea1f4513f1475d750b2e1321f6", ((3,18),(4,6),(3,150),(7,14),(4,24))),
     "6.NS.A.1": Binding("fraction_divide", "bb7b2361c8be368cd706be21236faaa9b97b84dab0e1a6ffecd63c39b63b57f9", ((3,4,1,8),(3,2,1,4),(2,3,4,5),(5,6,1,3),(3,5,9,10))),
+    "6.EE.A.4": Binding("affine_equivalence", "42b1a7729f2866d4ca2f029c624354f78f4da6dec10b18143e62818a3ce91f67",
+                        ((2, 3, 0), (3, 1, 0))),
     "6.EE.B.7": Binding("one_step", "ae38212a8af397a4ce6710277486db3fa59fe285f9cebf7341cdc5293e247864", ((1,1,2,4,1),(0,5,2,6,1),(1,3,1,15,1),(0,1,2,2,1),(1,2,3,4,1))),
     "7.NS.A.1d": Binding("signed_sum", "a876a6230923f6c026a2af3267ffcca7edc89afcf3b247a4ce09c3ea26529915", ((-3,7,3,1),(-4,9,4,1),(5,-3,6,2),(-5,10,5,2),(2,-3,2,4))),
     "7.NS.A.2c": Binding("signed_product", "220cd243b8bad0869812e708b1007677bcc755c7fca9963cfd76e1c08cc176b4", ((0,-5,2,4,1),(1,3,1,-1,2),(0,-3,4,8,1),(0,-2,5,5,3),(0,-2,3,1,2))),
@@ -176,6 +180,7 @@ SCOPES = {
     "fraction_divide": "division of positive fractions", "one_step": "one-step positive rational equations",
     "signed_sum": "sums of three signed rational numbers",
     "signed_product": "signed rational multiplication and division",
+    "affine_equivalence": "distributive-property equivalence, a grouped-token context and missing constants",
     "linear": "two-step linear equations (not inequalities)",
     "powers": "same-base exponent products and quotients",
     "two_sides": "linear equations with variables on both sides",
@@ -324,6 +329,9 @@ def mathematical_key(family: str, values: Parameters) -> str:
     elif family == "one_step":
         op, a, b, c, d = values
         canonical = (op, Fraction(a, b), Fraction(c, d))
+    elif family == "affine_equivalence":
+        a, b, _ = values
+        canonical = (a, b)
     elif family == "powers" and values[0] == 0:
         op, base, m, n = values
         canonical = (op, base, *sorted((m, n)))
@@ -550,6 +558,10 @@ def _raw_parameters(key: str) -> tuple[Parameters, ...]:
                             q = p + answer if op == 0 else p * answer
                             result.append((op, n, d, q.numerator, q.denominator))
         return tuple(result)
+    if family == "affine_equivalence":
+        pairs = sorted(((a, b) for a in range(2, 9) for b in range(1, 9)),
+                       key=lambda pair: hashlib.sha256(f"{pair[0]}:{pair[1]}".encode()).digest())
+        return tuple((a, b, index % 2) for index, (a, b) in enumerate(pairs))
     if family == "signed_sum":
         return tuple((a, b, c, d) for a in range(-20, 21, 4) for b in range(-15, 16, 3)
                      for c in (-7, -3, 2, 6) for d in (2, 5))
@@ -608,7 +620,7 @@ def _entry(prompt: str, hint: str, labels: tuple[str, ...], answers: tuple[objec
 
 
 def _render(family: str, p: Parameters, stage: str, grade: int,
-            certificate: FractionCertificate | EquationCertificate | None = None) -> Task:
+            certificate: FractionCertificate | EquationCertificate | EquivalenceCertificate | None = None) -> Task:
     app = stage == "application"
     if family == "parity_pairs":
         n, = p
@@ -1436,6 +1448,26 @@ def _render(family: str, p: Parameters, stage: str, grade: int,
         return _entry(f"Each of {whole} projects needs {n}/{d} meter of ribbon. Total meters?" if app else
                       f"Find ({n}/{d}) * {whole}.", "Count that many copies of the fraction.",
                       ("Value",), (certificate.answer,))
+    if family == "affine_equivalence":
+        a, b, variant = p
+        if not isinstance(certificate, EquivalenceCertificate):
+            raise ValueError("Expression equivalence requires a derivation certificate")
+        constant = a * b + variant
+        if stage == "independent":
+            prompt = (f"Are {a} * (x + {b}) and {a} * x + {constant} equal for every rational x? "
+                      "Answer yes or no.")
+        elif app:
+            prompt = (f"Tony fills {a} bags, each with x green tokens and {b} gold tokens. "
+                      f"Is {a} * x + {constant} the total for every nonnegative whole-number x? Answer yes or no.")
+        else:
+            prompt = f"Complete {a} * (x + {b}) = {a} * x + __ for every rational x."
+        answer = a * b if stage == "retention" else "yes" if certificate.answer else "no"
+        return Task.from_data({
+            "kind": "entry", "prompt": prompt,
+            "hint": "Distribute the number of groups to both parts inside the parentheses.",
+            "explanation": f"Distributing gives {a} * x + {a * b}.",
+            "labels": ["constant" if stage == "retention" else "yes or no"], "answers": [str(answer)],
+        })
     if family == "volume":
         a, b, c = p
         return _entry(f"An exhibit box is {a} cm long, {b} cm wide and {c} cm high. Find its volume.",
@@ -1504,7 +1536,7 @@ class Assessment:
     parameters: Parameters
     mathematical_key: str
     task: Task
-    certificate: FractionCertificate | EquationCertificate | None = field(default=None, repr=False)
+    certificate: FractionCertificate | EquationCertificate | EquivalenceCertificate | None = field(default=None, repr=False)
 
     @property
     def id(self) -> str:
@@ -1539,6 +1571,16 @@ def build(lesson: CourseLesson, stage: str, parameters: Parameters) -> Assessmen
             certificate = derive_equation(lesson.id, equation)
         else:
             certificate = derive_sum(lesson.id, parameters)
+    elif binding.family == "affine_equivalence":
+        a, b, variant = parameters
+        constant = a * b + (0 if stage == "retention" else variant)
+        expressions = Equation(
+            AlgebraicExpression("multiply", RationalTerm(a, 1),
+                                AlgebraicExpression("add", Variable(), RationalTerm(b, 1))),
+            AlgebraicExpression("add",
+                                AlgebraicExpression("multiply", RationalTerm(a, 1), Variable()),
+                                RationalTerm(constant, 1)))
+        certificate = derive_affine_equivalence(lesson.id, expressions)
     elif binding.family == "one_step":
         certificate = derive_equation(lesson.id, one_step_equation(parameters))
     elif binding.family in ("linear", "two_sides"):
@@ -1553,7 +1595,8 @@ def build(lesson: CourseLesson, stage: str, parameters: Parameters) -> Assessmen
     return result
 
 
-def choose(lesson: CourseLesson, stage: str, seen: set[str], rng: random.Random | None = None) -> Assessment | None:
+def choose(lesson: CourseLesson, stage: str, seen: set[str], rng: random.Random | None = None,
+           *, parameter_filter: Callable[[Parameters], bool] | None = None) -> Assessment | None:
     binding = binding_for(lesson)
     if binding is None or stage not in PARAMETER_STAGES:
         raise ValueError("No reviewed generator for this assessment")
@@ -1562,4 +1605,6 @@ def choose(lesson: CourseLesson, stage: str, seen: set[str], rng: random.Random 
         seen_amounts = {Fraction(n, d) for n, d, target in _raw_parameters(lesson.id)
                         if mathematical_key(binding.family, (n, d, target)) in seen}
         available = [p for p in available if Fraction(p[0], p[1]) not in seen_amounts]
+    if parameter_filter is not None:
+        available = [p for p in available if parameter_filter(p)]
     return build(lesson, stage, (rng or random.SystemRandom()).choice(available)) if available else None

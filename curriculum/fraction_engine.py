@@ -1,43 +1,102 @@
 """Exact derivations for selected Academy fraction assessments."""
 from __future__ import annotations
 
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from fractions import Fraction
 import math
+from types import MappingProxyType
 from typing import Literal
 
-
-@dataclass(frozen=True)
-class RationalTerm:
-    numerator: int
-    denominator: int
-
-    def __post_init__(self) -> None:
-        if type(self.numerator) is not int or type(self.denominator) is not int or self.denominator <= 0:
-            raise ValueError("A rational term requires an integer numerator and a positive integer denominator")
+from .expressions import (
+    BinaryExpression as FractionExpression, ComparisonExpression as ComparisonExpression,
+    EquivalenceExpression as EquivalenceExpression, Expression, MAX_EXPRESSION_DEPTH, MAX_EXPRESSION_NODES,
+    RationalTerm as RationalTerm,
+)
 
 
 @dataclass(frozen=True)
-class FractionExpression:
-    operation: Literal["add", "subtract", "multiply", "divide"]
-    left: RationalTerm | FractionExpression
-    right: RationalTerm | FractionExpression
+class ArithmeticRule:
+    preconditions: tuple[str, ...]
+    applies: Callable[[RationalTerm, RationalTerm], bool]
+    transform: Callable[[RationalTerm, RationalTerm], RationalTerm]
 
 
-MAX_EXPRESSION_DEPTH = 32
-MAX_EXPRESSION_NODES = 255
+def _add_terms(left: RationalTerm, right: RationalTerm) -> RationalTerm:
+    if left.denominator == right.denominator:
+        return RationalTerm(left.numerator + right.numerator, left.denominator)
+    return RationalTerm(left.numerator * right.denominator + right.numerator * left.denominator,
+                        left.denominator * right.denominator)
+
+
+def _subtract_terms(left: RationalTerm, right: RationalTerm) -> RationalTerm:
+    if left.denominator == right.denominator:
+        return RationalTerm(left.numerator - right.numerator, left.denominator)
+    return RationalTerm(left.numerator * right.denominator - right.numerator * left.denominator,
+                        left.denominator * right.denominator)
+
+
+def _multiply_terms(left: RationalTerm, right: RationalTerm) -> RationalTerm:
+    return RationalTerm(left.numerator * right.numerator, left.denominator * right.denominator)
+
+
+def _reciprocal(term: RationalTerm) -> RationalTerm:
+    if term.numerator == 0:
+        raise ValueError("A fraction divisor must be nonzero")
+    return RationalTerm(term.denominator if term.numerator > 0 else -term.denominator, abs(term.numerator))
+
+
+def _divide_terms(left: RationalTerm, right: RationalTerm) -> RationalTerm:
+    return _multiply_terms(left, _reciprocal(right))
+
+
+def _valid_term(value: object) -> bool:
+    return (isinstance(value, RationalTerm) and type(value.numerator) is int
+            and type(value.denominator) is int and value.denominator > 0)
+
+
+def _rational_terms(left: RationalTerm, right: RationalTerm) -> bool:
+    return _valid_term(left) and _valid_term(right)
+
+
+def _nonzero_divisor(left: RationalTerm, right: RationalTerm) -> bool:
+    return _rational_terms(left, right) and right.numerator != 0
+
+
+ARITHMETIC_RULES: Mapping[str, ArithmeticRule] = MappingProxyType({
+    "add": ArithmeticRule(("rational_terms",), _rational_terms, _add_terms),
+    "subtract": ArithmeticRule(("rational_terms",), _rational_terms, _subtract_terms),
+    "multiply": ArithmeticRule(("rational_terms",), _rational_terms, _multiply_terms),
+    "divide": ArithmeticRule(("rational_terms", "nonzero_divisor"), _nonzero_divisor, _divide_terms),
+})
+
+
+def _valid_rule_id(value: object) -> bool:
+    return isinstance(value, str) and bool(value)
+
+
+def apply_arithmetic_rule(rule_id: str, left: RationalTerm, right: RationalTerm) -> RationalTerm:
+    """Apply a registered exact operation, retaining the resulting fraction's written form."""
+    if not _valid_term(left) or not _valid_term(right):
+        raise ValueError("An arithmetic rule requires rational terms with positive denominators")
+    if not _valid_rule_id(rule_id) or rule_id not in ARITHMETIC_RULES:
+        raise ValueError("Unsupported arithmetic operation")
+    rule = ARITHMETIC_RULES[rule_id]
+    if not rule.applies(left, right):
+        raise ValueError("Arithmetic rule precondition not met: nonzero divisor required")
+    return rule.transform(left, right)
 
 
 @dataclass(frozen=True)
 class ArithmeticProof:
-    expression: RationalTerm | FractionExpression
+    expression: Expression
     rule: str
     value: Fraction
     children: tuple[ArithmeticProof, ...] = ()
 
 
-def derive_expression(expression: RationalTerm | FractionExpression) -> ArithmeticProof:
-    """Derive a bounded exact expression tree, rejecting undefined division."""
+def derive_expression(expression: Expression) -> ArithmeticProof:
+    """Derive a closed rational expression, rejecting variables and undefined division."""
     nodes = 0
 
     def derive(node: object, depth: int) -> ArithmeticProof:
@@ -50,33 +109,13 @@ def derive_expression(expression: RationalTerm | FractionExpression) -> Arithmet
         if not isinstance(node, FractionExpression):
             raise ValueError("Unsupported arithmetic expression")
         left, right = derive(node.left, depth + 1), derive(node.right, depth + 1)
-        if node.operation == "add":
-            value = left.value + right.value
-        elif node.operation == "subtract":
-            value = left.value - right.value
-        elif node.operation == "multiply":
-            value = left.value * right.value
-        elif node.operation == "divide":
-            if right.value == 0:
-                raise ValueError("An expression divisor must be nonzero")
-            value = left.value / right.value
-        else:
-            raise ValueError("Unsupported arithmetic operation")
+        result = apply_arithmetic_rule(
+            node.operation, RationalTerm(left.value.numerator, left.value.denominator),
+            RationalTerm(right.value.numerator, right.value.denominator))
+        value = Fraction(result.numerator, result.denominator)
         return ArithmeticProof(node, node.operation, value, (left, right))
 
     return derive(expression, 0)
-
-
-@dataclass(frozen=True)
-class EquivalenceExpression:
-    source: RationalTerm
-    target_denominator: int
-
-
-@dataclass(frozen=True)
-class ComparisonExpression:
-    left: RationalTerm
-    right: RationalTerm
 
 
 @dataclass(frozen=True)
@@ -104,8 +143,8 @@ def derive_quotient(skill_id: str, parameters: tuple[int, ...]) -> FractionCerti
     left, right = RationalTerm(a, b), RationalTerm(c, d)
     if c == 0:
         raise ValueError("A fraction divisor must be nonzero")
-    reciprocal = RationalTerm(d if c > 0 else -d, abs(c))
-    result = RationalTerm(a * reciprocal.numerator, b * reciprocal.denominator)
+    reciprocal = _reciprocal(right)
+    result = apply_arithmetic_rule("multiply", left, reciprocal)
     expression = FractionExpression("divide", left, right)
     proof = derive_expression(expression)
     return FractionCertificate(
@@ -124,7 +163,7 @@ def derive_product(skill_id: str, parameters: tuple[int, ...]) -> FractionCertif
         raise ValueError("A fraction product requires four integer parameters")
     a, b, c, d = parameters
     left, right = RationalTerm(a, b), RationalTerm(c, d)
-    result = RationalTerm(a * c, b * d)
+    result = apply_arithmetic_rule("multiply", left, right)
     expression = FractionExpression("multiply", left, right)
     proof = derive_expression(expression)
     return FractionCertificate(
@@ -187,9 +226,7 @@ def derive_sum(skill_id: str, parameters: tuple[int, ...]) -> FractionCertificat
     denominator = math.lcm(b, d)
     left_common = RationalTerm(a * (denominator // b), denominator)
     right_common = RationalTerm(c * (denominator // d), denominator)
-    numerator = (left_common.numerator + right_common.numerator if operation == 0
-                 else left_common.numerator - right_common.numerator)
-    result = RationalTerm(numerator, denominator)
+    result = apply_arithmetic_rule(expression.operation, left_common, right_common)
     proof = derive_expression(expression)
     return FractionCertificate(
         skill_id, expression, ("positive_denominators",),

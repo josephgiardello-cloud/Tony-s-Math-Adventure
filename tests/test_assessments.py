@@ -20,11 +20,11 @@ from curriculum.assessment_validation import (validate, verify_fraction_comparis
                                                verify_fraction_quotient_certificate, verify_fraction_sum_certificate)
 from curriculum.authored_validation import validate_authored
 from curriculum.course import Response, Task, check, load_course
-from curriculum.equation_engine import Equation, EquationCertificate
+from curriculum.equation_engine import Equation, EquationCertificate, EquivalenceCertificate, derive_equation
 from curriculum.fraction_engine import (ComparisonExpression, EquivalenceExpression, FractionCertificate, FractionExpression,
                                         RationalTerm, derive_comparison, derive_equivalence, derive_product,
                                         derive_quotient, derive_sum)
-from curriculum.proof_validation import verify_equation_certificate
+from curriculum.proof_validation import verify_equation_certificate, verify_equivalence_certificate
 from curriculum.quality import validate_generated, witness, witness_is_constructible
 from learner_intelligence import LearnerIntelligence
 from learning import LearnerProfile
@@ -35,6 +35,76 @@ class FreshAssessmentTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.lessons = {lesson.id: lesson for lesson in load_course()}
+
+    def test_affine_equivalence_fresh_forms_use_verified_distinct_mathematics(self):
+        lesson = self.lessons["6.EE.A.4"]
+        binding = binding_for(lesson)
+        assert binding is not None
+        pool = parameter_pool(lesson.id)
+        self.assertEqual(len(pool), 54)
+        self.assertEqual({p[2] for p in pool}, {0, 1})
+        self.assertEqual(sum(p[2] == 0 for p in pool), 27)
+        keys = [mathematical_key(binding.family, p) for p in pool]
+        self.assertEqual(len(keys), len(set(keys)))
+        self.assertTrue(set(keys).isdisjoint(mathematical_key(binding.family, p) for p in binding.excluded))
+        for a, b, variant in pool:
+            for stage in PARAMETER_STAGES:
+                form = build(lesson, stage, (a, b, variant))
+                certificate = form.certificate
+                assert isinstance(certificate, EquivalenceCertificate)
+                self.assertTrue(verify_equivalence_certificate(certificate))
+                self.assertEqual(certificate.answer, stage == "retention" or variant == 0)
+                expected = str(a * b) if stage == "retention" else "yes" if variant == 0 else "no"
+                self.assertEqual(form.task.answers, (expected,))
+                self.assertTrue(check(form.task, Response(entries=[expected])))
+                self.assertFalse(check(form.task, Response(entries=["999" if stage == "retention" else
+                                                                   "no" if variant == 0 else "yes"])))
+                self.assertEqual(form.mathematical_key, mathematical_key(binding.family, (a, b, 1 - variant)))
+                validate(form)
+
+    def test_affine_equivalence_rejects_tampering_and_preserves_old_evidence(self):
+        lesson = self.lessons["6.EE.A.4"]
+        parameters = next(p for p in parameter_pool(lesson.id) if p[2] == 1)
+        for stage in PARAMETER_STAGES:
+            form = build(lesson, stage, parameters)
+            certificate = form.certificate
+            assert isinstance(certificate, EquivalenceCertificate)
+            for changed in (
+                replace(form, certificate=None),
+                replace(form, certificate=replace(certificate, answer=not certificate.answer)),
+                replace(form, certificate=replace(certificate, skill_id="wrong")),
+                replace(form, task=replace(form.task, answers=("wrong",))),
+                replace(form, task=replace(form.task, prompt=form.task.prompt + " Extra.")),
+            ):
+                with self.subTest(stage=stage), self.assertRaisesRegex(ValueError, "Independent mathematics"):
+                    validate(changed)
+        progress = CourseProgress()
+        with patch.dict(BINDINGS, dict(BINDINGS), clear=True):
+            BINDINGS.pop(lesson.id)
+            progress.record(lesson, "independent", True, witness(lesson.independent), now=1000)
+        restored = CourseProgress.from_data(progress.to_data())
+        evidence = restored.evidence(lesson, "independent")
+        assert evidence is not None
+        self.assertEqual(evidence.fresh_first_attempts, 0)
+        assisted = restored.offer(lesson, "independent", now=1001, rng=random.Random(3))
+        assert assisted is not None
+        restored.help_used(lesson, "independent", assisted, kind="hint_requested", now=1002)
+        restored = CourseProgress.from_data(restored.to_data())
+        self.assertEqual(restored.offer(lesson, "independent", now=1003), assisted)
+        result = restored.record(lesson, "independent", True, witness(assisted.task), now=1004, instance=assisted)
+        self.assertEqual(result.fresh_unaided, 0)
+        independent = restored.offer(lesson, "independent", now=1005, new=True, rng=random.Random(3))
+        application = restored.offer(lesson, "application", now=1006, rng=random.Random(3))
+        assert independent is not None and application is not None
+        restored.record(lesson, "independent", True, witness(independent.task), now=1007, instance=independent)
+        restored.record(lesson, "application", True, witness(application.task), now=1008, instance=application)
+        self.assertFalse(restored.retention_due(lesson, 1008 + DAY - 1))
+        retention = restored.offer(lesson, "retention", now=1008 + DAY, rng=random.Random(3))
+        assert retention is not None
+        result = restored.record(lesson, "retention", True, witness(retention.task),
+                                 now=1008 + DAY + 1, instance=retention)
+        self.assertEqual(result.delayed_at, 1008 + DAY + 1)
+        self.assertEqual(len({f.mathematical_key for f in (assisted, independent, application, retention)}), 4)
 
     def test_fraction_stories_generate_distinct_verified_variants(self):
         lesson = self.lessons["5.NF.A.2"]
@@ -264,12 +334,12 @@ class FreshAssessmentTests(unittest.TestCase):
                 form = build(lesson, stage, parameter_pool(lesson_id)[0])
                 certificate = form.certificate
                 assert isinstance(certificate, EquationCertificate)
-                reversed_equation = replace(certificate,
-                    equation=Equation(certificate.equation.right, certificate.equation.left),
-                    left=certificate.right, right=certificate.left)
+                reversed_equation = derive_equation(
+                    certificate.skill_id, Equation(certificate.equation.right, certificate.equation.left))
                 self.assertTrue(verify_equation_certificate(reversed_equation))
                 for modified in (None, replace(certificate, skill_id="wrong"), reversed_equation,
                                  replace(certificate, answer=certificate.answer + 1),
+                                 replace(certificate, transformations=certificate.transformations[:-1]),
                                  replace(certificate, left=replace(
                                      certificate.left, coefficient=certificate.left.coefficient + 1))):
                     with self.subTest(lesson=lesson_id, stage=stage, certificate=modified), \
@@ -1981,6 +2051,8 @@ class FreshAssessmentTests(unittest.TestCase):
             task = instance.task
             if instance.family == "fraction_compare":
                 corrupted = replace(task, answers=(">" if task.answers[0] != ">" else "<",))
+            elif instance.family == "affine_equivalence":
+                corrupted = replace(task, answers=("no" if task.answers[0] == "yes" else "yes",))
             elif instance.family == "compare_groups":
                 corrupted = replace(task, answers=("fewer" if task.answers[0] != "fewer" else "more",))
             elif instance.family == "compare_numerals":
@@ -2282,7 +2354,7 @@ class FreshAssessmentTests(unittest.TestCase):
         assert independent is not None
         progress.record(lesson, "independent", True, witness(independent.task), now=1002, instance=independent)
         self.assertEqual(progress.offer(lesson, "application", now=1003), active)
-        with patch("course_progress.parameter_pool", return_value=()):
+        with patch("curriculum.assessments.parameter_pool", return_value=()):
             with self.assertRaisesRegex(ValueError, "No unseen .*operation"):
                 progress.offer(lesson, "application", now=1004, new=True)
         self.assertEqual(CourseProgress.from_data(progress.to_data()).offer(

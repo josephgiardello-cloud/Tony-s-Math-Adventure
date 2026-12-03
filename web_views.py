@@ -33,7 +33,7 @@ def hidden(name: str, val: object) -> str:
 
 
 def button(label: str, action: str) -> str:
-    no_validation = ' formnovalidate' if action in ("course_hint","course_reset","course_new","course_authored") else ''
+    no_validation = ' formnovalidate' if action in ("course_hint","course_steps","course_reset","course_new","course_authored") else ''
     return f'<button name="action" value="{e(action)}"{no_validation}>{e(label)}</button>'
 
 
@@ -243,9 +243,16 @@ def lesson(game: BrowserGame, ws: CourseWorkspace) -> str:
         output += response_controls(ws)
         output += '<div class="actions">'+button("Check my response","course_check")+button("Update construction without grading","course_preview")
         output += button("Give me a hint (counts as help)","course_hint")+button("Reset this same problem","course_reset")
+        if ws.assessment is not None and ws.assessment.certificate is not None:
+            output += button("Show solution steps (reveals answer; counts as help)", "course_steps")
         if binding_for(l) is not None and ws.stage in PARAMETER_STAGES:
             output += button("New problem","course_new")+button("Use fresh pilot" if ws.authored else "Use fixed authored example","course_authored")
         output += '</div></form>'
+        if ws.solution_steps:
+            output += ('<section aria-labelledby="solution-steps"><h3 id="solution-steps">Verified solution steps</h3>'
+                       '<p>The answer has been revealed. This counts as assistance, not an unaided check.</p><ol>'
+                       + "".join(f'<li>{m(step.statement)}</li>' for step in ws.solution_steps)
+                       + '</ol></section>')
         if ws.stage == "guided":
             output += f'<p>Guided support: {m(l.support_note)}</p>'
     index = STAGES.index(ws.stage)

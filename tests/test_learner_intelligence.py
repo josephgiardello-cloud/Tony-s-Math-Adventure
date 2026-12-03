@@ -170,7 +170,7 @@ class OperationDiagnosticTests(unittest.TestCase):
         lesson = self.lessons["3.NBT.A.2"]
         profile = CourseProgress()
         self.trigger(profile, lesson)
-        with patch("course_progress.parameter_pool", return_value=()):
+        with patch("curriculum.assessments.parameter_pool", return_value=()):
             with self.assertRaisesRegex(ValueError, "No unseen diagnostic"):
                 profile.offer(lesson, "independent", now=1101)
         self.assertEqual(profile.operation_episode(lesson).status, "unavailable")
@@ -473,7 +473,7 @@ class CrossContextTransferTests(unittest.TestCase):
 
     def test_exhaustion_preserves_retest_and_blocks_unsupported_progress(self):
         profile, lesson = self.pending(), self.lesson
-        with patch("course_progress.parameter_pool", return_value=()):
+        with patch("curriculum.assessments.parameter_pool", return_value=()):
             with self.assertRaisesRegex(ValueError, "No unseen diagnostic"):
                 profile.offer(lesson, "application", now=1008)
         profile = CourseProgress.from_data(profile.to_data())
@@ -618,7 +618,7 @@ class FractionAdditionDiagnosticTests(unittest.TestCase):
 
     def test_assisted_trigger_and_exhaustion_do_not_create_fresh_success(self):
         profile, trigger = self.trigger()
-        with patch("course_progress.parameter_pool", return_value=()):
+        with patch("curriculum.assessments.parameter_pool", return_value=()):
             with self.assertRaisesRegex(ValueError, "No unseen diagnostic"):
                 profile.offer(self.lesson, "independent", now=1002)
         self.assertEqual(CourseProgress.from_data(profile.to_data()).operation_episode(self.lesson).status,

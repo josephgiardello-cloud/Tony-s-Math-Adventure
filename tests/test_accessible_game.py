@@ -150,6 +150,45 @@ class BrowserLearningTests(unittest.TestCase):
             fields.setdefault("workspace",[self.game.workspace.token])
         return self.game.action(fields)
 
+    def test_verified_solution_steps_require_explicit_help_and_survive_reset_as_assistance(self):
+        ws = self.game.open_course("5.NF.A.1", "independent")
+        html = render_page(self.game, "/lesson", {"id": [ws.lesson.id], "stage": [ws.stage]})
+        self.assertNotIn('<h3 id="solution-steps">', html)
+        self.assertIn('value="course_steps" formnovalidate', html)
+        self.assertFalse(self.game.course.forms[ws.assessment.id].pending_help)
+        self.action("course_steps", entry0="")
+        self.assertTrue(ws.solution_steps)
+        self.assertFalse(ws.solved)
+        state = self.game.course.forms[ws.assessment.id]
+        self.assertTrue(state.pending_help)
+        self.assertEqual(state.attempts, 0)
+        html = render_page(self.game, "/lesson", {"id": [ws.lesson.id], "stage": [ws.stage]})
+        self.assertIn('<h3 id="solution-steps">Verified solution steps</h3>', html)
+        self.assertIn("Combine the numerators", html)
+        self.assertEqual(self.game.course.activities[-1].kind, "support_used")
+        self.action("course_reset")
+        self.assertFalse(ws.solution_steps)
+        self.assertTrue(state.pending_help)
+        self.game = BrowserGame(self.path)
+        restored = self.game.open_course(ws.lesson.id, ws.stage)
+        self.assertEqual(restored.assessment.id, ws.assessment.id)
+        self.assertFalse(restored.solution_steps)
+        self.assertTrue(self.game.course.forms[restored.assessment.id].pending_help)
+        self.game.action(dict(fields_for(restored.task, witness(restored.task)),
+                              action=["course_check"], workspace=[restored.token]))
+        evidence = self.game.course.evidence(restored.lesson, restored.stage)
+        self.assertEqual(evidence.fresh_first_attempts, 1)
+        self.assertEqual(evidence.fresh_unaided, 0)
+
+    def test_uncertified_browser_form_does_not_offer_or_invent_verified_steps(self):
+        ws = self.game.open_course("K.CC.A.2", "independent")
+        html = render_page(self.game, "/lesson", {"id": [ws.lesson.id], "stage": [ws.stage]})
+        self.assertNotIn('value="course_steps"', html)
+        with self.assertRaisesRegex(ValueError, "no verified solution"):
+            self.action("course_steps")
+        self.assertFalse(ws.solution_steps)
+        self.assertFalse(self.game.course.forms[ws.assessment.id].pending_help)
+
     def test_grade_six_story_activities_render_and_persist(self):
         names = ("Unit Prices", "Find Percent Whole", "Reflect Coordinates", "Temperature Order",
                  "Expression Parts", "Test Equivalence", "Test Solution Sets", "Write Variable Expressions",
@@ -784,7 +823,7 @@ class BrowserLearningTests(unittest.TestCase):
             self.fail("No suitable operation form")
         response = Response(entries=[str(a-b if op == 0 else a+b)])
         self.game.course.record(lesson, "independent", False, response, instance=instance)
-        with patch("course_progress.parameter_pool", return_value=()):
+        with patch("curriculum.assessments.parameter_pool", return_value=()):
             self.action("recommend", grade=1)
         self.assertIn("No unseen diagnostic", self.game.message)
         self.assertTrue(self.game.error)
@@ -992,6 +1031,20 @@ class BrowserLearningTests(unittest.TestCase):
         self.game.action(dict(fields_for(model.task, witness(model.task)),
                               action=["course_check"], workspace=[model.token]))
         self.assertTrue(model.solved)
+
+    def test_fresh_affine_equivalence_stages_grade_and_persist_in_browser(self):
+        seen = set()
+        for stage in ("independent", "application", "retention"):
+            ws = self.game.open_course("6.EE.A.4", stage)
+            assert ws.assessment is not None
+            self.assertNotIn(ws.assessment.mathematical_key, seen)
+            seen.add(ws.assessment.mathematical_key)
+            self.game.action(dict(fields_for(ws.task, witness(ws.task)),
+                                  action=["course_check"], workspace=[ws.token]))
+            self.assertTrue(ws.solved)
+        restored = BrowserGame(self.path)
+        self.assertEqual(len([s for s in restored.course.forms.values()
+                              if s.lesson_id == "6.EE.A.4" and s.family == "affine_equivalence"]), 3)
 
     def test_fresh_parity_checks_and_model_use_browser_grader(self):
         seen = set()
