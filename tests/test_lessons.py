@@ -177,7 +177,10 @@ class PlaceValueLessonTests(unittest.TestCase):
                     self.assertNotEqual(question.fingerprint, old_question.fingerprint)
                     self.assertFalse(session.retention_question)
                     self.assertFalse(session.assisted)
-                    self.assertEqual(learner.to_data(), before)
+                    after = learner.to_data()
+                    self.assertEqual([item["kind"] for item in after[key]["activities"]], ["support_used"])
+                    after[key]["activities"] = before[key]["activities"]
+                    self.assertEqual(after, before)
                     self.assertEqual((session.attempts, session.total_stars, session.story_progress), (0, 0, 0))
 
     def test_generation_failure_does_not_replace_the_pending_question(self):

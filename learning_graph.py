@@ -19,24 +19,58 @@ FOUNDATIONAL_PATHWAY_OBJECTIVES = (
     "3.NBT.A.2", "4.NBT.B.4", "5.NBT.A.3a", "5.NBT.B.7",
 )
 
+OBJECTIVE_PREREQUISITE_REASONS: Mapping[str, Mapping[str, str]] = MappingProxyType({
+    target: MappingProxyType(reasons) for target, reasons in {
+        "K.CC.B.4b": {"K.CC.B.4a": "Counting each object once supports using the last count as the set size."},
+        "K.CC.B.5": {"K.CC.B.4b": "The last count tells how many objects are in the collection."},
+        "K.OA.A.2": {"K.CC.B.5": "Counting collections can model the result of joining or separating."},
+        "K.OA.A.3": {"K.CC.B.5": "Counting the whole and its parts helps check a decomposition."},
+        "K.NBT.A.1": {"K.OA.A.3": "Thinking of a number as parts supports composing a teen number from ten and extra ones."},
+        "1.OA.A.1": {"K.OA.A.2": "Joining and separating stories provide a basis for unknowns in different positions."},
+        "1.OA.B.3": {"K.OA.A.2": "Joining groups provides a concrete basis for rearranging or regrouping addends."},
+        "1.NBT.B.2a": {"K.NBT.A.1": "A ten and extra ones introduce the bundled unit used in two-digit numbers."},
+        "1.NBT.B.3": {"1.NBT.B.2a": "Comparing tens relies on interpreting ten ones as one ten."},
+        "1.NBT.C.4": {
+            "K.NBT.A.1": "Composing a ten and extra ones supports combining tens and ones.",
+            "1.OA.B.3": "Reordering and regrouping addends supports place-value addition.",
+        },
+        "1.NBT.C.5": {"1.NBT.C.4": "Adding a ten using place value supports reasoning about a ten more."},
+        "2.OA.A.1": {"1.OA.A.1": "One-step unknowns provide a basis for tracking changes in two-step stories."},
+        "2.OA.C.4": {
+            "K.OA.A.1": "Representing joining supports adding equal rows.",
+            "K.CC.B.5": "Counting objects supports checking the total in an array.",
+        },
+        "2.NBT.A.1a": {"1.NBT.B.2a": "The ten as a bundled unit can itself be grouped into a hundred."},
+        "2.NBT.A.1b": {"2.NBT.A.1a": "Understanding ten tens as one hundred supports reading whole hundreds."},
+        "2.NBT.A.3": {"2.NBT.A.1a": "The hundred as a bundled unit supports naming and expanding three-digit numbers."},
+        "2.NBT.A.4": {"1.NBT.B.3": "Comparing tens and ones prepares learners to compare hundreds first."},
+        "2.NBT.B.5": {"1.NBT.C.4": "Combining tens and ones supports addition and subtraction within one hundred."},
+        "2.NBT.B.6": {
+            "2.NBT.B.5": "Adding two-digit numbers supports combining several two-digit addends.",
+            "1.OA.B.3": "Reordering and regrouping addends helps make convenient pairs.",
+        },
+        "2.NBT.B.7": {
+            "2.NBT.B.5": "Two-digit place-value computation supports extending the same ideas to hundreds.",
+            "2.NBT.A.1a": "Trading ten tens for a hundred supports regrouping across the hundreds place.",
+        },
+        "3.OA.A.1": {"2.OA.C.4": "Equal rows and repeated addition provide a model for multiplication as equal groups."},
+        "3.OA.A.2": {"3.OA.A.1": "Equal-group multiplication helps relate a quotient to a missing factor."},
+        "3.OA.A.3": {
+            "3.OA.A.1": "Interpreting products as equal groups helps model multiplication stories.",
+            "3.OA.A.2": "Interpreting equal shares and groups helps model division stories.",
+        },
+        "3.OA.A.4": {"3.OA.A.2": "A quotient can identify a missing factor in an equal-group equation."},
+        "3.NBT.A.2": {"2.NBT.B.7": "Three-digit place-value strategies support fluency within one thousand."},
+        "4.NBT.B.4": {"3.NBT.A.2": "Regrouping within one thousand supports extending a written method to more places."},
+        "5.NBT.A.3a": {"4.NBT.A.1": "Relationships between adjacent whole-number places prepare for extending place value to decimals."},
+        "5.NBT.B.7": {
+            "4.NBT.B.4": "Aligning and regrouping whole-number places supports place-value computation with decimals.",
+            "5.NBT.A.3a": "Reading decimal places helps align tenths and hundredths by value.",
+        },
+    }.items()
+})
 OBJECTIVE_PREREQUISITES: Mapping[str, tuple[str, ...]] = MappingProxyType({
-    "K.CC.B.4b": ("K.CC.B.4a",),
-    "K.CC.B.5": ("K.CC.B.4b",),
-    "K.OA.A.2": ("K.CC.B.5",),
-    "K.OA.A.3": ("K.CC.B.5",),
-    "1.OA.A.1": ("K.OA.A.2",),
-    "1.OA.B.3": ("K.OA.A.2",),
-    "1.NBT.C.4": ("K.NBT.A.1", "1.OA.B.3"),
-    "1.NBT.C.5": ("1.NBT.C.4",),
-    "2.OA.A.1": ("1.OA.A.1",),
-    "2.OA.C.4": ("K.OA.A.1", "K.CC.B.5"),
-    "2.NBT.A.4": ("1.NBT.B.3",),
-    "2.NBT.B.5": ("1.NBT.C.4",),
-    "2.NBT.B.7": ("2.NBT.B.5", "2.NBT.A.1a"),
-    "3.NBT.A.2": ("2.NBT.B.7",),
-    "4.NBT.B.4": ("3.NBT.A.2",),
-    "5.NBT.A.3a": ("4.NBT.A.1",),
-    "5.NBT.B.7": ("4.NBT.B.4", "5.NBT.A.3a"),
+    target: tuple(reasons) for target, reasons in OBJECTIVE_PREREQUISITE_REASONS.items()
 })
 
 
@@ -53,11 +87,17 @@ class LearningGraph:
     objectives: Mapping[str, LearningObjective]
     prerequisites: Mapping[str, tuple[str, ...]]
     objective_prerequisites: Mapping[str, tuple[str, ...]]
+    objective_prerequisite_reasons: Mapping[str, Mapping[str, str]]
+
+
+def _valid_reason(value: object) -> bool:
+    return isinstance(value, str) and bool(value.strip())
 
 
 def build_learning_graph(lessons: tuple[CourseLesson, ...], entries: tuple[AuditEntry, ...],
                          skills: Mapping[str, SkillSpec],
-                         objective_prerequisites: Mapping[str, tuple[str, ...]] = OBJECTIVE_PREREQUISITES) -> LearningGraph:
+                         objective_prerequisites: Mapping[str, tuple[str, ...]] = OBJECTIVE_PREREQUISITES,
+                         objective_prerequisite_reasons: Mapping[str, Mapping[str, str]] | None = None) -> LearningGraph:
     lesson_by_id = {lesson.id: lesson for lesson in lessons}
     entry_by_id = {entry.id: entry for entry in entries}
     if len(lesson_by_id) != len(lessons):
@@ -134,9 +174,22 @@ def build_learning_graph(lessons: tuple[CourseLesson, ...], entries: tuple[Audit
 
     for key in objective_prerequisites:
         visit_objective(key)
+    if objective_prerequisite_reasons is None:
+        objective_prerequisite_reasons = (OBJECTIVE_PREREQUISITE_REASONS
+                                          if objective_prerequisites is OBJECTIVE_PREREQUISITES else {})
+    expected_edges = {(target, prerequisite) for target, prerequisites in objective_prerequisites.items()
+                      for prerequisite in prerequisites}
+    documented_edges = {(target, prerequisite) for target, reasons in objective_prerequisite_reasons.items()
+                        for prerequisite in reasons}
+    if (expected_edges != documented_edges or any(
+            not _valid_reason(reason) for reasons in objective_prerequisite_reasons.values()
+            for reason in reasons.values())):
+        raise ValueError("Every objective prerequisite must have exactly one instructional reason")
+    reasons = MappingProxyType({target: MappingProxyType(dict(items))
+                                for target, items in objective_prerequisite_reasons.items()})
     return LearningGraph(MappingProxyType(objectives),
                          MappingProxyType({key: spec.prerequisites for key, spec in skills.items()}),
-                         MappingProxyType(dict(objective_prerequisites)))
+                         MappingProxyType(dict(objective_prerequisites)), reasons)
 
 
 @lru_cache(maxsize=1)

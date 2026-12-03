@@ -46,6 +46,7 @@ OPERATION_INSTRUCTION = (
 OPERATION_STATUSES = ("probe", "instruction", "retest", "not_supported", "inconclusive",
                       "retest_correct", "retest_incorrect", "unavailable", "transfer",
                       "transfer_support", "transfer_complete", "transfer_unavailable")
+OPERATION_UNRESOLVED = ("probe", "instruction", "retest", "transfer", "transfer_support", "transfer_unavailable")
 OPERATION_STATUS_TEXT = {
     "probe": "One response may reflect using the opposite operation. Try a different problem; this is not a diagnosis.",
     "instruction": "Two different responses suggest checking addition versus subtraction; this is not a diagnosis.",

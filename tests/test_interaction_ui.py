@@ -258,6 +258,14 @@ class GuidedGameIntegrationTests(unittest.TestCase):
         self.game.go("play")
         self.game.fade = 0
 
+    def assert_only_story_activity(self, key, before, kind):
+        after = self.game.learner.to_data()
+        self.assertEqual([item["kind"] for item in after[key]["activities"]], [kind])
+        restored = LearnerProfile.from_data(SaveStore(game_ui.SAVE_PATH).load()["learning"])
+        self.assertEqual(restored.progress(key).activities, self.game.learner.progress(key).activities)
+        after[key]["activities"] = before[key]["activities"]
+        self.assertEqual(after, before)
+
     def test_abandoned_array_followup_is_saved_on_desktop_and_not_reissued(self):
         game = self.game
         spec = CATALOG[ARRAY_SKILL]
@@ -299,6 +307,28 @@ class GuidedGameIntegrationTests(unittest.TestCase):
                         actual_height = ((len(lines) - 1) * int(size * 1.18) +
                                          max((text.render(line, size).get_height() for line in lines), default=0))
                         self.assertLessEqual(actual_height, height)
+
+    def test_generated_story_choices_fit_readably_in_answer_buttons(self):
+        text = game_ui.TEXT
+        choices = set()
+        for spec in CATALOG.values():
+            for seed in range(40):
+                question = ma.generate_question(spec.grade, random.Random(seed), skill=spec.name)
+                choices.update(question.choices)
+        for difficulty in (1, 2, 3):
+            for representation in ("equations", "stories"):
+                question = ma.generate_question(1, random.Random(0), "True or False Equations",
+                                                difficulty=difficulty, representation=representation)
+                choices.update(question.choices)
+        for choice in choices:
+            with self.subTest(choice=choice):
+                size, lines = text.fit(choice, (66,), 360, 130)
+                self.assertGreaterEqual(size, 32)
+                self.assertEqual("".join(lines).replace(" ", ""), "".join(choice.split()))
+                self.assertTrue(all(text.width(line, size) <= 360 for line in lines))
+                height = ((len(lines) - 1) * int(size * 1.18) +
+                          max((text.render(line, size).get_height() for line in lines), default=0))
+                self.assertLessEqual(height, 130)
 
     def test_three_digit_comparison_variants_fit_story_text_areas(self):
         text = game_ui.TEXT
@@ -799,10 +829,14 @@ class GuidedGameIntegrationTests(unittest.TestCase):
         self.assertIn(question.hint_for(choice), game.bubble_text)
         self.assertEqual(game.session.story_progress, 0)
         self.assertEqual(game.session.total_stars, 0)
+        saved = LearnerProfile.from_data(SaveStore(game_ui.SAVE_PATH).load()["learning"]).progress(key)
+        self.assertEqual([(item.kind, item.question_id) for item in saved.activities],
+                         [("feedback_shown", game.session.question_id)])
         game.choose(question.choices.index(question.answer))
         restored = LearnerProfile.from_data(SaveStore(game_ui.SAVE_PATH).load()["learning"])
         progress = restored.progress(key)
         self.assertEqual((progress.questions, progress.first_correct, progress.independent_correct), (1, 0, 0))
+        self.assertEqual(len(progress.activities), 1)
         self.assertEqual(progress.errors[category], 1)
         self.assertEqual(game.session.total_stars, 1)
 
@@ -931,7 +965,7 @@ class GuidedGameIntegrationTests(unittest.TestCase):
                 game.handle_key(pygame.K_g)
                 game.handle_key(pygame.K_n)
                 self.assertEqual(tool.stage, tool.ready_stage)
-                self.assertEqual(game.learner.to_data(), evidence)
+                self.assert_only_story_activity(key, evidence, "lesson_opened")
                 self.assertEqual((game.session.total_stars, game.session.story_progress), (0, 0))
                 clock[0] = 200
                 if grade == 2:
@@ -1055,7 +1089,7 @@ class GuidedGameIntegrationTests(unittest.TestCase):
                     game.handle_key(pygame.K_n)
                     self.assertEqual(tool.stage, stage + 1)
                 self.assertEqual(tool.stage, tool.ready_stage)
-                self.assertEqual(game.learner.to_data(), before)
+                self.assert_only_story_activity(key, before, "lesson_opened")
                 self.assertEqual((game.session.total_stars, game.session.story_progress), (0, 0))
                 if skill == "Subtract Within 100":
                     with patch.object(ma.MathSession, "start_arithmetic_practice",
@@ -1127,7 +1161,7 @@ class GuidedGameIntegrationTests(unittest.TestCase):
         game.advance()
         self.assertEqual((game.session.attempts, game.session.total_stars, game.session.story_progress), (0, 0, 0))
         self.assertIs(game.session.question, question)
-        self.assertEqual(game.learner.to_data(), evidence)
+        self.assert_only_story_activity(key, evidence, "tool_opened")
         edited = tool.board.strip(0)
         game.handle_key(pygame.K_ESCAPE)
         game.handle_key(pygame.K_f)

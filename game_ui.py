@@ -1004,9 +1004,10 @@ class Game:
         if self.blocks_tool is None:
             self.blocks_tool = BaseTenTool(BaseTenBoard(spec), TEXT.font, session.question.prompt)
         self.speaker.stop()
-        session.use_hint()
+        session.use_hint(kind="tool_opened")
         self.blocks_tool.close_requested = False
         self.interaction = self.blocks_tool
+        self.persist()
 
     def open_fractions(self) -> None:
         session = self.session
@@ -1018,9 +1019,10 @@ class Game:
         if self.fraction_tool is None:
             self.fraction_tool = FractionStripTool(FractionStripBoard(spec), TEXT.font, session.question.prompt)
         self.speaker.stop()
-        session.use_hint()
+        session.use_hint(kind="tool_opened")
         self.fraction_tool.close_requested = False
         self.interaction = self.fraction_tool
+        self.persist()
 
     def open_lesson(self) -> None:
         session = self.session
@@ -1033,10 +1035,11 @@ class Game:
         if self.lesson_tool is None:
             self.lesson_tool = PlaceValueLessonTool(lesson, TEXT.font, session.world["companion"])
         self.speaker.stop()
-        session.use_hint()
+        session.use_hint(kind="lesson_opened")
         session.pause_timing()
         self.lesson_tool.close_requested = False
         self.interaction = self.lesson_tool
+        self.persist()
 
     def intelligence(self) -> LearnerIntelligence:
         return LearnerIntelligence(self.learner, self.course_progress, self.course_lessons)
@@ -1258,9 +1261,10 @@ class Game:
             if self.muted:
                 self.speaker.stop()
         elif name == "hint":
-            self.session.use_hint()
+            self.session.use_hint(kind="hint_requested")
             self.set_bubble(f"Here's a clue: {self.session.question.hint}", speak=self.session.grade <= 1)
             self.buttons["hint"].enabled = False
+            self.persist()
         elif name == "blocks":
             self.open_blocks()
         elif name == "learn":
@@ -1295,13 +1299,15 @@ class Game:
         self.new_question_ui()
 
     def choose(self, index: int) -> None:
-        if self.interaction is not None or index >= len(self.answer_buttons):
+        session = self.session
+        if session is None or self.interaction is not None or index >= len(self.answer_buttons):
             return
         button = self.answer_buttons[index]
-        session = self.session
         result = session.submit(button.label)
         if result == "ignored":
             return
+        if result in ("retry", "reveal"):
+            session.record_feedback()
         self.persist()
         world = session.world
         if result == "correct":

@@ -12,7 +12,7 @@ import tempfile
 import unittest
 
 from curriculum.audit import AUDIT_FILES
-from curriculum.assessments import BINDINGS
+from curriculum.assessments import BINDINGS, binding_for
 from curriculum.authored_validation import Check, validate_authored
 from curriculum.course import COURSE_FILES, TASK_STAGES, CourseLesson, Response, Task, check, load_course
 from curriculum.quality import Report, run_quality, validate_lessons, witness, witness_is_constructible
@@ -702,7 +702,8 @@ class QualityTests(unittest.TestCase):
     def test_final_count_names_the_whole_set_after_rearrangement(self) -> None:
         lessons = {lesson.id: lesson for lesson in self.lessons}
         lesson = lessons["K.CC.B.4b"]
-        self.assertNotIn(lesson.id, BINDINGS)
+        binding = binding_for(lesson)
+        self.assertEqual(binding.family if binding is not None else None, "cardinality")
         for stage in TASK_STAGES:
             question = lesson.task(stage)
             with self.subTest(stage=stage):
@@ -2348,7 +2349,12 @@ class QualityTests(unittest.TestCase):
                 progress = CourseProgress()
                 progress.record(replace(lesson, **{stage: old_task}), stage, True, witness(old_task), now=1000)
                 self.assertIsNone(progress.evidence(lesson, stage))
-                self.assertNotIn(key, BINDINGS)
+                if key == "K.MD.B.3":
+                    binding = binding_for(lesson)
+                    self.assertEqual(binding.family if binding is not None else None, "sort_groups")
+                    self.assertIsNone(CourseProgress().offer(lesson, "guided", now=1000))
+                else:
+                    self.assertNotIn(key, BINDINGS)
         task = lessons["K.MD.B.3"].guided
         self.assertFalse(self.require_check(replace(task, prompt=task.prompt.replace("blue=2", "blue=3"))).valid)
         self.assertFalse(self.require_check(replace(task, labels=("gold", "blue", "green"))).valid)

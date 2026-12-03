@@ -1341,6 +1341,196 @@ class FreshAssessmentTests(unittest.TestCase):
         for example in ((0,52,29),(1,61,27),(0,38,45),(1,72,36),(0,48,27),(1,63,26)):
             self.assertNotIn(mathematical_key("binary", example), pool)
 
+    def test_three_digit_regrouping_scaffolds_subtraction_without_reusing_examples(self):
+        lesson = self.lessons["2.NBT.B.7"]
+        self.assertIn("604 = 500 + 90 + 14", lesson.worked)
+        self.assertIn("326 + 278 = 604", lesson.worked)
+        self.assertIn("502 = 400 + 90 + 12", lesson.guided.hint)
+        self.assertEqual(lesson.guided.labels, ("368 + 457", "502 - 176"))
+        self.assertTrue(check(lesson.guided, Response(entries=["825", "326"])))
+        self.assertFalse(check(lesson.guided, Response(entries=["825", "376"])))
+        checked = validate_authored(lesson.guided)
+        assert checked is not None
+        self.assertTrue(checked.valid)
+        corrupted = validate_authored(replace(lesson.guided, answers=("825", "376")))
+        assert corrupted is not None
+        self.assertFalse(corrupted.valid)
+        pool = {mathematical_key("binary", p) for p in parameter_pool(lesson.id)}
+        for example in ((0, 326, 158), (1, 604, 278), (0, 368, 457), (1, 502, 176),
+                        (1, 603, 275), (1, 742, 368), (0, 475, 268), (0, 519, 386),
+                        (1, 900, 456), (1, 731, 285)):
+            self.assertNotIn(mathematical_key("binary", example), pool)
+        self.assertIsNotNone(binding_for(lesson))
+        self.assertFalse(validate_generated((lesson,)).has_errors)
+
+    def test_grade_two_application_samples_the_other_operation_after_fresh_independent_success(self):
+        for key in ("2.NBT.B.5", "2.NBT.B.7"):
+            lesson = self.lessons[key]
+            for operation, seed in ((0, 1), (1, 0)):
+                with self.subTest(objective=key, operation=operation):
+                    parameters = next(p for p in parameter_pool(key) if p[0] == operation)
+                    initial = build(lesson, "independent", parameters)
+                    progress = CourseProgress()
+                    with patch("course_progress.choose", return_value=initial):
+                        independent = progress.offer(lesson, "independent", now=1000)
+                    assert independent is not None
+                    progress.record(lesson, "independent", True, witness(independent.task),
+                                    now=1001, instance=independent)
+                    progress = CourseProgress.from_data(progress.to_data())
+                    application = progress.offer(lesson, "application", now=1002, rng=random.Random(seed))
+                    assert application is not None
+                    self.assertEqual(application.parameters[0], 1 - operation)
+                    self.assertNotEqual(application.mathematical_key, independent.mathematical_key)
+                    self.assertTrue(check(application.task, witness(application.task)))
+                    restored = CourseProgress.from_data(progress.to_data())
+                    self.assertEqual(restored.offer(lesson, "application", now=1003), application)
+
+    def test_grade_two_complementary_operation_keeps_active_forms_and_reports_exhaustion(self):
+        lesson = self.lessons["2.NBT.B.7"]
+        progress = CourseProgress()
+        active = progress.offer(lesson, "application", now=1000, rng=random.Random(3))
+        assert active is not None
+        parameters = next(p for p in parameter_pool(lesson.id) if p[0] == active.parameters[0]
+                          and mathematical_key("binary", p) != active.mathematical_key)
+        initial = build(lesson, "independent", parameters)
+        with patch("course_progress.choose", return_value=initial):
+            independent = progress.offer(lesson, "independent", now=1001)
+        assert independent is not None
+        progress.record(lesson, "independent", True, witness(independent.task), now=1002, instance=independent)
+        self.assertEqual(progress.offer(lesson, "application", now=1003), active)
+        with patch("course_progress.parameter_pool", return_value=()):
+            with self.assertRaisesRegex(ValueError, "No unseen .*operation"):
+                progress.offer(lesson, "application", now=1004, new=True)
+        self.assertEqual(CourseProgress.from_data(progress.to_data()).offer(
+            lesson, "application", now=1005), active)
+
+    def test_grade_two_operation_preference_does_not_infer_fresh_unaided_evidence(self):
+        lesson = self.lessons["2.NBT.B.5"]
+        parameters = next(p for p in parameter_pool(lesson.id) if p[0] == 0)
+        candidate = next(p for p in parameter_pool(lesson.id) if p[0] == 0 and p != parameters)
+        for case in ("fixed", "assisted", "retry"):
+            with self.subTest(case=case):
+                progress = CourseProgress()
+                if case == "fixed":
+                    progress.record(lesson, "independent", True, witness(lesson.independent), now=1001)
+                else:
+                    initial = build(lesson, "independent", parameters)
+                    with patch("course_progress.choose", return_value=initial):
+                        independent = progress.offer(lesson, "independent", now=1000)
+                    assert independent is not None
+                    if case == "retry":
+                        progress.record(lesson, "independent", False, Response(entries=["-999"]),
+                                        now=1000.5, instance=independent)
+                    progress.record(lesson, "independent", True, witness(independent.task), assisted=case == "assisted",
+                                    now=1001, instance=independent)
+                same_operation = build(lesson, "application", candidate)
+                with patch("course_progress.choose", return_value=same_operation) as choose_form:
+                    application = progress.offer(lesson, "application", now=1002)
+                choose_form.assert_called_once()
+                self.assertEqual(application, same_operation)
+
+    def test_retention_form_does_not_count_delayed_if_check_needs_new_help_after_issue(self):
+        lesson = self.lessons["2.NBT.B.7"]
+        progress = CourseProgress()
+        independent = progress.offer(lesson, "independent", now=1000, rng=random.Random(3))
+        assert independent is not None
+        progress.record(lesson, "independent", True, witness(independent.task), now=1001, instance=independent)
+        application = progress.offer(lesson, "application", now=1002, rng=random.Random(3))
+        assert application is not None
+        progress.record(lesson, "application", True, witness(application.task), now=1003, instance=application)
+        review = progress.offer(lesson, "retention", now=1003 + DAY, rng=random.Random(3))
+        assert review is not None
+        self.assertTrue(progress.forms[review.id].delayed_eligible)
+        progress.help_used(lesson, "independent", independent, now=1004 + DAY)
+        progress = CourseProgress.from_data(progress.to_data())
+        result = progress.record(lesson, "retention", True, witness(review.task),
+                                 now=1005 + DAY, instance=review)
+        self.assertFalse(result.delayed_at)
+        self.assertFalse(progress.events[-1].delayed)
+        CourseProgress.from_data(progress.to_data())
+
+    def test_pending_diagnostic_blocks_delayed_review_after_a_retry(self):
+        lesson = self.lessons["2.NBT.B.5"]
+        progress = CourseProgress()
+        progress.record(lesson, "application", True, witness(lesson.application), now=999)
+        parameters = next(p for p in parameter_pool(lesson.id) if p[0] == 0 and p[1] >= p[2] > 0)
+        initial = build(lesson, "independent", parameters)
+        with patch("course_progress.choose", return_value=initial):
+            independent = progress.offer(lesson, "independent", now=1000)
+        assert independent is not None
+        _, a, b = parameters
+        progress.record(lesson, "independent", False, Response(entries=[str(a - b)]),
+                        now=1001, instance=independent)
+        episode = progress.operation_episode(lesson)
+        assert episode is not None
+        self.assertEqual(episode.status, "probe")
+        progress.record(lesson, "independent", True, witness(independent.task), now=1002, instance=independent)
+        progress = CourseProgress.from_data(progress.to_data())
+        self.assertFalse(progress.retention_due(lesson, 1002 + 2 * DAY))
+        review = progress.offer(lesson, "retention", now=1002 + 2 * DAY, rng=random.Random(3))
+        assert review is not None
+        self.assertFalse(progress.forms[review.id].delayed_eligible)
+        result = progress.record(lesson, "retention", True, witness(review.task),
+                                 now=1003 + 2 * DAY, instance=review)
+        self.assertFalse(result.delayed_at)
+
+    def test_three_digit_revision_keeps_history_but_expires_pending_diagnostic(self):
+        lesson = self.lessons["2.NBT.B.7"]
+        legacy = replace(
+            lesson,
+            discover="At the number-bundling station, a puzzle asks you to compute across hundreds, tens, and ones. Explore a small case first, then look for the rule that makes the next case work.",
+            teaching=("Separate hundreds, tens, and ones before applying the operation.",
+                      "Regroup a place only by exchanging equal value, such as ten ones for one ten.",
+                      "Check the written result with the inverse operation or a place-value estimate."),
+            worked="For 326+158, 6+8=14; regroup ten ones, then combine tens and hundreds for 484.",
+            guided=replace(lesson.guided, prompt="Add across hundreds, tens, and ones.",
+                           labels=("368 + 457", "584 + 239"), answers=("825", "823"),
+                           hint="Combine ones first; regroup a full ten or hundred.",
+                           explanation="The totals are 825 and 823."),
+            misconception="A digit's value depends on its place; do not treat a tens or hundreds digit as a count of single ones.",
+            support_note="This lesson assesses selected in-game examples only; finite exact-response interactions do not establish mastery of every context or subclause in the full grade-level expectation.")
+        old_binding = replace(BINDINGS[lesson.id], source=source_fingerprint(legacy))
+        self.assertEqual(old_binding.source, "654970393c4cabc8630b9867c4bbf68c57cb4cec86a5efa2522ffaa9cc87529c")
+        progress = CourseProgress()
+        progress.record(legacy, "application", True, witness(legacy.application), now=999)
+        with patch.dict(BINDINGS, {lesson.id: old_binding}):
+            trigger_form = build(legacy, "independent", (1, 101, 11))
+            with patch("course_progress.choose", return_value=trigger_form):
+                trigger = progress.offer(legacy, "independent", now=1000)
+            assert trigger is not None
+            progress.record(legacy, "independent", False, Response(entries=["112"]), now=1001, instance=trigger)
+            probe = progress.offer(legacy, "independent", now=1002, rng=random.Random(3))
+            assert probe is not None
+            _, a, b = probe.parameters
+            progress.record(legacy, "independent", False, Response(entries=[str(a + b)]),
+                            now=1003, instance=probe)
+            progress.viewed(legacy, "teaching", now=1004)
+            progress.record(legacy, "guided", True, witness(legacy.guided), now=1005)
+            episode = progress.operation_episode(legacy)
+            assert episode is not None
+            self.assertEqual(episode.status, "retest")
+            old_retest = progress.offer(legacy, "independent", now=1006, rng=random.Random(3))
+            assert old_retest is not None
+        saved = progress.to_data()
+        restored = CourseProgress.from_data(saved)
+        self.assertEqual(restored.to_data(), saved)
+        self.assertIsNone(restored.evidence(lesson, "guided"))
+        self.assertIsNone(restored.evidence(lesson, "independent"))
+        application = restored.evidence(lesson, "application")
+        assert application is not None
+        self.assertTrue(application.first_unaided)
+        with self.assertRaisesRegex(ValueError, "changed"):
+            restored.offer(lesson, "independent", now=1007)
+        episode = restored.operation_episode(lesson)
+        assert episode is not None
+        self.assertEqual(episode.status, "unavailable")
+        self.assertEqual(episode.guided_at, 1005)
+        restored = CourseProgress.from_data(restored.to_data())
+        new_form = restored.offer(lesson, "independent", now=1008, rng=random.Random(3))
+        assert new_form is not None
+        self.assertNotIn(new_form.mathematical_key,
+                         {trigger.mathematical_key, probe.mathematical_key, old_retest.mathematical_key})
+
     def test_tens_row_revisions_invalidate_fresh_evidence_and_retain_exposure(self):
         cases = (
             ("1.NBT.C.4", "Show 23 plus 4 as tens and ones. Use BLUE for color 1, GOLD for color 2.",

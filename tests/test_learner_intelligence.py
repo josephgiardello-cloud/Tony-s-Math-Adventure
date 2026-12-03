@@ -13,8 +13,9 @@ from curriculum.core import multiplication_identity
 from curriculum.extension_scope import ALGEBRA_I
 from curriculum.quality import witness
 from diagnostics import ARRAY_LESSON, ARRAY_SIGNAL, ARRAY_SKILL, DIAGNOSTIC_PATTERNS, OPERATION_OBJECTIVES, OperationEpisode
+from learner_evidence import attempt_windows
 from learner_intelligence import LearnerIntelligence, current_unaided
-from learning import CATALOG, LearnerProfile, Selection, skill_key
+from learning import CATALOG, HISTORY_LIMIT, RECENT_LIMIT, LearnerProfile, Selection, skill_key
 from learning_events import replay_academy_events
 from learning_graph import FOUNDATIONAL_PATHWAY_OBJECTIVES, build_learning_graph, learning_graph
 from test_learning import GENERIC, observe
@@ -102,7 +103,12 @@ class OperationDiagnosticTests(unittest.TestCase):
                 profile.studied(lesson, 1105)
                 profile.record(lesson, "guided", True, witness(lesson.guided), now=1106)
                 self.assertEqual(episode.status, "instruction")
-                profile.operation_instruction_viewed(lesson, 1107)
+                profile.viewed(lesson, "teaching", 1107)
+                self.assertEqual((profile.activities[-1].kind, profile.activities[-1].diagnostic_pattern,
+                                  profile.activities[-1].diagnostic_status),
+                                 ("stage_opened", episode.pattern, "started"))
+                profile.viewed(lesson, "teaching", 1107.5)
+                self.assertEqual(profile.activities[-1].diagnostic_status, "already_started")
                 profile.record(lesson, "guided", True, witness(lesson.guided), now=1108)
                 self.assertEqual(episode.status, "retest")
                 retest = profile.offer(lesson, "independent", now=1109)
@@ -131,6 +137,25 @@ class OperationDiagnosticTests(unittest.TestCase):
                 profile.record(lesson, "independent", False, response, now=1102, instance=probe)
                 self.assertEqual(profile.operation_episode(lesson).status, expected)
                 CourseProgress.from_data(profile.to_data())
+
+    def test_pending_diagnostic_blocks_new_reward_even_with_story_readiness(self):
+        lesson = self.lessons["2.NBT.B.5"]
+        profile = CourseProgress()
+        application = profile.offer(lesson, "application", now=900, rng=random.Random(3))
+        assert application is not None
+        profile.record(lesson, "application", True, witness(application.task), now=901, instance=application)
+        trigger = self.trigger(profile, lesson)
+        profile.record(lesson, "independent", True, witness(trigger.task), now=1101, instance=trigger)
+        engine = LearnerIntelligence(LearnerProfile(), profile, tuple(self.lessons.values()))
+        with patch.object(engine, "_story_ready", return_value=True):
+            self.assertNotIn(lesson.id, engine.reward_targets())
+        probe = profile.offer(lesson, "independent", now=1102, rng=random.Random(3))
+        assert probe is not None
+        profile.record(lesson, "independent", True, witness(probe.task), now=1103, instance=probe)
+        episode = profile.operation_episode(lesson)
+        assert episode is not None
+        self.assertEqual(episode.status, "not_supported")
+        self.assertIn(lesson.id, engine.reward_targets())
 
     def test_assisted_trigger_and_retry_do_not_start_episode(self):
         lesson = self.lessons["1.NBT.C.4"]
@@ -179,6 +204,22 @@ class OperationDiagnosticTests(unittest.TestCase):
                 profile.offer(lesson, "independent", now=1101)
         self.assertEqual(profile.operation_episode(lesson).status, "unavailable")
         CourseProgress.from_data(profile.to_data())
+
+    def test_unavailable_followup_records_only_the_instruction_actually_opened(self):
+        lesson = self.lessons["3.NBT.A.2"]
+        profile = CourseProgress()
+        self.trigger(profile, lesson)
+        probe = profile.offer(lesson, "independent", now=1101)
+        profile.record(lesson, "independent", False, self.opposite(probe), now=1102, instance=probe)
+        with patch.dict("curriculum.assessments.FAMILY_STAGE_REVISIONS", {("binary", "independent"): 999}):
+            profile.viewed(lesson, "teaching", now=1103)
+        activity = profile.activities[-1]
+        self.assertEqual((activity.diagnostic_pattern, activity.diagnostic_status),
+                         ("opposite_operation", "unavailable"))
+        ordinary = CourseProgress()
+        ordinary.viewed(lesson, "teaching", now=1103)
+        self.assertEqual(activity.content_id, ordinary.activities[-1].content_id)
+        self.assertEqual(CourseProgress.from_data(profile.to_data()).activities[-1], activity)
 
     def test_subtraction_and_decimal_application_use_exact_opposite_operation(self):
         for key in ("3.NBT.A.2", "5.NBT.B.7"):
@@ -514,7 +555,8 @@ class LearnerIntelligenceTests(unittest.TestCase):
         target = self.engine.lessons["K.OA.A.2"]
         for index, key in enumerate(("K.CC.B.4a", "K.CC.B.4b", "K.CC.B.5")):
             action = self.engine._lesson_action(target, 1000 + index * 10)
-            self.assertEqual((action.lesson_id, action.stage), (key, "teaching"))
+            self.assertEqual((action.lesson_id, action.stage),
+                             (key, "discover" if key in FOUNDATIONAL_PATHWAY_OBJECTIVES else "teaching"))
             self.assertIn("Foundation", action.reason)
             prerequisite = self.engine.lessons[key]
             for offset, stage in enumerate(("independent", "application")):
@@ -523,11 +565,114 @@ class LearnerIntelligenceTests(unittest.TestCase):
             self.course = CourseProgress.from_data(self.course.to_data())
             self.engine = LearnerIntelligence(self.story, self.course, self.lessons)
         action = self.engine._lesson_action(target, 1031)
-        self.assertEqual((action.lesson_id, action.stage), (target.id, "teaching"))
+        self.assertEqual((action.lesson_id, action.stage), (target.id, "discover"))
         for offset, stage in enumerate(("independent", "application")):
             self.course.record(target, stage, True, witness(target.task(stage)), now=1040 + offset)
         review = self.engine._lesson_action(target, 1041 + DAY + 1)
         self.assertEqual((review.lesson_id, review.stage), (target.id, "retention"))
+
+    def test_foundational_objectives_follow_opened_instruction_to_delayed_review(self):
+        graph = learning_graph()
+        for key in FOUNDATIONAL_PATHWAY_OBJECTIVES:
+            with self.subTest(objective=key):
+                profile = CourseProgress()
+                lesson = self.engine.lessons[key]
+                for prerequisite_id in graph.objective_prerequisites[key]:
+                    prerequisite = self.engine.lessons[prerequisite_id]
+                    for stage in ("independent", "application"):
+                        profile.record(prerequisite, stage, True, witness(prerequisite.task(stage)), now=900)
+                for offset, stage in enumerate(("discover", "teaching", "worked")):
+                    engine = LearnerIntelligence(LearnerProfile(), profile, self.lessons)
+                    action = engine._lesson_action(lesson, 1000 + offset)
+                    self.assertEqual((action.lesson_id, action.stage), (key, stage))
+                    profile.viewed(lesson, stage, 1000 + offset)
+                    profile = CourseProgress.from_data(profile.to_data())
+                engine = LearnerIntelligence(LearnerProfile(), profile, self.lessons)
+                self.assertEqual(engine._lesson_action(lesson, 1003).stage, "guided")
+                profile.record(lesson, "guided", True, witness(lesson.guided), now=1003)
+                keys: set[str] = set()
+                for offset, stage in enumerate(("independent", "application")):
+                    self.assertEqual(engine._lesson_action(lesson, 1004 + offset * 2).stage, stage)
+                    form = profile.offer(lesson, stage, now=1004 + offset * 2, rng=random.Random(3))
+                    self.assertIsNotNone(form)
+                    assert form is not None
+                    self.assertNotIn(form.mathematical_key, keys)
+                    keys.add(form.mathematical_key)
+                    profile.record(lesson, stage, True, witness(form.task), now=1005 + offset * 2, instance=form)
+                self.assertFalse(profile.retention_due(lesson, 1007 + DAY - 1))
+                self.assertEqual(engine._lesson_action(lesson, 1007 + DAY).stage, "retention")
+                form = profile.offer(lesson, "retention", now=1007 + DAY, rng=random.Random(3))
+                assert form is not None
+                self.assertNotIn(form.mathematical_key, keys)
+                profile.record(lesson, "retention", True, witness(form.task),
+                               now=1008 + DAY, instance=form)
+                restored = CourseProgress.from_data(profile.to_data())
+                retention = restored.evidence(lesson, "retention")
+                assert retention is not None
+                self.assertEqual(retention.delayed_at, 1008 + DAY)
+
+    def test_instruction_openings_are_versioned_and_legacy_study_is_not_invented(self):
+        lesson = self.engine.lessons["2.NBT.B.7"]
+        for key in learning_graph().objective_prerequisites[lesson.id]:
+            prerequisite = self.engine.lessons[key]
+            for stage in ("independent", "application"):
+                self.course.record(prerequisite, stage, True, witness(prerequisite.task(stage)), now=900)
+        self.course.viewed(lesson, "worked", 1000)
+        self.assertEqual(self.engine._lesson_action(lesson, 1001).stage, "discover")
+        self.course.viewed(lesson, "discover", 1001)
+        self.assertEqual(self.engine._lesson_action(lesson, 1002).stage, "teaching")
+        self.course.viewed(lesson, "teaching", 1002)
+        action = self.engine._lesson_action(lesson, 1003)
+        self.assertEqual(action.stage, "guided")
+        self.assertEqual([factor.stage for factor in action.factors], ["discover", "teaching", "worked"])
+        self.assertEqual({factor.evidence_ids[0] for factor in action.factors},
+                         {item.event_id for item in self.course.activities})
+        revised = replace(lesson, teaching=lesson.teaching + ("A revised explanation.",))
+        revised_lessons = tuple(revised if item.id == lesson.id else item for item in self.lessons)
+        revised_engine = LearnerIntelligence(self.story, self.course, revised_lessons)
+        action = revised_engine._lesson_action(revised, 1003)
+        self.assertEqual(action.stage, "teaching")
+        self.assertEqual(action.factors[0].rule, "instruction_opening_not_recorded")
+        self.assertEqual(action.factors[0].evidence_ids, ())
+
+        legacy = CourseProgress.from_data({"lessons": {}, "study": {lesson.id: 1000},
+                                           "forms": {}, "active": {}})
+        for key in learning_graph().objective_prerequisites[lesson.id]:
+            prerequisite = self.engine.lessons[key]
+            for stage in ("independent", "application"):
+                legacy.record(prerequisite, stage, True, witness(prerequisite.task(stage)), now=1001)
+        action = LearnerIntelligence(self.story, legacy, self.lessons)._lesson_action(lesson, 1002)
+        self.assertEqual(action.stage, "guided")
+        self.assertIn("Earlier study is recorded", action.reason)
+        self.assertEqual(legacy.activities, [])
+
+    def test_incorrect_guided_work_recommends_instruction_before_retry(self):
+        lesson = self.engine.lessons["2.NBT.B.7"]
+        for key in learning_graph().objective_prerequisites[lesson.id]:
+            prerequisite = self.engine.lessons[key]
+            for stage in ("independent", "application"):
+                self.course.record(prerequisite, stage, True, witness(prerequisite.task(stage)), now=900)
+        self.course.viewed(lesson, "teaching", 999)
+        self.course.record(lesson, "guided", False, Response(entries=["825", "376"]), now=1000)
+        action = self.engine._lesson_action(lesson, 1001)
+        self.assertEqual(action.stage, "teaching")
+        self.assertEqual(action.factors[0].rule, "guided_incorrect")
+        self.course.viewed(lesson, "teaching", 1001)
+        self.course = CourseProgress.from_data(self.course.to_data())
+        self.engine = LearnerIntelligence(self.story, self.course, self.lessons)
+        self.assertEqual(self.engine._lesson_action(lesson, 1002).stage, "guided")
+        self.course.record(lesson, "guided", False, Response(entries=["825", "376"]), now=1002)
+        self.assertEqual(self.engine._lesson_action(lesson, 1003).stage, "teaching")
+        self.course.viewed(lesson, "teaching", 1003)
+        self.course.record(lesson, "guided", True, witness(lesson.guided), now=1004)
+        self.assertEqual(self.engine._lesson_action(lesson, 1005).stage, "independent")
+        self.course.record(lesson, "independent", False, Response(entries=["0", "0"]), now=1006)
+        self.course.record(lesson, "guided", False, Response(entries=["825", "376"]), now=1007)
+        self.assertEqual(self.engine._lesson_action(lesson, 1008).stage, "teaching")
+        self.course.viewed(lesson, "teaching", 1008)
+        self.assertEqual(self.engine._lesson_action(lesson, 1009).stage, "guided")
+        self.course.record(lesson, "guided", True, witness(lesson.guided), now=1009)
+        self.assertEqual(self.engine._lesson_action(lesson, 1010).stage, "independent")
 
     def test_objective_evidence_preserves_source_and_latest_form_provenance(self):
         lesson = self.engine.lessons["1.OA.B.3"]
@@ -566,8 +711,112 @@ class LearnerIntelligenceTests(unittest.TestCase):
         changed_engine = LearnerIntelligence(self.story, self.course, changed_lessons)
         self.assertEqual(changed_engine.evidence_for_objective(lesson.id).academy, ())
         self.assertEqual(len(changed_engine.evidence_for_objective(lesson.id).academy_events), 2)
+        changed_attempts = changed_engine.evidence_for_objective(lesson.id).attempts
+        stale = attempt_windows(changed_attempts)[("academy", lesson.id, "independent")]
+        self.assertEqual((stale.recent, stale.excluded_stale), (0, 2))
+        self.assertTrue(all(not item.current_definition for item in changed_attempts if item.source == "academy"))
         with self.assertRaisesRegex(ValueError, "Unknown learning objective"):
             self.engine.evidence_for_objective("not-a-lesson")
+
+    def test_interpreted_attempt_windows_keep_sources_and_history_separate(self):
+        lesson = self.engine.lessons["1.OA.B.3"]
+        key = skill_key(1, "Properties of Addition")
+        for i in range(10):
+            observe(self.story, key, correct=i >= 6, now=1000 + i)
+            self.course.record(lesson, "independent", i >= 6, Response(entries=[str(i)]), now=2000 + i)
+        evidence = self.engine.evidence_for_objective(lesson.id)
+        windows = attempt_windows(evidence.attempts)
+        story = windows[("story", key, "")]
+        academy = windows[("academy", lesson.id, "independent")]
+        self.assertEqual((story.earlier, story.recent, story.recent_unaided_first), (2, 8, 4))
+        self.assertEqual((academy.earlier, academy.recent, academy.recent_unaided_first), (2, 8, 0))
+        self.assertTrue(all(item.association == "partial_practice" for item in evidence.attempts
+                            if item.source == "story"))
+        self.assertTrue(all(item.representation is None and item.response_mode
+                            for item in evidence.attempts if item.source == "academy"))
+        restored = LearnerIntelligence(LearnerProfile.from_data(self.story.to_data()),
+                                       CourseProgress.from_data(self.course.to_data()), self.lessons)
+        self.assertEqual(restored.evidence_for_objective(lesson.id).attempts, evidence.attempts)
+
+    def test_guided_recommendation_identifies_its_academy_evidence(self):
+        self.record("guided", now=1000)
+        action = self.engine._lesson_action(self.lesson, 1001)
+        self.assertEqual(action.stage, "independent")
+        self.assertEqual((action.factors[0].source, action.factors[0].rule, action.factors[0].stage),
+                         ("academy", "guided_correct", "guided"))
+        self.assertEqual(action.factors[0].evidence_ids,
+                         (self.course.evidence(self.lesson, "guided").instance_id,))
+
+    def test_activity_evidence_preserves_objective_and_support_provenance(self):
+        lesson = self.engine.lessons["1.OA.B.3"]
+        key = skill_key(1, "Properties of Addition")
+        self.story.record_activity(key, "story-question", timestamp=999, kind="tool_opened",
+                                   representation="pictures", mathematical_key="")
+        self.course.viewed(lesson, "teaching", now=1000)
+        form = self.course.offer(lesson, "independent", now=1001)
+        self.course.help_used(lesson, "independent", form, kind="hint_requested", now=1002)
+        activities = self.engine.evidence_for_objective(lesson.id).activities
+        self.assertEqual([(item.source, item.kind, item.stage) for item in activities],
+                         [("story", "tool_opened", ""), ("academy", "stage_opened", "teaching"),
+                          ("academy", "hint_requested", "independent")])
+        self.assertEqual((activities[0].item_id, activities[0].representation), ("story-question", "pictures"))
+        self.assertIsNone(activities[1].item_id)
+        self.assertEqual(activities[2].item_id, form.id)
+        self.assertEqual(activities[2].content_id, self.course.forms[form.id].definition)
+        revised = replace(lesson, teaching=lesson.teaching + ("A revised explanation.",))
+        self.course.viewed(revised, "teaching", now=1003)
+        self.assertNotEqual(self.course.activities[-1].content_id, activities[1].content_id)
+        restored = CourseProgress.from_data(self.course.to_data())
+        self.assertEqual(restored.activities, self.course.activities)
+
+    def test_legacy_story_attempts_remain_unknown_and_are_not_duplicated(self):
+        lesson = self.engine.lessons["1.OA.B.3"]
+        key = skill_key(1, "Properties of Addition")
+        observe(self.story, key, correct=False, now=1000)
+        old = self.story.to_data()
+        del old[key]["events"]
+        self.story = LearnerProfile.from_data(old)
+        original = self.story.progress(key).recent[0]
+        self.story.record(key, original.question_id, timestamp=1005, prompt=original.prompt,
+                          solution=original.solution, explanation=original.explanation,
+                          difficulty=original.difficulty, representation=original.representation,
+                          structure=original.structure, fingerprint=original.fingerprint,
+                          mathematical_key=original.mathematical_key, assisted=True, retention=False,
+                          answer=original.solution, correct=True, seconds=2, finished=True)
+        engine = LearnerIntelligence(self.story, self.course, self.lessons)
+        attempts = engine.evidence_for_objective(lesson.id).attempts
+        self.assertEqual([(item.attempt, item.timestamp, item.assisted, bool(item.event_id)) for item in attempts],
+                         [(1, 1000, False, False), (2, 1005, True, True)])
+        self.assertEqual(LearnerProfile.from_data(self.story.to_data()).to_data(), self.story.to_data())
+        old_after_retry = self.story.to_data()
+        del old_after_retry[key]["events"]
+        legacy = LearnerIntelligence(LearnerProfile.from_data(old_after_retry), self.course, self.lessons)
+        legacy_attempts = legacy.evidence_for_objective(lesson.id).attempts
+        self.assertEqual((legacy_attempts[1].timestamp, legacy_attempts[1].assisted), (None, None))
+        self.assertEqual(attempt_windows(legacy_attempts)[("story", key, "")].unknown_assistance, 1)
+
+    def test_story_coverage_reports_unavailable_legacy_responses_without_inventing_them(self):
+        lesson = self.engine.lessons["1.OA.B.3"]
+        key = skill_key(1, "Properties of Addition")
+        for i in range(HISTORY_LIMIT + RECENT_LIMIT + 2):
+            self.story.record(key, str(i), timestamp=1000 + i, prompt=f"problem {i}",
+                              solution="2", explanation="count", difficulty=1,
+                              representation="pictures", structure="join", fingerprint=f"problem-{i}",
+                              assisted=False, retention=False, answer="2", correct=True, seconds=1, finished=True)
+        old = self.story.to_data()
+        del old[key]["events"]
+        self.story = LearnerProfile.from_data(old)
+        legacy = LearnerIntelligence(self.story, self.course, self.lessons)
+        before = legacy.evidence_for_objective(lesson.id).story_coverage[0]
+        self.assertEqual((before.questions, before.recorded_first_responses,
+                          before.unavailable_first_responses), (154, 152, 2))
+        observe(self.story, key, now=2000)
+        engine = LearnerIntelligence(self.story, self.course, self.lessons)
+        coverage = engine.evidence_for_objective(lesson.id).story_coverage[0]
+        self.assertEqual((coverage.questions, coverage.recorded_first_responses,
+                          coverage.unavailable_first_responses), (155, 152, 3))
+        restored = LearnerIntelligence(LearnerProfile.from_data(self.story.to_data()), self.course, self.lessons)
+        self.assertEqual(restored.evidence_for_objective(lesson.id).story_coverage[0], coverage)
 
     def test_graph_rejects_bad_links_and_cycles_before_they_affect_scheduling(self):
         entries = load_audit()
@@ -598,6 +847,25 @@ class LearnerIntelligenceTests(unittest.TestCase):
             build_learning_graph(self.lessons, entries, CATALOG,
                                  {"K.CC.B.4a": ("K.CC.B.4b",), "K.CC.B.4b": ("K.CC.B.4a",)})
 
+    def test_objective_prerequisite_reasons_are_complete_validated_and_immutable(self):
+        graph = learning_graph()
+        edges = {(target, prerequisite) for target, prerequisites in graph.objective_prerequisites.items()
+                 for prerequisite in prerequisites}
+        reasons = {(target, prerequisite) for target, items in graph.objective_prerequisite_reasons.items()
+                   for prerequisite in items}
+        self.assertEqual(edges, reasons)
+        self.assertTrue(all(reason.strip() for items in graph.objective_prerequisite_reasons.values()
+                            for reason in items.values()))
+        links = {"3.OA.A.1": ("2.OA.C.4",)}
+        for invalid in ({}, {"3.OA.A.1": {"2.OA.C.4": "  "}}, {"3.OA.A.1": {"2.OA.C.4": None}},
+                        {"3.OA.A.1": {"2.OA.C.4": "Arrays model equal groups.", "K.CC.B.5": "Extra"}}):
+            with self.subTest(reasons=invalid), self.assertRaisesRegex(ValueError, "instructional reason"):
+                build_learning_graph(self.lessons, load_audit(), CATALOG, links, invalid)
+        custom = build_learning_graph(self.lessons, load_audit(), CATALOG, links,
+                                      {"3.OA.A.1": {"2.OA.C.4": "Arrays model equal groups."}})
+        with self.assertRaises(TypeError):
+            custom.objective_prerequisite_reasons["3.OA.A.1"]["2.OA.C.4"] = "changed"
+
     def test_struggling_objectives_revisit_an_observed_struggling_concept_foundation(self):
         lesson = self.engine.lessons["2.OA.A.1"]
         foundation = self.engine.lessons["1.OA.A.1"]
@@ -609,6 +877,28 @@ class LearnerIntelligenceTests(unittest.TestCase):
         action = self.engine.next_action(2, 1002)
         self.assertEqual((action.lesson_id, action.stage), (foundation.id, "guided"))
         self.assertIn("Foundation", action.reason)
+
+    def test_equal_groups_foundation_is_suggested_only_with_evidence_of_difficulty(self):
+        lesson = self.engine.lessons["3.OA.A.1"]
+        foundation = self.engine.lessons["2.OA.C.4"]
+        self.record("independent", lesson=lesson, correct=False, now=1000)
+        action = self.engine._lesson_action(lesson, 1001)
+        self.assertEqual((action.lesson_id, action.stage), (lesson.id, "guided"))
+        self.record("independent", lesson=foundation, correct=False, now=1001)
+        action = self.engine._lesson_action(lesson, 1002)
+        self.assertEqual((action.lesson_id, action.stage), (foundation.id, "guided"))
+        self.assertIn(learning_graph().objective_prerequisite_reasons[lesson.id][foundation.id], action.reason)
+        self.assertIsNotNone(lesson.task("independent"))
+
+    def test_hundred_bundling_uses_observed_tens_difficulty_as_a_suggested_foundation(self):
+        lesson = self.engine.lessons["2.NBT.A.1a"]
+        foundation = self.engine.lessons["1.NBT.B.2a"]
+        self.record("independent", lesson=lesson, correct=False, now=1000)
+        self.assertEqual(self.engine._lesson_action(lesson, 1001).lesson_id, lesson.id)
+        self.record("independent", lesson=foundation, correct=False, now=1001)
+        action = self.engine._lesson_action(lesson, 1002)
+        self.assertEqual((action.lesson_id, action.stage), (foundation.id, "guided"))
+        self.assertIn(learning_graph().objective_prerequisite_reasons[lesson.id][foundation.id], action.reason)
 
     def array_session(self, clock):
         spec = CATALOG[ARRAY_SKILL]
@@ -628,6 +918,9 @@ class LearnerIntelligenceTests(unittest.TestCase):
         self.assertEqual(session.submit(wrong), "retry")
         episode = self.story.progress(ARRAY_SKILL).diagnostics[-1]
         self.assertEqual(episode.status, "probe")
+        self.assertEqual((self.story.progress(ARRAY_SKILL).events[-1].diagnostic_phase,
+                          self.story.progress(ARRAY_SKILL).events[-1].diagnostic_result),
+                         ("trigger", "needs_probe"))
         clock[0] += 1
         session.next_question()
         probe = session.question
@@ -637,6 +930,9 @@ class LearnerIntelligenceTests(unittest.TestCase):
         wrong = next(choice for choice, category in probe.misconceptions if category == ARRAY_SIGNAL)
         session.submit(wrong)
         self.assertEqual(episode.status, "instruction")
+        self.assertEqual((self.story.progress(ARRAY_SKILL).events[-1].diagnostic_phase,
+                          self.story.progress(ARRAY_SKILL).events[-1].diagnostic_result),
+                         ("probe", "instruction"))
         action = self.engine.next_action(2, 1002)
         self.assertEqual((action.lesson_id, action.stage), (ARRAY_LESSON, "teaching"))
         lesson = self.engine.lessons[ARRAY_LESSON]
@@ -657,6 +953,9 @@ class LearnerIntelligenceTests(unittest.TestCase):
         self.assertNotIn(tuple(sorted(retest.multiplicative_fact)), ma._array_instruction_facts())
         session.submit(retest.answer)
         self.assertEqual(episode.status, "retest_correct")
+        self.assertEqual((self.story.progress(ARRAY_SKILL).events[-1].diagnostic_phase,
+                          self.story.progress(ARRAY_SKILL).events[-1].diagnostic_result),
+                         ("retest", "retest_correct"))
         self.assertIn("fresh check", session.diagnostic_notice.lower())
         restored = LearnerProfile.from_data(self.story.to_data())
         restored_episode = restored.progress(ARRAY_SKILL).diagnostics[-1]
@@ -823,7 +1122,12 @@ class LearnerIntelligenceTests(unittest.TestCase):
     def test_story_readiness_requires_application_and_never_blends_fixed_checks_into_story_accuracy(self):
         self.demonstrate()
         before = self.story.to_data()
-        self.assertEqual(self.engine.for_skill(GENERIC, 1000).stage, "independent")
+        action = self.engine.for_skill(GENERIC, 1000)
+        self.assertEqual(action.stage, "independent")
+        self.assertEqual((action.factors[0].source, action.factors[0].rule, action.factors[0].subject),
+                         ("story", "demonstrated_story_skill", GENERIC))
+        self.assertEqual(action.factors[0].evidence_ids,
+                         tuple(item.question_id for item in self.story.progress(GENERIC).recent))
         self.assertEqual(self.engine.reward_targets(), ())
         self.record("application")
         self.assertIn(self.lesson.id, self.engine.reward_targets())

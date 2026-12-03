@@ -815,6 +815,29 @@ class CourseEvidenceTests(unittest.TestCase):
         self.profile.record(self.lesson, "retention", False, self.response, now=1000 + DAY)
         self.assertEqual(self.profile.status(self.lesson), "More practice needed")
 
+    def test_retention_requires_current_unaided_checks_not_only_past_successes(self):
+        for stage, change in (("independent", "incorrect"), ("application", "assisted"),
+                              ("independent", "pending_help")):
+            with self.subTest(stage=stage, change=change):
+                profile = CourseProgress()
+                profile.record(self.lesson, "independent", True, self.response, now=1000)
+                profile.record(self.lesson, "application", True, self.response, now=1001)
+                if change == "pending_help":
+                    profile.help_used(self.lesson, stage, now=1002)
+                else:
+                    profile.record(self.lesson, stage, change != "incorrect", self.response,
+                                   assisted=change == "assisted", now=1002)
+                profile = CourseProgress.from_data(profile.to_data())
+                self.assertFalse(profile.retention_due(self.lesson, 1002 + 2 * DAY))
+                profile.record(self.lesson, "retention", True, self.response, now=1003 + 2 * DAY)
+                self.assertFalse(profile.evidence(self.lesson, "retention").delayed_at)
+                profile.record(self.lesson, stage, True, self.response, now=1004 + 2 * DAY)
+                if change == "pending_help":
+                    profile.record(self.lesson, stage, True, self.response, now=1005 + 2 * DAY)
+                latest = 1005 if change == "pending_help" else 1004
+                self.assertFalse(profile.retention_due(self.lesson, latest + 3 * DAY - 1))
+                self.assertTrue(profile.retention_due(self.lesson, latest + 3 * DAY))
+
     def test_content_changes_invalidate_only_affected_task_evidence(self):
         self.profile.record(self.lesson, "independent", True, self.response, now=1000)
         changed = replace(self.lesson, independent=replace(self.lesson.independent, answers=("1/2",)))
@@ -1137,6 +1160,7 @@ class CourseWorkspaceTests(unittest.TestCase):
     def test_hint_and_reset_cannot_erase_assistance(self):
         current = self.show(task())
         self.tool.perform("hint")
+        self.assertEqual(self.profile.activities[-1].kind, "hint_requested")
         self.tool.perform("reset")
         self.tool.text_input("0.75")
         self.tool.submit()
@@ -1150,6 +1174,7 @@ class CourseWorkspaceTests(unittest.TestCase):
         self.tool.response.entries = ["0.75", "4"]
         self.tool.submit()
         self.assertIn("Review: Second.", self.tool.message)
+        self.assertEqual(self.profile.activities[-1].kind, "feedback_shown")
         self.assertNotIn("Review: First", self.tool.message)
         self.assertIn(question.hint, self.tool.message)
         self.tool.perform("reset")

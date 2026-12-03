@@ -19,6 +19,81 @@ def academy_event_id(form_id: str, attempt: int) -> str:
 
 
 @dataclass(frozen=True)
+class AcademyActivity:
+    version: int
+    event_id: str
+    source: str
+    kind: str
+    lesson_id: str
+    stage: str
+    form_id: str
+    content_id: str
+    timestamp: float
+    diagnostic_pattern: str
+    diagnostic_status: str
+
+    @classmethod
+    def from_data(cls, data: JSONValue) -> AcademyActivity:
+        if not isinstance(data, dict) or set(data) != set(cls.__dataclass_fields__):
+            raise ValueError("Invalid Academy activity fields")
+        version, event_id, kind = data["version"], data["event_id"], data["kind"]
+        lesson, stage, form, content = data["lesson_id"], data["stage"], data["form_id"], data["content_id"]
+        timestamp, pattern, status = data["timestamp"], data["diagnostic_pattern"], data["diagnostic_status"]
+        if (type(version) is not int or version != 1 or data["source"] != "academy"
+                or not isinstance(event_id, str) or len(event_id) != 32
+                or any(ch not in "0123456789abcdef" for ch in event_id)
+                or not isinstance(kind, str)
+                or kind not in ("stage_opened", "hint_requested", "feedback_shown", "support_used")
+                or not isinstance(lesson, str) or not lesson or not isinstance(stage, str)
+                or not isinstance(form, str) or not isinstance(content, str) or len(content) != 64
+                or any(ch not in "0123456789abcdef" for ch in content)
+                or not isinstance(timestamp, (int, float)) or isinstance(timestamp, bool)
+                or not math.isfinite(timestamp) or timestamp <= 0
+                or not isinstance(pattern, str) or len(pattern) > 80
+                or not isinstance(status, str) or status not in ("none", "started", "already_started", "unavailable")):
+            raise ValueError("Invalid Academy activity")
+        if kind == "stage_opened":
+            if (stage not in ("discover", "teaching", "worked") or form
+                    or (status == "none") != (not pattern) or (status != "none" and stage != "teaching")):
+                raise ValueError("Inconsistent Academy stage activity")
+        elif (stage not in ("guided", "independent", "application", "retention")
+              or len(form) != 64 or any(ch not in "0123456789abcdef" for ch in form)
+              or status != "none" or pattern):
+            raise ValueError("Inconsistent Academy support activity")
+        return cls(version, event_id, "academy", kind, lesson, stage, form, content, float(timestamp), pattern, status)
+
+
+@dataclass(frozen=True)
+class AcademyActivitySummary:
+    stage_openings: int = 0
+    requested_hints: int = 0
+    feedback: int = 0
+    other_support: int = 0
+    diagnostic_starts: int = 0
+    unavailable_followups: int = 0
+
+
+def replay_academy_activities(activities: list[AcademyActivity]) -> dict[tuple[str, str], AcademyActivitySummary]:
+    totals: dict[tuple[str, str], AcademyActivitySummary] = {}
+    seen: set[str] = set()
+    for raw in activities:
+        activity = AcademyActivity.from_data(asdict(raw))
+        if activity.event_id in seen:
+            raise ValueError("Duplicate Academy activity")
+        seen.add(activity.event_id)
+        key = (activity.lesson_id, activity.stage)
+        old = totals.get(key, AcademyActivitySummary())
+        totals[key] = AcademyActivitySummary(
+            stage_openings=old.stage_openings + int(activity.kind == "stage_opened"),
+            requested_hints=old.requested_hints + int(activity.kind == "hint_requested"),
+            feedback=old.feedback + int(activity.kind == "feedback_shown"),
+            other_support=old.other_support + int(activity.kind == "support_used"),
+            diagnostic_starts=old.diagnostic_starts + int(activity.diagnostic_status == "started"),
+            unavailable_followups=old.unavailable_followups + int(activity.diagnostic_status == "unavailable"))
+    return totals
+
+
+@dataclass(frozen=True)
 class AcademyAttempt:
     version: int
     event_id: str

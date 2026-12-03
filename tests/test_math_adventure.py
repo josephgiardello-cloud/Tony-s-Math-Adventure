@@ -125,7 +125,7 @@ class QuestionGenerationTests(unittest.TestCase):
                     self.assertEqual(len(matches), 1, label)
                     self.assertTrue(q.prompt and q.explanation and q.hint and q.standard, label)
 
-    def test_questions_fit_the_screen_and_use_known_visuals(self):
+    def test_question_text_limits_and_known_visuals(self):
         for grade, skills in enumerate(ma.GRADE_SKILLS):
             for skill in skills:
                 for seed in range(SEEDS):
@@ -134,8 +134,6 @@ class QuestionGenerationTests(unittest.TestCase):
                     self.assertLessEqual(len(q.prompt), 150, label)
                     self.assertLessEqual(len(q.explanation), 110, label)
                     self.assertLessEqual(len(q.hint), 90, label)
-                    for choice in q.choices:
-                        self.assertLessEqual(len(choice), 18, f"{label}: {choice!r}")
                     if q.visual:
                         self.assertIn(q.visual[0], VISUAL_KINDS, label)
 

@@ -23,6 +23,7 @@ from curriculum.course import Response, TASK_STAGES
 from curriculum.quality import witness
 from diagnostics import ARRAY_LESSON, ARRAY_SIGNAL, ARRAY_SKILL
 from learning import CATALOG
+from learning_graph import learning_graph
 from manipulatives import BaseTenSpec, FractionStrip, FractionStripSpec
 import math_adventure as ma
 from storage import SaveError, SaveStore, new_save, validate_save
@@ -107,10 +108,86 @@ class BrowserLearningTests(unittest.TestCase):
             fields.setdefault("workspace",[self.game.workspace.token])
         return self.game.action(fields)
 
+    def test_foundational_recommendation_continues_pages_after_restart(self):
+        lesson = self.game.lessons["2.NBT.B.7"]
+        now = time.time() - 10
+        for key in learning_graph().objective_prerequisites[lesson.id]:
+            prerequisite = self.game.lessons[key]
+            for stage in ("independent", "application"):
+                self.game.course.record(prerequisite, stage, True, witness(prerequisite.task(stage)), now=now)
+        self.game.open_course(lesson.id, "discover")
+        for expected in ("teaching", "worked", "guided"):
+            self.game = BrowserGame(self.path)
+            self.action("recommend", grade=2)
+            workspace = self.game.workspace
+            assert workspace is not None
+            self.assertEqual((workspace.lesson.id, workspace.stage), (lesson.id, expected))
+        guided = self.game.workspace
+        assert guided is not None
+        self.game.action(dict(fields_for(guided.task, witness(guided.task)),
+                              action=["course_check"], workspace=[guided.token]))
+        self.game = BrowserGame(self.path)
+        self.action("recommend", grade=2)
+        independent = self.game.workspace
+        assert independent is not None
+        self.assertEqual((independent.lesson.id, independent.stage), (lesson.id, "independent"))
+        assert independent.assessment is not None
+        independent_key = independent.assessment.mathematical_key
+        independent_operation = independent.assessment.parameters[0]
+        self.game.action(dict(fields_for(independent.task, witness(independent.task)),
+                              action=["course_check"], workspace=[independent.token]))
+        self.game = BrowserGame(self.path)
+        self.action("recommend", grade=2)
+        application = self.game.workspace
+        assert application is not None
+        self.assertEqual((application.lesson.id, application.stage), (lesson.id, "application"))
+        assert application.assessment is not None
+        self.assertNotEqual(application.assessment.mathematical_key, independent_key)
+        self.assertEqual(application.assessment.parameters[0], 1 - independent_operation)
+        self.game.action(dict(fields_for(application.task, witness(application.task)),
+                              action=["course_check"], workspace=[application.token]))
+        restored = BrowserGame(self.path)
+        independent_evidence = restored.course.evidence(lesson, "independent")
+        application_evidence = restored.course.evidence(lesson, "application")
+        assert independent_evidence is not None and application_evidence is not None
+        self.assertTrue(independent_evidence.last_correct)
+        self.assertTrue(application_evidence.last_correct)
+
     def test_story_progress_uses_the_selected_route_length(self):
         for location, length in ((None, 6), ("0:1", 10)):
             self.game.story = ma.MathSession(grade=0, seed=2, location_id=location)
             self.assertIn(f"Chapter progress: 0 of {length}.", story(self.game))
+
+    def test_story_hint_before_answer_is_saved_as_help_not_an_attempt(self):
+        self.game.start_story(1)
+        session = self.game.story
+        key = ma.skill_key(session.question.grade, session.question.skill)
+        self.action("story_hint", question=session.question_id)
+        restored = BrowserGame(self.path).learner.progress(key)
+        self.assertEqual((restored.questions, restored.attempts, len(restored.events)), (0, 0, 0))
+        self.assertEqual((restored.activities[-1].kind, restored.activities[-1].question_id),
+                         ("hint_requested", session.question_id))
+
+    def test_story_feedback_is_persisted_separately_from_requested_help(self):
+        from learning import replay_story_activities
+
+        self.game.start_story(1)
+        session = self.game.story
+        question = session.question
+        key = ma.skill_key(question.grade, question.skill)
+        wrong = [choice for choice in question.choices if not ma.answers_match(choice, question.answer)]
+        self.action("story_answer", question=session.question_id, answer=wrong[0])
+        first = BrowserGame(self.path).learner.progress(key)
+        self.assertEqual((first.questions, first.attempts), (1, 1))
+        self.assertEqual((first.activities[-1].kind, first.activities[-1].question_id),
+                         ("feedback_shown", session.question_id))
+        self.assertEqual(replay_story_activities(first.activities).feedback, 1)
+        self.assertEqual(replay_story_activities(first.activities).requested_hints, 0)
+        self.action("story_answer", question=session.question_id, answer=wrong[1])
+        restored = BrowserGame(self.path).learner.progress(key)
+        self.assertEqual((restored.questions, restored.attempts), (1, 2))
+        self.assertEqual(replay_story_activities(restored.activities).feedback, 2)
+        self.assertEqual((restored.first_correct, restored.independent_correct), (0, 0))
 
     def test_array_followup_is_accessible_persisted_and_retained_by_recommendation(self):
         clock = [1000.0]
@@ -167,6 +244,9 @@ class BrowserLearningTests(unittest.TestCase):
         self.game = BrowserGame(self.path)
         self.action("recommend", grade=1)
         self.assertEqual(self.game.workspace.stage, "teaching")
+        activity = self.game.course.activities[-1]
+        self.assertEqual((activity.kind, activity.stage, activity.diagnostic_status),
+                         ("stage_opened", "teaching", "started"))
         from web_views import lesson as lesson_view
         self.assertIn("Adding combines amounts", lesson_view(self.game, self.game.workspace))
         self.action("recommend", grade=1)
@@ -497,6 +577,7 @@ class BrowserLearningTests(unittest.TestCase):
         self.assertIsNotNone(ws.assessment)
         wrong=Response(entries=["wrong"] * len(ws.task.answers))
         self.game.action(dict(fields_for(ws.task,wrong),action=["course_check"],workspace=[ws.token]))
+        self.assertEqual(self.game.course.activities[-1].kind, "feedback_shown")
         self.assertIn(ws.task.hint,self.game.message)
         self.assertIn(ws.task.labels[0],self.game.message)
         self.assertTrue(self.game.course.evidence(ws.lesson,ws.stage).pending_help)

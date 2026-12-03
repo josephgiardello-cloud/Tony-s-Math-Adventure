@@ -10,11 +10,11 @@ from functools import lru_cache
 import math
 import random
 
-from course_progress import CourseProgress, StageEvidence
+from course_progress import CourseProgress, StageEvidence, current_unaided, instruction_fingerprint
 from curriculum.course import CourseLesson, TASK_STAGES
 from curriculum.core import multiplication_identity
 from curriculum.extension_scope import ALGEBRA_I
-from diagnostics import ARRAY_LESSON, ARRAY_SKILL, diagnostic_text
+from diagnostics import ARRAY_LESSON, ARRAY_SKILL, OPERATION_UNRESOLVED, diagnostic_text
 from learner_evidence import LearnerEvidence, evidence_for_objective
 from learning import CATALOG, LearnerProfile, Selection, SkillProgress, SkillSpec
 from learning_graph import FOUNDATIONAL_PATHWAY_OBJECTIVES, learning_graph
@@ -27,6 +27,15 @@ def _links() -> dict[str, tuple[str, ...]]:
 
 
 @dataclass(frozen=True)
+class DecisionFactor:
+    source: str
+    rule: str
+    subject: str
+    stage: str = ""
+    evidence_ids: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
 class LearningAction:
     source: str
     grade: int
@@ -34,12 +43,7 @@ class LearningAction:
     lesson_id: str = ""
     stage: str = ""
     skill_key: str = ""
-
-
-def current_unaided(record: StageEvidence | None) -> bool:
-    return bool(record and record.attempts and record.last_correct and not record.pending_help
-                and not record.last_assisted
-                and record.unaided_at and record.unaided_at == record.last_at)
+    factors: tuple[DecisionFactor, ...] = ()
 
 
 class LearnerIntelligence:
@@ -79,8 +83,12 @@ class LearnerIntelligence:
             episode.status = "retest"
 
     def _story_ready(self, lesson: CourseLesson) -> bool:
-        return any(progress.demonstrated(CATALOG[key]) for key in _links().get(lesson.id, ())
-                   if (progress := self.story.skills.get(key)) is not None)
+        return self._ready_story_skill(lesson) is not None
+
+    def _ready_story_skill(self, lesson: CourseLesson) -> str | None:
+        return next((key for key in _links().get(lesson.id, ())
+                     if (progress := self.story.skills.get(key)) is not None
+                     and progress.demonstrated(CATALOG[key])), None)
 
     def _support(self, lesson: CourseLesson) -> bool:
         return any(record.pending_help or (record.attempts and (not record.last_correct or record.last_assisted))
@@ -95,8 +103,24 @@ class LearnerIntelligence:
                     and record.delayed_at != record.last_at)
 
     def _lesson_action(self, lesson: CourseLesson, now: float) -> LearningAction:
-        def action(stage: str, reason: str) -> LearningAction:
-            return LearningAction("academy", lesson.grade, reason, lesson.id, stage)
+        def action(stage: str, reason: str, factors: tuple[DecisionFactor, ...] = ()) -> LearningAction:
+            return LearningAction("academy", lesson.grade, reason, lesson.id, stage, factors=factors)
+
+        def guided_followup(guided: StageEvidence | None) -> LearningAction | None:
+            if (lesson.id not in FOUNDATIONAL_PATHWAY_OBJECTIVES or guided is None
+                    or not guided.attempts or guided.last_correct):
+                return None
+            taught_after = any(item.lesson_id == lesson.id and item.kind == "stage_opened"
+                               and item.stage == "teaching" and item.timestamp > guided.last_at
+                               and item.content_id == instruction_fingerprint(lesson, "teaching")
+                               for item in self.academy.activities)
+            if not taught_after:
+                factor = DecisionFactor("academy", "guided_incorrect", lesson.id, "guided",
+                                        (guided.instance_id,) if guided.instance_id else ())
+                return action("teaching", "The guided answer needs support; revisit the explanation before retrying.",
+                              (factor,))
+            return action("guided", "The explanation was opened after the guided attempt; try guided practice again.")
+
         diagnostic = self._operation_action(lesson)
         if diagnostic is not None:
             return diagnostic
@@ -108,18 +132,24 @@ class LearnerIntelligence:
                 if not (current_unaided(self.academy.evidence(prerequisite, "independent"))
                         and current_unaided(self.academy.evidence(prerequisite, "application"))):
                     foundation = self._lesson_action(prerequisite, now)
-                    return replace(foundation, reason=f"Foundation for {lesson.id}: {foundation.reason}")
+                    rationale = learning_graph().objective_prerequisite_reasons[lesson.id][key]
+                    return replace(foundation, reason=f"Foundation for {lesson.id}: {rationale} {foundation.reason}")
         if self._support(lesson):
             for key in learning_graph().objective_prerequisites.get(lesson.id, ()):
                 prerequisite = self.lessons.get(key)
                 if prerequisite is not None and self._support(prerequisite):
                     foundation = self._lesson_action(prerequisite, now)
-                    return replace(foundation, reason=f"Foundation for {lesson.id}: {foundation.reason}")
+                    rationale = learning_graph().objective_prerequisite_reasons[lesson.id][key]
+                    return replace(foundation, reason=f"Foundation for {lesson.id}: {rationale} {foundation.reason}")
             guided = self.academy.evidence(lesson, "guided")
             failures = [(stage, record) for stage in TASK_STAGES if stage != "guided"
                         and (record := self.academy.evidence(lesson, stage)) is not None
                         and (record.pending_help or (record.attempts and (not record.last_correct or record.last_assisted)))]
             stage, record = max(failures, key=lambda item: item[1].last_at)
+            if guided is not None and guided.last_at > record.last_at:
+                followup = guided_followup(guided)
+                if followup is not None:
+                    return followup
             if (guided is not None and guided.last_correct and not record.pending_help
                     and guided.last_at > record.last_at):
                 return action(stage, "Guided support is complete. Retry the indicated check; new forms and repeats stay distinct.")
@@ -136,10 +166,42 @@ class LearnerIntelligence:
             return action("application", "An unaided Academy check is recorded; apply the idea in its different context.")
         if not current_unaided(independent):
             guided = self.academy.evidence(lesson, "guided")
-            if self._story_ready(lesson) or (guided is not None and guided.last_correct):
-                return action("independent", "Related story readiness or guided work suggests trying the Academy construction unaided.")
+            followup = guided_followup(guided)
+            if followup is not None:
+                return followup
+            ready_skill = self._ready_story_skill(lesson)
+            if ready_skill is not None:
+                progress = self.story.skills[ready_skill]
+                factor = DecisionFactor("story", "demonstrated_story_skill", ready_skill,
+                                        evidence_ids=tuple(item.question_id for item in progress.recent))
+                return action("independent", "Related story readiness suggests trying the Academy construction unaided.",
+                              (factor,))
+            if guided is not None and guided.last_correct:
+                factor = DecisionFactor("academy", "guided_correct", lesson.id, "guided",
+                                        (guided.instance_id,) if guided.instance_id else ())
+                return action("independent", "Guided work suggests trying the Academy construction unaided.", (factor,))
+            openings = [item for item in self.academy.activities
+                        if item.lesson_id == lesson.id and item.kind == "stage_opened"]
+            if (lesson.id in FOUNDATIONAL_PATHWAY_OBJECTIVES and guided is None
+                    and (lesson.id not in self.academy.study or openings)):
+                viewed = {item.stage: item for item in openings
+                          if item.content_id == instruction_fingerprint(lesson, item.stage)}
+                descriptions = {
+                    "discover": "Explore the concept before instruction.",
+                    "teaching": "Open the explanation before the worked example.",
+                    "worked": "Open the worked example before guided practice.",
+                }
+                for stage, reason in descriptions.items():
+                    if stage not in viewed:
+                        factor = DecisionFactor("academy", "instruction_opening_not_recorded", lesson.id, stage)
+                        return action(stage, reason, (factor,))
+                factors = tuple(DecisionFactor("academy", "instruction_opened", lesson.id, stage,
+                                               (viewed[stage].event_id,))
+                                for stage in descriptions)
+                return action("guided", "The discovery, explanation, and worked example were opened; "
+                              "try guided practice. Opening a page does not prove understanding.", factors)
             if lesson.id in self.academy.study:
-                return action("guided", "Instruction was viewed; use the guided representation before checking independently.")
+                return action("guided", "Earlier study is recorded; use guided practice before checking independently.")
             return action("teaching", "Introduce this concept with instruction and a worked example.")
         mapped = _links().get(lesson.id, ())
         if mapped:
@@ -151,8 +213,7 @@ class LearnerIntelligence:
 
     def _operation_action(self, lesson: CourseLesson) -> LearningAction | None:
         episode = self.academy.operation_episode(lesson)
-        if episode is None or episode.status not in ("probe", "instruction", "retest", "transfer",
-                                                      "transfer_support", "transfer_unavailable"):
+        if episode is None or episode.status not in OPERATION_UNRESOLVED:
             return None
         if episode.status == "instruction":
             stage = "guided" if episode.teaching_at else "teaching"
@@ -304,7 +365,7 @@ class LearnerIntelligence:
         result: list[str] = []
         for lesson in self.core:
             episode = self.academy.operation_episode(lesson)
-            if episode is not None and episode.status in ("transfer", "transfer_support", "transfer_unavailable"):
+            if episode is not None and episode.status in OPERATION_UNRESOLVED:
                 continue
             if self._support(lesson):
                 continue

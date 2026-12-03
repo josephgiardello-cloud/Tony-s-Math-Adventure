@@ -4262,26 +4262,27 @@
       "2.NBT.B.7"
     ],
     "title": "Compute across hundreds, tens, and ones",
-    "discover": "At the number-bundling station, a puzzle asks you to compute across hundreds, tens, and ones. Explore a small case first, then look for the rule that makes the next case work.",
+    "discover": "At the number-bundling station, 604 blocks include no loose tens. How could a hundred help when you need to take away tens and ones?",
     "teaching": [
-      "Separate hundreds, tens, and ones before applying the operation.",
-      "Regroup a place only by exchanging equal value, such as ten ones for one ten.",
+      "Separate hundreds, tens, and ones before adding or subtracting.",
+      "For addition, trade ten ones for one ten or ten tens for one hundred.",
+      "For subtraction, trade one hundred for ten tens when there are not enough tens. Then trade one ten for ten ones if needed; each trade keeps the total unchanged.",
       "Check the written result with the inverse operation or a place-value estimate."
     ],
-    "worked": "For 326+158, 6+8=14; regroup ten ones, then combine tens and hundreds for 484.",
+    "worked": "For 326 + 158, 6 + 8 = 14; trade ten ones for one ten to get 484. For 604 - 278, trade one hundred for ten tens, then one ten for ten ones: 604 = 500 + 90 + 14. Subtract each place: 300 + 20 + 6 = 326. Check: 326 + 278 = 604.",
     "guided": {
       "kind": "entry",
-      "prompt": "Add across hundreds, tens, and ones.",
+      "prompt": "Add and subtract across hundreds, tens, and ones.",
       "labels": [
         "368 + 457",
-        "584 + 239"
+        "502 - 176"
       ],
       "answers": [
         "825",
-        "823"
+        "326"
       ],
-      "hint": "Combine ones first; regroup a full ten or hundred.",
-      "explanation": "The totals are 825 and 823."
+      "hint": "For subtraction, trade one hundred for ten tens, then one ten for ten ones: 502 = 400 + 90 + 12.",
+      "explanation": "368 + 457 = 825. For 502 - 176, use 4 hundreds, 9 tens, and 12 ones: 12 - 6 = 6, 9 - 7 = 2, and 4 - 1 = 3, giving 326."
     },
     "independent": {
       "kind": "entry",
@@ -4325,8 +4326,8 @@
       "hint": "Decompose hundreds or tens when a place is too small.",
       "explanation": "The differences are 444 and 446."
     },
-    "misconception": "A digit's value depends on its place; do not treat a tens or hundreds digit as a count of single ones.",
-    "support_note": "This lesson assesses selected in-game examples only; finite exact-response interactions do not establish mastery of every context or subclause in the full grade-level expectation."
+    "misconception": "A zero in the tens place does not prevent regrouping: exchange a hundred for ten tens before trading a ten for ones.",
+    "support_note": "Guided practice includes addition and subtraction across a zero, but does not assess physical trades or a learner's independently chosen strategy. Finite examples do not establish mastery of every context."
   },
   {
     "id": "2.NBT.B.8",

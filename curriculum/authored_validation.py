@@ -39,6 +39,7 @@ _EXPRESSION_PROMPTS = frozenset({
     "Record equal-row totals.", "Add equal row amounts.", "Write expanded forms as numerals.",
     "Compute with place-value or inverse strategies.", "Add four two-digit amounts.",
     "Group a different four addends.", "Add the four supply counts.", "Add across hundreds, tens, and ones.",
+    "Add and subtract across hundreds, tens, and ones.",
     "Subtract with place-value regrouping.", "Solve a new three-digit addition.",
     "Find each three-digit difference.", "Mentally add or subtract one ten or hundred.",
     "Shift another number by ten or one hundred.", "Apply the mental shifts.",

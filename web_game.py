@@ -184,11 +184,10 @@ class BrowserGame:
                     self.message, self.error = f"{error} Showing fixed authored practice.", True
             ws.reset()
         else:
-            self.course.studied(ws.lesson)
+            episode = self.course.operation_episode(ws.lesson)
+            pending = stage == "teaching" and episode is not None and episode.status == "instruction"
+            self.course.viewed(ws.lesson, stage)
             if stage == "teaching":
-                episode = self.course.operation_episode(ws.lesson)
-                pending = episode is not None and episode.status == "instruction"
-                self.course.operation_instruction_viewed(ws.lesson)
                 if pending and episode is not None and episode.status == "unavailable":
                     self.message, self.error = OPERATION_STATUS_TEXT["unavailable"], True
         self.persist()
@@ -312,7 +311,7 @@ class BrowserGame:
                 except ValueError as error:
                     logging.warning("Hint requested with an incomplete construction: %s", error)
                     edit_error = f" The incomplete edit was not saved: {error}. Your prior construction is retained."
-                self.course.help_used(ws.lesson, ws.stage, ws.assessment)
+                self.course.help_used(ws.lesson, ws.stage, ws.assessment, kind="hint_requested")
                 self.course.studied(ws.lesson)
                 self.message, self.error = ws.task.hint + edit_error, bool(edit_error)
             else:
@@ -328,9 +327,10 @@ class BrowserGame:
                 if correct:
                     self.message = "Correct. " + ws.task.explanation
                 else:
-                    self.course.help_used(ws.lesson, ws.stage, ws.assessment)
+                    feedback = incorrect_feedback(ws.task, ws.response)
                     self.course.studied(ws.lesson)
-                    self.message = incorrect_feedback(ws.task, ws.response)
+                    self.course.help_used(ws.lesson, ws.stage, ws.assessment, kind="feedback_shown")
+                    self.message = feedback
                 episode = self.course.operation_episode(ws.lesson)
                 if episode is not None:
                     self.message += " " + diagnostic_text(episode)
@@ -419,8 +419,10 @@ class BrowserGame:
                 self.message = "Correct. " + q.explanation + " " + story.story_line
             elif result == "retry":
                 self.message, self.error = "Not yet. " + q.hint_for(answer) + " Try another choice when ready.", True
+                story.record_feedback()
             else:
                 self.message, self.error = f"Let's learn from this. The answer is {q.answer}. {q.explanation} No story progress was lost.", True
+                story.record_feedback()
             if story.diagnostic_notice:
                 self.message += " " + story.diagnostic_notice
             if story.chapter_complete and not self.chapter_saved:
@@ -435,7 +437,7 @@ class BrowserGame:
                 self.saved["worlds"] = worlds
                 self.chapter_saved = True
         elif command == "story_hint":
-            story.use_hint()
+            story.use_hint(kind="hint_requested")
             self.message = q.hint
         elif command == "story_skip":
             if story.solved:
@@ -461,7 +463,7 @@ class BrowserGame:
             self.blocks, self.strips = None, None
             return "/story#main"
         elif command == "story_learn":
-            story.use_hint()
+            story.use_hint(kind="lesson_opened")
             self.persist()
             linked = self.intelligence().linked(ma.skill_key(q.grade, q.skill))
             if not linked:
@@ -472,7 +474,7 @@ class BrowserGame:
         elif command == "story_tools":
             if story.solved or (q.interaction is None and q.fraction_interaction is None):
                 raise ValueError("This question has no active exploration mat")
-            story.use_hint()
+            story.use_hint(kind="tool_opened")
             if q.interaction is not None and self.blocks is None:
                 self.blocks = BaseTenBoard(q.interaction)
             if q.fraction_interaction is not None and self.strips is None:

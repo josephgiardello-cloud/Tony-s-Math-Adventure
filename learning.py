@@ -6,9 +6,11 @@ validated assessment or a diagnosis. Reading speed never affects selection.
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass, field
+import hashlib
 import math
 import random
 import re
+import uuid
 from typing import TypeAlias, TypedDict, Union
 
 from curriculum import CURRICULUM
@@ -196,6 +198,126 @@ class Evidence:
 
 
 @dataclass(frozen=True)
+class StoryAttempt:
+    version: int
+    event_id: str
+    source: str
+    kind: str
+    question_id: str
+    attempt: int
+    timestamp: float
+    correct: bool
+    assisted: bool
+    answer: str
+    misconception: str
+    seconds: float
+    representation: str
+    structure: str
+    mathematical_key: str
+    retention: bool
+    diagnostic_phase: str
+    diagnostic_result: str
+
+    @staticmethod
+    def identity(skill: str, question_id: str, attempt: int) -> str:
+        return hashlib.sha256(repr(("story", skill, question_id, attempt)).encode("utf-8")).hexdigest()
+
+    @classmethod
+    def from_data(cls, skill: str, data: JSONValue) -> StoryAttempt:
+        if not isinstance(data, dict) or set(data) != set(cls.__dataclass_fields__):
+            raise ValueError("Invalid story event fields")
+        version, attempt, question_id = data["version"], data["attempt"], data["question_id"]
+        event_id, phase, result = data["event_id"], data["diagnostic_phase"], data["diagnostic_result"]
+        misconception = data["misconception"]
+        if (type(version) is not int or version != 1 or data["source"] != "story"
+                or data["kind"] != "answer_submitted" or type(attempt) is not int or attempt not in (1, 2)
+                or not isinstance(question_id, str) or not question_id
+                or not isinstance(event_id, str) or event_id != cls.identity(skill, question_id, attempt)
+                or type(data["correct"]) is not bool or type(data["assisted"]) is not bool
+                or type(data["retention"]) is not bool
+                or not isinstance(misconception, str) or (misconception and misconception not in MISCONCEPTIONS)
+                or not isinstance(phase, str) or phase not in ("", "trigger", "probe", "retest")
+                or not isinstance(result, str)
+                or (phase == "" and result != "")
+                or (phase == "trigger" and result != "needs_probe")
+                or (phase == "probe" and result not in ("instruction", "not_supported", "inconclusive"))
+                or (phase == "retest" and result not in ("retest_correct", "retest_incorrect", "inconclusive"))
+                or (phase and (attempt != 1 or skill != ARRAY_SKILL))):
+            raise ValueError("Invalid story event")
+        timestamp, seconds = _number(data["timestamp"]), _number(data["seconds"])
+        if timestamp > 253402300799:
+            raise ValueError("Story event date is out of range")
+        correct, assisted, retention = data["correct"], data["assisted"], data["retention"]
+        assert isinstance(correct, bool) and isinstance(assisted, bool) and isinstance(retention, bool)
+        if ((phase == "trigger" and (assisted or correct or misconception != ARRAY_SIGNAL))
+                or (phase in ("probe", "retest") and assisted and result != "inconclusive")
+                or (result in ("instruction", "retest_incorrect") and correct)
+                or (result == "retest_correct" and not correct)):
+            raise ValueError("Inconsistent story diagnostic event")
+        return cls(version, event_id, "story", "answer_submitted", question_id, attempt, timestamp,
+                   correct, assisted, _text(data["answer"]), misconception, seconds, _text(data["representation"]),
+                   _text(data["structure"]), _mathematical_key(data["mathematical_key"]),
+                   retention, phase, result)
+
+
+@dataclass(frozen=True)
+class StoryActivity:
+    version: int
+    event_id: str
+    source: str
+    kind: str
+    question_id: str
+    timestamp: float
+    representation: str
+    mathematical_key: str
+
+    @classmethod
+    def from_data(cls, data: JSONValue) -> StoryActivity:
+        if not isinstance(data, dict) or set(data) != set(cls.__dataclass_fields__):
+            raise ValueError("Invalid story activity fields")
+        version, event_id, kind = data["version"], data["event_id"], data["kind"]
+        question_id, representation = data["question_id"], data["representation"]
+        if (type(version) is not int or version != 1 or data["source"] != "story"
+                or not isinstance(event_id, str) or len(event_id) != 32
+                or any(ch not in "0123456789abcdef" for ch in event_id)
+                or not isinstance(kind, str)
+                or kind not in ("hint_requested", "tool_opened", "lesson_opened", "feedback_shown", "support_used")
+                or not isinstance(question_id, str) or not question_id or not isinstance(representation, str)):
+            raise ValueError("Invalid story activity")
+        timestamp = _number(data["timestamp"])
+        if timestamp > 253402300799:
+            raise ValueError("Story activity date is out of range")
+        return cls(version, event_id, "story", kind, question_id, timestamp, representation,
+                   _mathematical_key(data["mathematical_key"]))
+
+
+@dataclass(frozen=True)
+class StoryActivitySummary:
+    requested_hints: int = 0
+    opened_tools: int = 0
+    opened_lessons: int = 0
+    feedback: int = 0
+    other_support: int = 0
+
+
+def replay_story_activities(activities: list[StoryActivity]) -> StoryActivitySummary:
+    summary = StoryActivitySummary()
+    seen: set[str] = set()
+    for raw in activities:
+        activity = StoryActivity.from_data(asdict(raw))
+        if activity.event_id in seen:
+            raise ValueError("Duplicate story activity")
+        seen.add(activity.event_id)
+        summary = StoryActivitySummary(
+            requested_hints=summary.requested_hints + int(activity.kind == "hint_requested"),
+            opened_tools=summary.opened_tools + int(activity.kind == "tool_opened"),
+            opened_lessons=summary.opened_lessons + int(activity.kind == "lesson_opened"),
+            feedback=summary.feedback + int(activity.kind == "feedback_shown"),
+            other_support=summary.other_support + int(activity.kind == "support_used"))
+    return summary
+
+
+@dataclass(frozen=True)
 class EvidenceEvaluation:
     earlier_distinct: int
     earlier_independent: int
@@ -226,6 +348,8 @@ class SkillProgress:
     recent: list[Evidence] = field(default_factory=lambda: list[Evidence]())
     history: list[Evidence] = field(default_factory=lambda: list[Evidence]())
     diagnostics: list[DiagnosticEpisode] = field(default_factory=lambda: list[DiagnosticEpisode]())
+    events: list[StoryAttempt] = field(default_factory=lambda: list[StoryAttempt]())
+    activities: list[StoryActivity] = field(default_factory=lambda: list[StoryActivity]())
 
     @classmethod
     def _distinct(cls, observations: list[Evidence], *, latest_order: bool = False,
@@ -370,6 +494,20 @@ class SkillReport(TypedDict):
 class LearnerProfile:
     skills: dict[str, SkillProgress] = field(default_factory=lambda: dict[str, SkillProgress]())
 
+    def record_activity(self, key: str, question_id: str, *, timestamp: float, kind: str,
+                        representation: str, mathematical_key: str) -> None:
+        _text(question_id)
+        if key not in CATALOG or not question_id or kind not in (
+                "hint_requested", "tool_opened", "lesson_opened", "feedback_shown", "support_used"):
+            raise ValueError("Invalid story support activity")
+        timestamp = _number(timestamp)
+        if timestamp > 253402300799:
+            raise ValueError("Story activity date is out of range")
+        _text(representation)
+        _mathematical_key(mathematical_key)
+        self.progress(key).activities.append(StoryActivity(
+            1, uuid.uuid4().hex, "story", kind, question_id, timestamp, representation, mathematical_key))
+
     def progress(self, key: str) -> SkillProgress:
         if key not in CATALOG:
             raise ValueError(f"unknown learning skill {key!r}")
@@ -431,6 +569,11 @@ class LearnerProfile:
                mathematical_key: str = "", diagnostic_phase: str = "") -> None:
         spec = CATALOG[key]
         progress = self.progress(key)
+        if (type(question_id) is not str or not question_id or type(correct) is not bool
+                or type(assisted) is not bool or type(retention) is not bool):
+            raise ValueError("Invalid story attempt")
+        if _number(timestamp) > 253402300799:
+            raise ValueError("Story event date is out of range")
         if not math.isfinite(seconds) or seconds < 0:
             raise ValueError("response time must be finite and nonnegative")
         if not 1 <= difficulty <= spec.max_difficulty:
@@ -442,6 +585,10 @@ class LearnerProfile:
         _mathematical_key(mathematical_key)
         evidence = next((e for e in progress.recent if e.question_id == question_id), None)
         first = evidence is None
+        attempt = 1 if first else len(evidence.responses) + 1
+        event_id = StoryAttempt.identity(key, question_id, attempt)
+        if any(event.event_id == event_id for event in progress.events):
+            raise ValueError("story attempt has already been recorded")
         if first and any(item.question_id == question_id for item in progress.history):
             raise ValueError("question has already been recorded in history")
         repeated = first and progress.has_seen(fingerprint, mathematical_key)
@@ -471,6 +618,7 @@ class LearnerProfile:
         progress.attempts += 1
         progress.seconds += seconds
         evidence.responses.append(Response(answer, correct, seconds, misconception))
+        event_phase = diagnostic_phase
         if first and key == ARRAY_SKILL:
             active = episode is not None and episode.status in ("probe", "instruction", "retest")
             if diagnostic_phase:
@@ -487,6 +635,7 @@ class LearnerProfile:
                   and mathematical_key and math.isfinite(timestamp) and 0 < timestamp <= 253402300799):
                 progress.diagnostics.append(DiagnosticEpisode("probe", mathematical_key, timestamp))
                 del progress.diagnostics[:-DIAGNOSTIC_LIMIT]
+                event_phase = "trigger"
         if not correct:
             category = misconception or "unclassified"
             progress.errors[category] = progress.errors.get(category, 0) + 1
@@ -528,6 +677,12 @@ class LearnerProfile:
         if repeated and correct and not assisted and progress.next_review and timestamp >= progress.next_review:
             delay = DAY
         progress.next_review = timestamp + delay
+        diagnostic_result = ("needs_probe" if event_phase == "trigger" else
+                             episode.status if diagnostic_phase and episode is not None else "")
+        progress.events.append(StoryAttempt(
+            1, event_id, "story", "answer_submitted", question_id, attempt, timestamp, correct, assisted,
+            answer, misconception, seconds, evidence.representation, evidence.structure, evidence.mathematical_key,
+            evidence.retention, event_phase, diagnostic_result))
 
     def report(self, grade: int, now: float) -> list[SkillReport]:
         rows: list[SkillReport] = []
@@ -648,6 +803,53 @@ class LearnerProfile:
             retained = progress.history + progress.recent
             if len({e.question_id for e in retained}) != len(retained):
                 raise ValueError("duplicate question evidence")
+            raw_events = raw.get("events", [])
+            if not isinstance(raw_events, list) or len(raw_events) > progress.attempts:
+                raise ValueError("Invalid story event history")
+            retained_by_id = {item.question_id: item for item in retained}
+            last_attempt: dict[str, int] = {}
+            for item in raw_events:
+                event = StoryAttempt.from_data(key, item)
+                if event.attempt <= last_attempt.get(event.question_id, 0):
+                    raise ValueError("Duplicate or out-of-order story event")
+                last_attempt[event.question_id] = event.attempt
+                observation = retained_by_id.get(event.question_id)
+                if observation is not None:
+                    if (event.attempt > len(observation.responses)
+                            or event.representation != observation.representation
+                            or event.structure != observation.structure
+                            or event.mathematical_key != observation.mathematical_key
+                            or event.retention != observation.retention
+                            or (event.attempt == 1 and (event.timestamp != observation.timestamp
+                                                       or event.assisted != observation.assisted))):
+                        raise ValueError("Story event does not match question evidence")
+                    response = observation.responses[event.attempt - 1]
+                    if (event.correct != response.correct or event.answer != response.answer
+                            or event.misconception != response.misconception
+                            or event.seconds != response.seconds):
+                        raise ValueError("Story event does not match response evidence")
+                progress.events.append(event)
+            first_events = [event for event in progress.events if event.attempt == 1]
+            if (len(set(retained_by_id) | set(last_attempt)) > progress.questions
+                    or sum(event.correct for event in first_events) > progress.first_correct
+                    or sum(event.correct and not event.assisted for event in first_events) > progress.independent_correct
+                    or sum(event.retention for event in first_events) > progress.retention_checks
+                    or sum(event.seconds for event in progress.events) > progress.seconds + .001):
+                raise ValueError("Story event history exceeds saved totals")
+            raw_activities = raw.get("activities", [])
+            if not isinstance(raw_activities, list):
+                raise ValueError("Invalid story activity history")
+            activity_ids: set[str] = set()
+            for item in raw_activities:
+                activity = StoryActivity.from_data(item)
+                if activity.event_id in activity_ids:
+                    raise ValueError("Duplicate story activity")
+                observation = retained_by_id.get(activity.question_id)
+                if observation is not None and (activity.representation != observation.representation
+                                                or activity.mathematical_key != observation.mathematical_key):
+                    raise ValueError("Story activity does not match question evidence")
+                progress.activities.append(activity)
+                activity_ids.add(activity.event_id)
             if (len(progress.recent) != min(RECENT_LIMIT, progress.questions) or
                     len(retained) > progress.questions or
                     sum(len(e.responses) for e in retained) > progress.attempts or

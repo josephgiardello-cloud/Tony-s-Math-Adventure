@@ -645,9 +645,21 @@ class MathSession:
         if self._timing_since is None and not self.solved:
             self._timing_since = self.timer()
 
-    def use_hint(self) -> None:
+    def use_hint(self, *, kind: str = "support_used") -> None:
         if not self.solved:
+            question = self.question
+            self.learner.record_activity(skill_key(question.grade, question.skill), self.question_id,
+                                         timestamp=self.wall_clock(), kind=kind,
+                                         representation=question.representation,
+                                         mathematical_key=question.mathematical_key)
             self.assisted = True
+
+    def record_feedback(self) -> None:
+        question = self.question
+        self.learner.record_activity(skill_key(question.grade, question.skill), self.question_id,
+                                     timestamp=self.wall_clock(), kind="feedback_shown",
+                                     representation=question.representation,
+                                     mathematical_key=question.mathematical_key)
 
     def _record_response(self, answer: str, correct: bool) -> None:
         elapsed = self._elapsed

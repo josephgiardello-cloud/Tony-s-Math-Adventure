@@ -98,7 +98,7 @@ class CourseTool(ToolText):
         self.authored = False
         self.prepare()
         if stage < 3:
-            self.note_study()
+            self.note_study(view=True)
 
     def reset(self) -> None:
         self.cancel_pointer()
@@ -128,7 +128,7 @@ class CourseTool(ToolText):
         self.stage = max(0, min(len(STAGES) - 1, stage))
         self.prepare()
         if self.stage < 3:
-            self.note_study()
+            self.note_study(view=True)
 
     def prepare(self, *, new: bool = False) -> None:
         previous = self.assessment
@@ -149,17 +149,18 @@ class CourseTool(ToolText):
         if notice:
             self.message, self.error = notice, True
 
-    def note_study(self) -> None:
+    def note_study(self, *, view: bool = False) -> None:
         if self.lesson is None:
             return
         try:
-            self.profile.studied(self.lesson)
-            if STAGES[self.stage] == "teaching":
+            if view:
                 episode = self.profile.operation_episode(self.lesson)
-                pending = episode is not None and episode.status == "instruction"
-                self.profile.operation_instruction_viewed(self.lesson)
+                pending = STAGES[self.stage] == "teaching" and episode is not None and episode.status == "instruction"
+                self.profile.viewed(self.lesson, STAGES[self.stage])
                 if pending and episode is not None and episode.status == "unavailable":
                     self.message, self.error = OPERATION_STATUS_TEXT["unavailable"], True
+            else:
+                self.profile.studied(self.lesson)
             self.changed()
         except ValueError as error:
             logging.error("Cannot record course study time: %s", error)
@@ -214,7 +215,7 @@ class CourseTool(ToolText):
                 self.prepare(new=command == "new_problem")
         elif command == "hint" and self.task is not None:
             if self.lesson is not None:
-                self.profile.help_used(self.lesson, STAGES[self.stage], self.assessment)
+                self.profile.help_used(self.lesson, STAGES[self.stage], self.assessment, kind="hint_requested")
             self.message, self.error = self.task.hint, False
             self.note_study()
         elif command == "check":
@@ -271,14 +272,15 @@ class CourseTool(ToolText):
         if self.lesson is None:
             return
         try:
-            self.profile.help_used(self.lesson, STAGES[self.stage], self.assessment)
+            feedback = incorrect_feedback(task, self.response)
             self.profile.studied(self.lesson)
+            self.profile.help_used(self.lesson, STAGES[self.stage], self.assessment, kind="feedback_shown")
+            self.message, self.error = feedback, True
             self.changed()
         except ValueError as error:
             logging.error("Cannot record course feedback: %s", error)
             self.message, self.error = str(error), True
             return
-        self.message, self.error = incorrect_feedback(task, self.response), True
 
     def submit(self) -> None:
         task = self.task

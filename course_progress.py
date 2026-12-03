@@ -7,6 +7,7 @@ import math
 import re
 import time
 import random
+import uuid
 from fractions import Fraction
 
 from curriculum.course import CourseLesson, Response, TASK_STAGES, check
@@ -15,9 +16,10 @@ from curriculum.assessments import (Assessment, PARAMETER_STAGES, binding_for, b
                                     mathematical_key, parameter_pool)
 from curriculum.extension_scope import ALGEBRA_I
 from curriculum.standards import LEAF_STANDARDS
-from diagnostics import DIAGNOSTIC_LIMIT, DIAGNOSTIC_PATTERNS, OperationEpisode, TransferAttempt
+from diagnostics import (DIAGNOSTIC_LIMIT, DIAGNOSTIC_PATTERNS, OPERATION_UNRESOLVED, PATTERN_INSTRUCTION,
+                         OperationEpisode, TransferAttempt, diagnostic_text)
 from learning import JSONValue
-from learning_events import AcademyAttempt, EVENT_VERSION, academy_event_id
+from learning_events import AcademyActivity, AcademyAttempt, EVENT_VERSION, academy_event_id
 
 
 DAY = 86400
@@ -68,6 +70,16 @@ def task_fingerprint(lesson: CourseLesson, stage: str) -> str:
     if task.blue_tens_rows:
         signature += repr(("blue_tens_rows", task.blue_tens_rows))
     return hashlib.sha256(signature.encode("utf-8")).hexdigest()
+
+
+def instruction_fingerprint(lesson: CourseLesson, stage: str,
+                            diagnostic_content: tuple[str, ...] = ()) -> str:
+    if stage not in ("discover", "teaching", "worked"):
+        raise ValueError("Invalid instructional stage")
+    content = (lesson.discover if stage == "discover" else
+               (lesson.teaching, lesson.misconception, diagnostic_content)
+               if stage == "teaching" else lesson.worked)
+    return hashlib.sha256(repr((lesson.id, stage, content)).encode("utf-8")).hexdigest()
 
 
 def _digest(value: JSONValue) -> str:
@@ -281,6 +293,12 @@ class StageEvidence:
                    instance, data["last_first_unaided"], fresh_attempts, fresh_correct, fresh_unaided)
 
 
+def current_unaided(record: StageEvidence | None) -> bool:
+    return bool(record and record.attempts and record.last_correct and not record.pending_help
+                and not record.last_assisted
+                and record.unaided_at and record.unaided_at == record.last_at)
+
+
 class CourseProgress:
     def __init__(self) -> None:
         self.records: dict[str, dict[str, StageEvidence]] = {}
@@ -289,6 +307,7 @@ class CourseProgress:
         self.active: dict[str, dict[str, str]] = {}
         self.diagnostics: dict[str, list[OperationEpisode]] = {}
         self.events: list[AcademyAttempt] = []
+        self.activities: list[AcademyActivity] = []
         self._event_ids: set[str] = set()
 
     @classmethod
@@ -299,7 +318,7 @@ class CourseProgress:
         if not data:
             return profile
         if (not {"lessons", "study", "forms", "active"} <= set(data)
-                or set(data) - {"lessons", "study", "forms", "active", "diagnostics", "events"}
+                or set(data) - {"lessons", "study", "forms", "active", "diagnostics", "events", "activities"}
                 or not isinstance(data["lessons"], dict)
                 or not isinstance(data["study"], dict) or not isinstance(data["forms"], dict)
                 or not isinstance(data["active"], dict)):
@@ -367,6 +386,23 @@ class CourseProgress:
             profile.events.append(event)
             profile._event_ids.add(event.event_id)
             last_attempt[event.form_id] = event.form_attempt
+        raw_activities = data.get("activities", [])
+        if not isinstance(raw_activities, list):
+            raise ValueError("Invalid Academy activity history")
+        activity_ids: set[str] = set()
+        for raw in raw_activities:
+            activity = AcademyActivity.from_data(raw)
+            if activity.lesson_id not in COURSE_IDS or activity.event_id in activity_ids:
+                raise ValueError("Invalid or duplicate Academy activity")
+            if activity.form_id:
+                state = profile.forms.get(activity.form_id)
+                if (state is None or state.lesson_id != activity.lesson_id or state.stage != activity.stage
+                        or state.definition != activity.content_id):
+                    raise ValueError("Academy activity does not match its form")
+            if activity.diagnostic_pattern and activity.diagnostic_pattern != DIAGNOSTIC_PATTERNS.get(activity.lesson_id):
+                raise ValueError("Academy activity diagnostic does not match its objective")
+            profile.activities.append(activity)
+            activity_ids.add(activity.event_id)
         raw_diagnostics = data.get("diagnostics", {})
         if not isinstance(raw_diagnostics, dict):
             raise ValueError("Invalid Academy diagnostics")
@@ -435,6 +471,8 @@ class CourseProgress:
                                      for key, episodes in self.diagnostics.items()}
         if self.events:
             result["events"] = [dict(asdict(event)) for event in self.events]
+        if self.activities:
+            result["activities"] = [dict(asdict(activity)) for activity in self.activities]
         return result
 
     def studied(self, lesson: CourseLesson, now: float | None = None) -> None:
@@ -443,6 +481,26 @@ class CourseProgress:
                                  *(record.last_at for record in self.records.get(lesson.id, {}).values()))):
             raise ValueError("Invalid study timestamp")
         self.study[lesson.id] = now
+
+    def viewed(self, lesson: CourseLesson, stage: str, now: float | None = None) -> None:
+        if stage not in ("discover", "teaching", "worked"):
+            raise ValueError("Invalid instructional stage")
+        now = _time(time.time() if now is None else now)
+        episode = self.operation_episode(lesson)
+        pending = stage == "teaching" and episode is not None and episode.status == "instruction"
+        pattern = episode.pattern if pending and episode is not None else ""
+        previous = episode.teaching_at if pending and episode is not None else 0
+        self.studied(lesson, now)
+        if stage == "teaching":
+            self.operation_instruction_viewed(lesson, now)
+        status = ("unavailable" if pending and episode is not None and episode.status == "unavailable" else
+                  "already_started" if pending and previous else "started" if pending else "none")
+        diagnostic_content = ((diagnostic_text(episode), PATTERN_INSTRUCTION[episode.pattern])
+                              if stage == "teaching" and episode is not None and episode.status == "instruction"
+                              else ())
+        content_id = instruction_fingerprint(lesson, stage, diagnostic_content)
+        self.activities.append(AcademyActivity(1, uuid.uuid4().hex, "academy", "stage_opened",
+                                              lesson.id, stage, "", content_id, now, pattern, status))
 
     def operation_episode(self, lesson: CourseLesson) -> OperationEpisode | None:
         episodes = self.diagnostics.get(lesson.id, [])
@@ -561,7 +619,21 @@ class CourseProgress:
         seen = {state.mathematical_key for state in self.forms.values()
                 if state.family != "fixed" and (state.lesson_id == lesson.id or
                    (related_group and state.lesson_id in ("3.OA.A.3", "3.OA.A.4")))}
-        instance = choose(lesson, stage, seen, rng)
+        independent = self.evidence(lesson, "independent") if stage == "application" else None
+        independent_form = self.forms.get(independent.instance_id) if independent is not None else None
+        if (lesson.id in ("2.NBT.B.5", "2.NBT.B.7") and independent is not None
+                and current_unaided(independent) and independent.last_first_unaided
+                and independent_form is not None and independent_form.family == "binary"
+                and len(independent_form.parameters) == 3 and independent_form.parameters[0] in (0, 1)):
+            operation = 1 - independent_form.parameters[0]
+            available = [p for p in parameter_pool(lesson.id)
+                         if p[0] == operation and mathematical_key("binary", p) not in seen]
+            if not available:
+                name = "addition" if operation == 0 else "subtraction"
+                raise ValueError(f"No unseen {name} operation remains for this application. Use authored practice.")
+            instance = build(lesson, stage, (rng or random.SystemRandom()).choice(available))
+        else:
+            instance = choose(lesson, stage, seen, rng)
         if instance is None:
             if valid and current is not None:
                 return self._resume(lesson, current)
@@ -582,19 +654,29 @@ class CourseProgress:
             raise ValueError("Saved assessment provenance does not match the reviewed generator")
         return instance
 
-    def help_used(self, lesson: CourseLesson, stage: str, instance: Assessment | None = None) -> None:
-        self._instance(lesson, stage, instance).pending_help = True
+    def help_used(self, lesson: CourseLesson, stage: str, instance: Assessment | None = None, *,
+                  kind: str = "support_used", now: float | None = None) -> None:
+        if stage not in TASK_STAGES or kind not in ("hint_requested", "feedback_shown", "support_used"):
+            raise ValueError("Invalid Academy support activity")
+        now = _time(time.time() if now is None else now)
+        if now <= 0:
+            raise ValueError("Invalid Academy support time")
+        state = self._instance(lesson, stage, instance)
+        state.pending_help = True
         record = self._aggregate(lesson, stage)
         record.pending_help = True
         self.records.setdefault(lesson.id, {})[stage] = record
+        self.activities.append(AcademyActivity(1, uuid.uuid4().hex, "academy", kind,
+                                              lesson.id, stage, state.id, state.definition, now, "", "none"))
 
     def retention_due(self, lesson: CourseLesson, now: float | None = None) -> bool:
         now = _time(time.time() if now is None else now)
         episode = self.operation_episode(lesson)
-        if episode is not None and episode.status in ("transfer", "transfer_support", "transfer_unavailable"):
+        if episode is not None and episode.status in OPERATION_UNRESOLVED:
             return False
         independent, application = (self.evidence(lesson, stage) for stage in ("independent", "application"))
-        if not independent or not application or not independent.unaided_at or not application.unaided_at:
+        if (independent is None or application is None
+                or not current_unaided(independent) or not current_unaided(application)):
             return False
         baseline = max(self.study.get(lesson.id, 0), independent.unaided_at, application.unaided_at,
                        *(record.last_at for stage in TASK_STAGES

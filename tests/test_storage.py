@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from learning import LearnerProfile, skill_key
+from learning import LearnerProfile, replay_story_activities, skill_key
 from expeditions import ExpeditionProgress
 from course_progress import CourseProgress
 from curriculum.course import Response, load_course
@@ -14,7 +14,7 @@ from curriculum.assessments import build, parameter_pool
 from curriculum.quality import witness
 from diagnostics import ARRAY_SKILL, DiagnosticEpisode
 from learner_intelligence import LearnerIntelligence
-from learning_events import replay_academy_events
+from learning_events import replay_academy_activities, replay_academy_events
 from storage import SCHEMA_VERSION, SaveError, SaveStore, SaveVersionError, new_save
 from test_learning import GENERIC, observe
 
@@ -63,12 +63,120 @@ class SaveStoreTests(unittest.TestCase):
 
         old = deepcopy(data)
         old["schema_version"] = 12
-        del old["learning"][GENERIC]["history"]
+        del old["learning"][GENERIC]["history"], old["learning"][GENERIC]["events"]
         self.path.write_text(json.dumps(old), encoding="utf-8")
         migrated = SaveStore(self.path).load()
         legacy = LearnerProfile.from_data(migrated["learning"]).progress(GENERIC)
         self.assertEqual(legacy.history, [])
         self.assertEqual(legacy.evaluate_evidence().unretained_questions, 6)
+
+    def test_story_attempt_events_preserve_retry_assistance_and_migrate_legacy(self):
+        profile = LearnerProfile()
+        observe(profile, correct=False, now=1000)
+        progress = profile.progress(GENERIC)
+        evidence = progress.recent[-1]
+        profile.record(GENERIC, evidence.question_id, timestamp=1005, prompt=evidence.prompt,
+                       solution=evidence.solution, explanation=evidence.explanation,
+                       difficulty=evidence.difficulty, representation=evidence.representation,
+                       structure=evidence.structure, fingerprint=evidence.fingerprint,
+                       mathematical_key=evidence.mathematical_key, assisted=True, retention=False,
+                       answer=evidence.solution, correct=True, seconds=3, finished=True)
+        self.assertEqual([(event.attempt, event.timestamp, event.assisted) for event in progress.events],
+                         [(1, 1000, False), (2, 1005, True)])
+        data = new_save()
+        data["learning"] = profile.to_data()
+        self.store.write(data)
+        restored = LearnerProfile.from_data(SaveStore(self.path).load()["learning"])
+        self.assertEqual(restored.progress(GENERIC).events, progress.events)
+
+        old = deepcopy(data)
+        old["schema_version"] = 15
+        del old["learning"][GENERIC]["events"]
+        self.path.write_text(json.dumps(old), encoding="utf-8")
+        legacy = LearnerProfile.from_data(SaveStore(self.path).load()["learning"])
+        self.assertEqual(legacy.progress(GENERIC).events, [])
+        self.assertEqual(len(legacy.progress(GENERIC).recent[-1].responses), 2)
+
+    def test_invalid_or_duplicate_story_events_block_save_loading(self):
+        profile = LearnerProfile()
+        observe(profile, now=1000)
+        original = dict(new_save(), learning=profile.to_data())
+        for field, value in (("version", 2), ("event_id", "0" * 64), ("attempt", 2),
+                             ("source", "academy"), ("correct", False),
+                             ("timestamp", float("nan")), ("representation", "altered")):
+            with self.subTest(field=field):
+                data = deepcopy(original)
+                data["learning"][GENERIC]["events"][0][field] = value
+                self.path.write_text(json.dumps(data), encoding="utf-8")
+                with self.assertRaises(SaveError):
+                    SaveStore(self.path).load()
+        data = deepcopy(original)
+        data["learning"][GENERIC]["events"].append(deepcopy(data["learning"][GENERIC]["events"][0]))
+        data["learning"][GENERIC]["attempts"] += 1
+        self.path.write_text(json.dumps(data), encoding="utf-8")
+        with self.assertRaises(SaveError):
+            SaveStore(self.path).load()
+
+    def test_story_events_and_aggregates_remain_atomic_on_failed_save(self):
+        initial = self.store.load()
+        self.store.write(initial)
+        profile = LearnerProfile()
+        observe(profile, now=1000)
+        updated = dict(initial, learning=profile.to_data())
+        real_replace = os.replace
+
+        def fail_primary(source, target):
+            if Path(target) == self.path:
+                raise PermissionError("test: primary file is locked")
+            real_replace(source, target)
+
+        with patch("storage.os.replace", side_effect=fail_primary):
+            with self.assertRaises(SaveError):
+                self.store.write(updated)
+        self.assertEqual(SaveStore(self.path).load()["learning"], {})
+        self.store.write(updated)
+        restored = LearnerProfile.from_data(SaveStore(self.path).load()["learning"])
+        self.assertEqual((restored.progress(GENERIC).questions, len(restored.progress(GENERIC).events)), (1, 1))
+
+    def test_story_help_before_answer_survives_restart_without_inventing_an_attempt(self):
+        profile = LearnerProfile()
+        profile.record_activity(GENERIC, "pending-question", timestamp=1000, kind="hint_requested",
+                                representation="pictures", mathematical_key="")
+        data = dict(new_save(), learning=profile.to_data())
+        self.store.write(data)
+        restored = LearnerProfile.from_data(SaveStore(self.path).load()["learning"])
+        progress = restored.progress(GENERIC)
+        self.assertEqual((progress.questions, progress.attempts, len(progress.events)), (0, 0, 0))
+        self.assertEqual((progress.activities[0].kind, progress.activities[0].question_id),
+                         ("hint_requested", "pending-question"))
+        self.assertEqual(replay_story_activities(progress.activities).requested_hints, 1)
+        with self.assertRaisesRegex(ValueError, "Duplicate"):
+            replay_story_activities(progress.activities + progress.activities)
+        old = deepcopy(data)
+        old["schema_version"] = 16
+        del old["learning"][GENERIC]["activities"]
+        self.path.write_text(json.dumps(old), encoding="utf-8")
+        self.assertEqual(LearnerProfile.from_data(SaveStore(self.path).load()["learning"])
+                         .progress(GENERIC).activities, [])
+
+    def test_invalid_or_duplicate_story_activities_block_loading(self):
+        profile = LearnerProfile()
+        profile.record_activity(GENERIC, "pending-question", timestamp=1000, kind="tool_opened",
+                                representation="pictures", mathematical_key="")
+        original = dict(new_save(), learning=profile.to_data())
+        for field, value in (("version", 2), ("event_id", "x" * 32), ("source", "academy"),
+                             ("kind", "other"), ("timestamp", float("nan")), ("question_id", "")):
+            with self.subTest(field=field):
+                data = deepcopy(original)
+                data["learning"][GENERIC]["activities"][0][field] = value
+                self.path.write_text(json.dumps(data), encoding="utf-8")
+                with self.assertRaises(SaveError):
+                    SaveStore(self.path).load()
+        data = deepcopy(original)
+        data["learning"][GENERIC]["activities"].append(deepcopy(data["learning"][GENERIC]["activities"][0]))
+        self.path.write_text(json.dumps(data), encoding="utf-8")
+        with self.assertRaises(SaveError):
+            SaveStore(self.path).load()
 
     def test_academy_events_replay_and_duplicate_attempt_is_rejected(self):
         lesson = next(item for item in load_course() if item.id == "3.OA.A.1")
@@ -98,6 +206,54 @@ class SaveStoreTests(unittest.TestCase):
                           counts.fresh_unaided), (2, 1, 0, 1, 0))
         with self.assertRaisesRegex(ValueError, "Duplicate"):
             replay_academy_events(restored.events + restored.events[:1])
+
+    def test_academy_activities_survive_restart_and_legacy_help_is_not_invented(self):
+        lesson = next(item for item in load_course() if item.id == "3.OA.A.1")
+        course = CourseProgress()
+        course.viewed(lesson, "teaching", now=1000)
+        form = course.offer(lesson, "independent", now=1001)
+        course.help_used(lesson, "independent", form, kind="hint_requested", now=1002)
+        data = dict(new_save(), course=course.to_data())
+        self.store.write(data)
+        restored = CourseProgress.from_data(SaveStore(self.path).load()["course"])
+        self.assertEqual(restored.activities, course.activities)
+        summaries = replay_academy_activities(restored.activities)
+        self.assertEqual(summaries[(lesson.id, "teaching")].stage_openings, 1)
+        self.assertEqual(summaries[(lesson.id, "independent")].requested_hints, 1)
+        with self.assertRaisesRegex(ValueError, "Duplicate"):
+            replay_academy_activities(restored.activities + restored.activities[:1])
+        self.assertTrue(restored.evidence(lesson, "independent").pending_help)
+        self.assertEqual(restored.evidence(lesson, "independent").attempts, 0)
+        self.assertEqual(restored.events, [])
+
+        old = deepcopy(data)
+        old["schema_version"] = 16
+        del old["course"]["activities"]
+        self.path.write_text(json.dumps(old), encoding="utf-8")
+        legacy = CourseProgress.from_data(SaveStore(self.path).load()["course"])
+        self.assertEqual(legacy.activities, [])
+        self.assertTrue(legacy.evidence(lesson, "independent").pending_help)
+
+    def test_corrupt_or_duplicate_academy_activities_block_loading(self):
+        lesson = next(item for item in load_course() if item.id == "3.OA.A.1")
+        course = CourseProgress()
+        form = course.offer(lesson, "independent", now=1000)
+        course.help_used(lesson, "independent", form, kind="hint_requested", now=1001)
+        original = dict(new_save(), course=course.to_data())
+        for field, value in (("version", 2), ("event_id", "x" * 32), ("kind", "other"),
+                             ("source", "story"), ("timestamp", float("nan")),
+                             ("stage", "teaching"), ("content_id", "0" * 64), ("form_id", "0" * 64)):
+            with self.subTest(field=field):
+                data = deepcopy(original)
+                data["course"]["activities"][0][field] = value
+                self.path.write_text(json.dumps(data), encoding="utf-8")
+                with self.assertRaises(SaveError):
+                    SaveStore(self.path).load()
+        data = deepcopy(original)
+        data["course"]["activities"].append(deepcopy(data["course"]["activities"][0]))
+        self.path.write_text(json.dumps(data), encoding="utf-8")
+        with self.assertRaises(SaveError):
+            SaveStore(self.path).load()
 
     def test_legacy_academy_aggregate_has_no_invented_events(self):
         lesson = next(item for item in load_course() if item.id == "3.OA.A.1")
@@ -218,7 +374,7 @@ class SaveStoreTests(unittest.TestCase):
         profile = LearnerProfile()
         observe(profile, key)
         old_learning = profile.to_data()
-        del old_learning[key]["recent"][0]["mathematical_key"]
+        del old_learning[key]["recent"][0]["mathematical_key"], old_learning[key]["events"]
         legacy = dict(new_save(), schema_version=7, learning=old_learning)
         self.path.write_text(json.dumps(legacy), encoding="utf-8")
         migrated = self.store.load()
@@ -232,7 +388,7 @@ class SaveStoreTests(unittest.TestCase):
         profile = LearnerProfile()
         observe(profile)
         old = profile.to_data()
-        del old[GENERIC]["diagnostics"]
+        del old[GENERIC]["diagnostics"], old[GENERIC]["events"]
         self.path.write_text(json.dumps(dict(new_save(), schema_version=8, learning=old)), encoding="utf-8")
         migrated = self.store.load()
         self.assertEqual(migrated["schema_version"], SCHEMA_VERSION)
