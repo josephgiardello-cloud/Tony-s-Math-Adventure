@@ -16,7 +16,7 @@ from curriculum.assessments import Assessment, PARAMETER_STAGES, binding_for
 from curriculum.extension_scope import ALGEBRA_I
 from diagnostics import OPERATION_STATUS_TEXT, PATTERN_INSTRUCTION, diagnostic_text, transfer_summary
 from interaction_ui import Point, ToolText
-from representations import CartesianGraph, GridConstruction, NumberAxis, PixelRect, clock_hands, clock_point, number_axis_labels
+from representations import CartesianGraph, GridConstruction, GridTransform, NumberAxis, PixelRect, clock_hands, clock_point, number_axis_labels
 from text_layout import wrap_text
 
 
@@ -120,6 +120,8 @@ class CourseTool(ToolText):
         if task.bounds:
             self.cursor = (max(task.bounds[0], min(0, task.bounds[1])),
                            max(task.bounds[2], min(0, task.bounds[3])))
+        elif task.kind == "tiles":
+            self.cursor = (0, 0)
         self.line_cursor = Fraction(task.minimum)
         self.bar, self.color = 0, 1
 
@@ -378,10 +380,19 @@ class CourseTool(ToolText):
     def grid_representation(self, task: Task) -> GridConstruction:
         return GridConstruction(task.columns, task.rows, self.response.cells)
 
-    def tile_rect(self, task: Task) -> tuple[pygame.Rect, int]:
+    def tile_transform(self, task: Task) -> GridTransform:
         task = self.board_task or task
         area = self._pixel_rect(self.work_area())
-        grid = self.grid_representation(task).transform(area)
+        if task.fraction_area_model:
+            side = min(area.width, area.height)
+            center_x, center_y = area.center
+            return GridTransform.from_cell_size((center_x - side // 2, center_y - side // 2),
+                                                task.columns, task.rows,
+                                                Fraction(side, task.columns), Fraction(side, task.rows))
+        return self.grid_representation(task).transform(area)
+
+    def tile_rect(self, task: Task) -> tuple[pygame.Rect, int]:
+        grid = self.tile_transform(task)
         bounds = grid.bounds
         return pygame.Rect(bounds.x, bounds.y, bounds.width, bounds.height), int(grid.cell_width)
 
@@ -397,9 +408,19 @@ class CourseTool(ToolText):
     def bar_rect(self) -> pygame.Rect:
         return self.work_area().inflate(-70, -50)
 
+    def paint_tile(self, task: Task, cell: tuple[int, int], color: int) -> None:
+        x, y = cell
+        width = task.columns // task.strip_partitions[y] if task.strip_partitions else 1
+        start = x // width * width
+        construction = self.grid_representation(task)
+        for column in range(start, start + width):
+            if color:
+                construction.place((column, y), color)
+            else:
+                construction.clear((column, y))
+
     def paint(self, task: Task, pos: Point) -> None:
         task = self.board_task or task
-        construction = self.grid_representation(task)
         if task.layout == "circle":
             cell = None
             for index, (center, radius) in enumerate(self.circles(task)):
@@ -410,18 +431,12 @@ class CourseTool(ToolText):
             if cell is None:
                 return
         else:
-            rect, _ = self.tile_rect(task)
-            if not rect.collidepoint(pos):
-                return
-            cell = construction.transform(self._pixel_rect(rect)).cell_at(pos)
+            cell = self.tile_transform(task).cell_at(pos)
             if cell is None:
                 return
         if cell == self.last_cell:
             return
-        if self.color == 0:
-            construction.clear(cell)
-        else:
-            construction.place(cell, self.color)
+        self.paint_tile(task, cell, self.color)
         self.last_cell = cell
 
     def set_bar(self, task: Task, pos: Point) -> None:
@@ -594,15 +609,14 @@ class CourseTool(ToolText):
             self.bar = (self.bar + dx) % len(task.labels)
             self.response.heights[self.bar] = max(0, min(task.maximum, self.response.heights[self.bar] + dy))
         elif task.kind == "tiles":
-            self.cursor = (max(0, min(task.columns - 1, self.cursor[0] + dx)),
-                           max(0, min(task.rows - 1, self.cursor[1] - dy)))
+            y = max(0, min(task.rows - 1, self.cursor[1] - dy))
+            width = task.columns // task.strip_partitions[y] if task.strip_partitions else 1
+            x = max(0, min(task.columns // width - 1, self.cursor[0] // width + dx)) * width
+            self.cursor = (x, y)
             if enter:
-                if self.color:
-                    self.response.cells[self.cursor] = self.color
-                else:
-                    self.response.cells.pop(self.cursor, None)
+                self.paint_tile(task, self.cursor, self.color)
             elif key in (pygame.K_BACKSPACE, pygame.K_DELETE):
-                self.response.cells.pop(self.cursor, None)
+                self.paint_tile(task, self.cursor, 0)
             elif key == pygame.K_TAB:
                 self.color = (self.color + 1) % (len(task.counts) + 1)
         elif task.kind in ("order", "select"):
@@ -919,7 +933,7 @@ class CourseTool(ToolText):
                 return
             rect, _ = self.tile_rect(task)
             construction = self.grid_representation(task)
-            grid = construction.transform(self._pixel_rect(rect))
+            grid = self.tile_transform(task)
             for y in range(task.rows):
                 for x in range(task.columns):
                     color = construction.color_at((x, y))
@@ -927,9 +941,24 @@ class CourseTool(ToolText):
                     square = pygame.Rect(square_bounds.x, square_bounds.y,
                                          square_bounds.width, square_bounds.height)
                     pygame.draw.rect(surface, COLORS[color - 1] if color else (245, 247, 252), square)
-                    pygame.draw.rect(surface, (145, 153, 183), square, 2)
-                    if (x, y) == self.cursor:
-                        pygame.draw.rect(surface, INK, square.inflate(-6, -6), 3)
+                    if not task.strip_partitions:
+                        pygame.draw.rect(surface, (145, 153, 183), square, 2)
+                        if (x, y) == self.cursor:
+                            pygame.draw.rect(surface, INK, square.inflate(-6, -6), 3)
+            if task.strip_partitions:
+                for y, parts in enumerate(task.strip_partitions):
+                    width = task.columns // parts
+                    for part in range(parts):
+                        first = grid.cell_rect((part * width, y))
+                        last = grid.cell_rect(((part + 1) * width - 1, y))
+                        piece = pygame.Rect(first.x, first.y, last.right - first.x, first.height)
+                        pygame.draw.rect(surface, (145, 153, 183), piece, 2)
+                        if self.cursor[1] == y and part == self.cursor[0] // width:
+                            pygame.draw.rect(surface, INK, piece.inflate(-6, -6), 3)
+                    self.label(surface, "AB"[y], (rect.x - 42, rect.y + y * rect.h // 2, 38, rect.h // 2), 28)
+            if task.fraction_area_model:
+                self.label(surface, "1 unit", (rect.x, rect.y - 30, rect.w, 28), 23)
+                self.label(surface, "1 unit", (rect.x - 95, rect.y + rect.h // 2 - 15, 90, 30), 23)
         elif task.kind == "plot":
             graph = self.graph_transform(task)
             rect = pygame.Rect(graph.plot.x, graph.plot.y, graph.plot.width, graph.plot.height)
@@ -1037,6 +1066,8 @@ class CourseTool(ToolText):
             "box_plot": "Choose Min, Q1, Median, Q3, or Max below; click or drag on the line. Up/Down selects a marker; Left/Right moves it.",
             "dot_plot": "Click the axis to add an observation, even at a repeated value. Drag dots to move them. Arrows move; Enter adds; Backspace removes.",
         }
+        if task.kind == "tiles" and task.strip_partitions:
+            instructions["tiles"] = "Paint each whole part from the left. Arrows move between parts; Enter paints; Tab changes color to erase."
         if task.kind == "entry" and "dollars" in task.answer_formats:
             instructions["entry"] = "Type dollars with two digits after the decimal, like 1.05. Tab selects the next box."
         elif task.kind == "entry" and "numeral" in task.answer_formats:

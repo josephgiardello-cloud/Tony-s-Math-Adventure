@@ -347,18 +347,36 @@ def response_controls(ws: CourseWorkspace) -> str:
             output += input_field("rows","Number of wholes" if circle else "Number of rows",r.rows,"number",'min="1" max="10"')+button("Set grid size and clear paint","course_partition")
         if circle:
             output += '<p>Each table row is one circle whole; each column is one equal sector. The preview updates without grading.</p>'+circle_preview(ws)
-        output += '<p>Choose a named pattern for each cell. Pattern numbers do not depend on seeing colors. The table scrolls horizontally only when necessary.</p>'
-        output += '<div class="spatial" role="region" aria-label="Tile construction" tabindex="0"><table><caption>Your tile grid</caption><thead><tr><th scope="col">Row</th>'
-        output += "".join(f'<th scope="col">Column {x+1}</th>' for x in range(r.columns))+'</tr></thead><tbody>'
         names = ("Empty","Blue / pattern 1","Gold / pattern 2","Green / pattern 3")
-        for y in range(r.rows):
-            output += f'<tr><th scope="row">{y+1}</th>'
-            for x in range(r.columns):
-                name = f"cell{x}_{y}"
-                output += f'<td><label class="sr-only" for="{name}">Row {y+1}, column {x+1}</label><select id="{name}" name="{name}">'
-                output += "".join(f'<option value="{c}"'+(" selected" if r.cells.get((x,y),0)==c else "")+f'>{names[c]}</option>' for c in range(len(t.counts)+1))
-                output += '</select></td>'
-            output += '</tr>'
+        if t.strip_partitions:
+            output += ('<p>Each row is one same-sized whole. Choose a pattern for each entire equal part, '
+                       'starting at the left. Update the construction without grading to refresh the preview.</p>')
+            output += fraction_strip_preview(ws)
+            output += '<div class="spatial" role="region" aria-label="Fraction strip construction" tabindex="0"><table><caption>Two same-sized fraction strips</caption><tbody>'
+            for y, parts in enumerate(t.strip_partitions):
+                width = t.columns // parts
+                output += f'<tr><th scope="row">Strip {"AB"[y]}: {parts} equal parts</th>'
+                for part in range(parts):
+                    x = part * width
+                    name = f"cell{x}_{y}"
+                    output += f'<td colspan="{width}"><label class="sr-only" for="{name}">Strip {"AB"[y]}, part {part+1} of {parts}</label><select id="{name}" name="{name}">'
+                    output += "".join(f'<option value="{c}"'+(" selected" if r.cells.get((x,y),0)==c else "")+f'>{names[c]}</option>' for c in range(len(t.counts)+1))
+                    output += '</select></td>'
+                output += '</tr>'
+        else:
+            output += '<p>Choose a named pattern for each cell. Pattern numbers do not depend on seeing colors. The table scrolls horizontally only when necessary.</p>'
+            if t.fraction_area_model:
+                output += '<p>The preview is a square whole. Update the construction without grading to refresh it.</p>'+fraction_area_preview(ws)
+            output += '<div class="spatial" role="region" aria-label="Tile construction" tabindex="0"><table><caption>Your tile grid</caption><thead><tr><th scope="col">Row</th>'
+            output += "".join(f'<th scope="col">Column {x+1}</th>' for x in range(r.columns))+'</tr></thead><tbody>'
+            for y in range(r.rows):
+                output += f'<tr><th scope="row">{y+1}</th>'
+                for x in range(r.columns):
+                    name = f"cell{x}_{y}"
+                    output += f'<td><label class="sr-only" for="{name}">Row {y+1}, column {x+1}</label><select id="{name}" name="{name}">'
+                    output += "".join(f'<option value="{c}"'+(" selected" if r.cells.get((x,y),0)==c else "")+f'>{names[c]}</option>' for c in range(len(t.counts)+1))
+                    output += '</select></td>'
+                output += '</tr>'
         output += '</tbody></table></div>'
     elif t.kind == "plot":
         output += f'<p>Coordinate grid: x from {t.bounds[0]} to {t.bounds[1]}; y from {t.bounds[2]} to {t.bounds[3]}. '
@@ -402,6 +420,38 @@ def response_controls(ws: CourseWorkspace) -> str:
     else:
         raise ValueError(f"No accessible controls for {t.kind}")
     return output+'</fieldset>'
+
+
+def fraction_area_preview(ws: CourseWorkspace) -> str:
+    task, response = ws.task, ws.response
+    out = ('<svg class="graph" aria-hidden="true" focusable="false" viewBox="0 0 420 420">'
+           '<defs><pattern id="paint1" width="8" height="8" patternUnits="userSpaceOnUse">'
+           '<path class="gridline" d="M 0 8 L 8 0"/></pattern>'
+           '<pattern id="paint2" width="8" height="8" patternUnits="userSpaceOnUse">'
+           '<path class="gridline" d="M 0 4 H 8"/></pattern>'
+           '<pattern id="paint3" width="8" height="8" patternUnits="userSpaceOnUse">'
+           '<path class="gridline" d="M 0 4 H 8 M 4 0 V 8"/></pattern></defs>')
+    for y in range(task.rows):
+        for x in range(task.columns):
+            color = response.cells.get((x, y), 0)
+            out += (f'<rect class="sector pattern{color}" x="{10 + 400*x/task.columns}" '
+                    f'y="{10 + 400*y/task.rows}" width="{400/task.columns}" height="{400/task.rows}"/>')
+    return out + '</svg>'
+
+
+def fraction_strip_preview(ws: CourseWorkspace) -> str:
+    task, response = ws.task, ws.response
+    out = ('<svg class="graph" aria-hidden="true" focusable="false" viewBox="0 0 640 160">'
+           '<defs><pattern id="paint1" width="8" height="8" patternUnits="userSpaceOnUse">'
+           '<path class="gridline" d="M 0 8 L 8 0"/></pattern></defs>')
+    for y, parts in enumerate(task.strip_partitions):
+        width = 600 / parts
+        out += f'<text x="2" y="{45 + y*70}">{"AB"[y]}</text>'
+        for part in range(parts):
+            color = response.cells.get((part * task.columns // parts, y), 0)
+            out += (f'<rect class="sector pattern{color}" x="{30 + part*width}" y="{20 + y*70}" '
+                    f'width="{width}" height="50"/>')
+    return out + '</svg>'
 
 
 def circle_preview(ws: CourseWorkspace) -> str:

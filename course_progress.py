@@ -45,6 +45,8 @@ def task_fingerprint(lesson: CourseLesson, stage: str) -> str:
     signature = repr(task)
     if task.answer_denominators:
         signature += repr(task.answer_denominators)
+    if task.answer_fraction_denominators:
+        signature += repr(("answer_fraction_denominators", task.answer_fraction_denominators))
     if task.answer_formats:
         signature += repr(("answer_formats", task.answer_formats))
     if task.answer_multiples:
@@ -69,6 +71,12 @@ def task_fingerprint(lesson: CourseLesson, stage: str) -> str:
         signature += repr(("vertical_split", task.vertical_split))
     if task.blue_tens_rows:
         signature += repr(("blue_tens_rows", task.blue_tens_rows))
+    if task.strip_partitions:
+        signature += repr(("strip_partitions", task.strip_partitions))
+    if task.fraction_area_model:
+        signature += repr(("fraction_area_model", task.fraction_area_model))
+    if task.partition_choices:
+        signature += repr(("partition_choices", task.partition_choices))
     return hashlib.sha256(signature.encode("utf-8")).hexdigest()
 
 

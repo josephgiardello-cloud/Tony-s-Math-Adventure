@@ -8,6 +8,7 @@ from __future__ import annotations
 import argparse
 import ast
 from dataclasses import dataclass
+from fractions import Fraction
 import json
 from pathlib import Path
 from typing import Iterable, TypeGuard
@@ -195,6 +196,19 @@ def render_report(entries: tuple[AuditEntry, ...]) -> str:
         "are saved separately from repeats, with exact independent answer checks in `curriculum.quality`. "
         "This does not establish full standards coverage, instructional quality or learning outcomes. "
         "Authored examples remain accessible; the per-leaf notes distinguish their limits from fresh scope.",
+        "The Grade 3 and 4 equivalent-fractions pilots include independent construction of a specified "
+        "amount on two same-sized strips with fixed partitions and left-aligned painting, an application task "
+        "orders supplied explanation steps, and retention asks "
+        "the learner to write a fraction with a different supported denominator. It does not assess "
+        "choosing a strip partition or unrestricted explanations. "
+        "The five Grade 3 parameter forms cover only three source amounts; the 20 Grade 4 forms "
+        "cover ten. Forms with the same source amount share exposure across stages.",
+        "A separate Grade 3 fraction-location pilot asks learners to choose 2, 3, 4, 6 or 8 equal "
+        "number-line intervals per whole and place an exact point. More than one supported partition "
+        "can be correct; this does not assess drawing intervals or explaining the choice.",
+        "The Grade 5 fractional-area pilot adds independent construction of two overlapping proper-fraction "
+        "bands on a prepartitioned square whole. Application and retention still ask about described square "
+        "tiles; the pilot does not assess creating partitions or unrestricted explanations.",
         "",
         "A complete claim additionally requires accurate content across the required range, a discover/"
         "demonstrate/guided/independent/application/retention sequence, appropriate response modes, "
@@ -339,8 +353,13 @@ def render_report(entries: tuple[AuditEntry, ...]) -> str:
             academy = f"{modes}. {lesson.support_note}"
             binding = binding_for(lesson)
             if binding is not None:
+                scope_count = (f"{len(parameter_pool(lesson.id))} per-lesson parameter forms; "
+                               f"{len({Fraction(n, d) for n, d, _ in parameter_pool(lesson.id)})} "
+                               "distinct source amounts share exposure across stages."
+                               if binding.family in ("equivalent", "equivalent_grade3") else
+                               f"{len(parameter_pool(lesson.id))} per-lesson mathematical forms shared across three stages.")
                 academy = (f"Authored: {academy} Fresh pilot: {SCOPES[binding.family]}; "
-                           f"{len(parameter_pool(lesson.id))} per-lesson mathematical forms shared across three stages.")
+                           f"{scope_count}")
             lines.append(f"| [{entry.id}]({source}) | {_cell(entry.expectation)} | "
                          f"{_cell(practice)} | {_cell(entry.gap)} | {_cell(academy)} | {references} |")
         lines.append("")

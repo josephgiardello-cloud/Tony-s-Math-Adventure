@@ -13,7 +13,17 @@ from .course import CourseLesson, TASK_STAGES, Task
 
 PARAMETER_STAGES = ("independent", "application", "retention")
 REVISION = 1
-FAMILY_STAGE_REVISIONS = {("kindergarten_story", "application"): 2}
+FAMILY_STAGE_REVISIONS = {
+    ("kindergarten_story", "application"): 2,
+    ("fraction_location", "independent"): 2,
+    ("fraction_area", "independent"): 2,
+    ("equivalent", "independent"): 3,
+    ("equivalent_grade3", "independent"): 3,
+    ("equivalent", "application"): 2,
+    ("equivalent_grade3", "application"): 2,
+    ("equivalent", "retention"): 2,
+    ("equivalent_grade3", "retention"): 2,
+}
 Parameters = tuple[int, ...]
 
 
@@ -82,6 +92,9 @@ BINDINGS = {
     "3.NF.A.1": Binding("fraction_model", "f8351ca5550139a64a65e29ee1f803daf2e3d0a41c7a8fbdbb631abdc2840f53", ((3,8),(1,8),(3,4),(1,6),(5,8),(2,3))),
     "3.NF.A.2b": Binding("fraction_location", "ca7511a64fb49df47ecb92c3daa1e2e6fe452f694e404d23c6f3a338470837e2",
                          ((3,4),(1,1),(5,4),(4,6),(7,6),(7,8),(3,8),(1,8))),
+    "3.NF.A.3b": Binding("equivalent_grade3", "97a4a76f9bb4cf5a8ad5ec45cc10b4aefc7ca36dcaa62fc922394195e5942969",
+                         ((2,3,6),(1,2,4),(1,3,6),(3,4,8),(2,4,2),
+                          (3,6,2),(1,2,6),(2,6,3))),
     "3.NF.A.3c": Binding("whole_fraction", "0e622e6a57e14fd07f91c413b168ddd0c43e0a4eadc71f423793bc500023ea53",
                           ((3,3),(2,4),(3,4),(3,6))),
     "3.NF.A.3d": Binding("fraction_compare", "401914a8ae3a3df1f710920b3dcb303af0130b43d381fb011b875324da6284d5", ((2,6,5,6),(1,4,1,8),(2,8,5,8),(2,3,2,8),(3,4,3,8),(3,6,4,6))),
@@ -140,12 +153,13 @@ SCOPES = {
     "group_story": "equal-group arrays and one-step multiplication, sharing and grouping stories within 100",
     "group_unknown": "unknown factors, products, dividends, divisors and quotients in nonzero whole-number facts within 100",
     "fraction_model": "constructing proper fractions with equal-part strips",
-    "fraction_location": "locating fractional distances up to two wholes on a number line with preset equal intervals",
+    "fraction_location": "locating fractional distances up to two wholes, with a choice of Grade 3 partitions in independent practice",
     "whole_fraction": "whole numbers expressed and located using fractional units",
     "fraction_compare": "proper fractions of the same whole; grade 3 uses unequal shared-numerator or shared-denominator pairs, grade 4 uses different numerators and denominators up to 12 with a supported common unit or half benchmark",
-    "fraction_area": "proper fractional rectangle sides tiled with square units, counting tiles and calculating area",
+    "fraction_area": "constructing overlapping proper-fraction bands, and counting square tiles and calculating fractional area",
     "area": "area of a single rectangle", "rectangle": "rectangle area and perimeter",
-    "equivalent": "equivalent fractions with supported denominators",
+    "equivalent": "constructing equivalent proper-fraction strips, ordering a bounded explanation and writing equivalent fractions with chosen supported denominators",
+    "equivalent_grade3": "constructing strips, ordering a bounded explanation and writing equivalent proper fractions and wholes with chosen supported denominators",
     "fraction_add": "fraction addition and nonnegative subtraction",
     "decimal": "decimal addition and subtraction to hundredths",
     "fraction_times": "a fraction multiplied by a whole number",
@@ -167,6 +181,10 @@ def source_fingerprint(lesson: CourseLesson) -> str:
                         for stage in TASK_STAGES if lesson.task(stage).answer_denominators)
     if constraints:
         signature += repr(constraints)
+    fraction_denominators = tuple((stage, lesson.task(stage).answer_fraction_denominators)
+                                  for stage in TASK_STAGES if lesson.task(stage).answer_fraction_denominators)
+    if fraction_denominators:
+        signature += repr(("answer_fraction_denominators", fraction_denominators))
     formats = tuple((stage, lesson.task(stage).answer_formats)
                     for stage in TASK_STAGES if lesson.task(stage).answer_formats)
     if formats:
@@ -208,6 +226,18 @@ def source_fingerprint(lesson: CourseLesson) -> str:
     tens_rows = tuple(stage for stage in TASK_STAGES if lesson.task(stage).blue_tens_rows)
     if tens_rows:
         signature += repr(("blue_tens_rows", tens_rows))
+    strip_partitions = tuple((stage, lesson.task(stage).strip_partitions)
+                             for stage in TASK_STAGES if lesson.task(stage).strip_partitions)
+    if strip_partitions:
+        signature += repr(("strip_partitions", strip_partitions))
+    fraction_area_models = tuple((stage, lesson.task(stage).fraction_area_model)
+                                 for stage in TASK_STAGES if lesson.task(stage).fraction_area_model)
+    if fraction_area_models:
+        signature += repr(("fraction_area_model", fraction_area_models))
+    partition_choices = tuple((stage, lesson.task(stage).partition_choices)
+                              for stage in TASK_STAGES if lesson.task(stage).partition_choices)
+    if partition_choices:
+        signature += repr(("partition_choices", partition_choices))
     return hashlib.sha256(signature.encode()).hexdigest()
 
 
@@ -238,6 +268,9 @@ def mathematical_key(family: str, values: Parameters) -> str:
         canonical = tuple(sorted(values))
     elif family == "fraction_location":
         canonical = (Fraction(*values),)
+    elif family == "equivalent_grade3":
+        n, d, target = values
+        canonical = (Fraction(n, d), target)
     elif family == "decimal_place":
         whole, numerator, denominator = values
         canonical = (Fraction(whole) + Fraction(numerator, denominator),)
@@ -425,7 +458,11 @@ def _raw_parameters(key: str) -> tuple[Parameters, ...]:
     if family == "fraction_area":
         return tuple((a, b, c, d) for b in range(2, 7) for a in range(1, b)
                      for d in range(2, 7) for c in range(1, d) if math.lcm(b, d) <= 12)
-    if family == "equivalent":
+    if family in ("equivalent", "equivalent_grade3"):
+        if family == "equivalent_grade3":
+            denominators = (2, 3, 4, 6, 8)
+            return tuple((n, d, target) for d in denominators for n in range(1, d + 1)
+                         for target in denominators if target > d and target % d == 0)
         return tuple((n, d, target) for d in denominators for n in range(1, d)
                      for target in denominators if target > d and target % d == 0)
     if family in ("fraction_add", "fraction_divide"):
@@ -1138,6 +1175,19 @@ def _render(family: str, p: Parameters, stage: str, grade: int) -> Task:
                                "labels": ["Comparison"], "answers": [symbol]})
     if family == "fraction_area":
         a, b, c, d = p
+        if stage == "independent":
+            return Task.from_data({
+                "kind": "tiles",
+                "prompt": (f"Tony is building a signal on a square whole. Use the {b} columns and {d} rows "
+                           f"to show {a}/{b} of the width from the left and {c}/{d} of the height from the top. "
+                           "Paint the width-only region blue, the height-only region gold, and their overlap green. "
+                           "Leave the rest empty."),
+                "hint": "The green overlap belongs to both bands. Compare each cell with the chosen width and height.",
+                "explanation": (f"The overlap has {a*c} of the {b*d} equal parts of the whole, "
+                                f"so {a}/{b} times {c}/{d} is {a*c}/{b*d}."),
+                "columns": b, "rows": d,
+                "counts": [a*(d-c), c*(b-a), a*c], "fraction_area_model": [a, c],
+            })
         denominator = math.lcm(b, d)
         columns, rows = a * (denominator // b), c * (denominator // d)
         count = columns * rows
@@ -1163,7 +1213,17 @@ def _render(family: str, p: Parameters, stage: str, grade: int) -> Task:
     if family == "fraction_location":
         numerator, denominator = p
         if stage == "independent":
-            prompt = f"Mark {numerator}/{denominator} on the number line."
+            return Task.from_data({
+                "kind": "number_line",
+                "prompt": (f"Choose 2, 3, 4, 6, or 8 equal parts per whole so a tick can show "
+                           f"{numerator}/{denominator}. Mark that point on the number line."),
+                "hint": "Choose equal parts that can locate the amount exactly, then count from 0.",
+                "explanation": (f"{denominator} equal parts per whole is one way to locate "
+                                f"{numerator}/{denominator}; other supported partitions can also work."),
+                "minimum": 0, "maximum": 1 if numerator < denominator else 2,
+                "denominator": denominator, "values": [f"{numerator}/{denominator}"],
+                "partition": True, "partition_choices": [2, 3, 4, 6, 8],
+            })
         elif stage == "application":
             prompt = f"A trail is {numerator}/{denominator} kilometers long. Mark its length on the number line."
         else:
@@ -1194,11 +1254,52 @@ def _render(family: str, p: Parameters, stage: str, grade: int) -> Task:
                                "hint": f"Group {denominator} equal parts to make each whole.",
                                "explanation": f"{numerator} parts make {whole} whole{'s' if whole != 1 else ''}.",
                                "labels": ["wholes"], "answers": [str(whole)], "answer_formats": ["numeral"]})
-    if family == "equivalent":
+    if family in ("equivalent", "equivalent_grade3"):
         n, d, target = p
-        return _entry(f"A {n}/{d}-meter ribbon is measured in {target}ths of a meter. How many of those parts?"
-                      if app else f"Complete {n}/{d} = ?/{target}.",
-                      "Scale the numerator and denominator by the same factor.", ("Missing numerator",), (n*target//d,))
+        if stage == "independent":
+            selected = n * target // d
+            return Task.from_data({
+                "kind": "tiles",
+                "prompt": (f"Tony needs {n}/{d} of a ribbon. Paint that amount on strip A, "
+                           f"then paint the same amount on strip B. Both strips are the same-sized whole. "
+                           f"Strip A has {d} equal parts; strip B has {target} equal parts. Start at the left."),
+                "hint": "Split each original part into the same number of smaller parts.",
+                "explanation": (f"Each of the {d} original parts becomes {target//d} smaller parts. "
+                                f"The same amount is {selected}/{target} of the whole."),
+                "columns": target, "rows": 2, "counts": [2*selected],
+                "row_counts": [selected, selected], "strip_partitions": [d, target],
+            })
+        if app:
+            smaller = n * target // d
+            return Task.from_data({
+                "kind": "order",
+                "prompt": (f"Tony compares two same-sized ribbons. Arrange an explanation of why "
+                           f"{n}/{d} of a ribbon equals {smaller}/{target} of a ribbon."),
+                "hint": "Put the starting amount and equal split before their consequences.",
+                "explanation": (f"Splitting each original part into {target//d} equal pieces makes "
+                                f"{target} pieces in the whole and {smaller} in the selected amount. "
+                                "The amount and the whole stay the same."),
+                "cards": [
+                    f"Start with {n} of {d} equal parts of the whole.",
+                    f"Split every original part into {target//d} equal smaller parts.",
+                    f"The whole has {target} parts and the selected amount has {smaller} parts.",
+                    f"The amount and the whole did not change, so {n}/{d} = {smaller}/{target}.",
+                ],
+                "answer": [0, 1, 2, 3],
+                "order_dependencies": [[0, 2], [1, 2], [2, 3]],
+            })
+        allowed = (2, 3, 4, 6, 8) if family == "equivalent_grade3" else (2, 3, 4, 5, 6, 8, 10, 12, 100)
+        return Task.from_data({
+            "kind": "entry",
+            "prompt": (f"Write a fraction equal to {n}/{d} using a different denominator. "
+                       f"Choose a denominator from {', '.join(map(str, allowed))}."),
+            "hint": "Keep the whole and amount the same when you change the size of the parts.",
+            "explanation": f"One possible equivalent fraction is {n*target//d}/{target}.",
+            "labels": ["Equivalent fraction"],
+            "answers": [f"{n*target//d}/{target}"],
+            "answer_formats": ["fraction"],
+            "answer_fraction_denominators": [value for value in allowed if value != d],
+        })
     if family in ("fraction_add", "fraction_divide", "signed_product"):
         if family == "fraction_divide":
             a, b, c, d = p
@@ -1313,4 +1414,8 @@ def choose(lesson: CourseLesson, stage: str, seen: set[str], rng: random.Random 
     if binding is None or stage not in PARAMETER_STAGES:
         raise ValueError("No reviewed generator for this assessment")
     available = [p for p in parameter_pool(lesson.id) if mathematical_key(binding.family, p) not in seen]
+    if binding.family in ("equivalent", "equivalent_grade3"):
+        seen_amounts = {Fraction(n, d) for n, d, target in _raw_parameters(lesson.id)
+                        if mathematical_key(binding.family, (n, d, target)) in seen}
+        available = [p for p in available if Fraction(p[0], p[1]) not in seen_amounts]
     return build(lesson, stage, (rng or random.SystemRandom()).choice(available)) if available else None

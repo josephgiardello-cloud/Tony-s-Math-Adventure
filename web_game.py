@@ -237,10 +237,12 @@ class BrowserGame:
         elif task.kind == "tiles":
             result.cells = {}
             for y in range(old.rows):
-                for x in range(old.columns):
+                width = task.columns // task.strip_partitions[y] if task.strip_partitions else 1
+                for x in range(0, old.columns, width):
                     color = number(fields, f"cell{x}_{y}", 0, len(task.counts), "0")
                     if color:
-                        result.cells[x,y] = color
+                        for column in range(x, x + width):
+                            result.cells[column,y] = color
         elif task.kind == "plot":
             points: list[tuple[int,int]] = []
             for i in range(len(old.points)):

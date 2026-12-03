@@ -65,6 +65,12 @@ def witness(task: Task) -> Response:
                         sequence=list(task.sequence), denominator=task.denominator,
                         columns=task.columns, rows=task.rows)
     if task.kind == "tiles":
+        if task.fraction_area_model:
+            width, height = task.fraction_area_model
+            response.cells = {(x, y): (3 if x < width and y < height else 1 if x < width else 2)
+                              for y in range(task.rows) for x in range(task.columns)
+                              if x < width or y < height}
+            return response
         if task.vertical_split:
             response.cells = {(x, y): 1 if x < task.columns // 2 else 2
                               for y in range(task.rows) for x in range(task.columns)}
@@ -119,9 +125,10 @@ def witness_is_constructible(task: Task, response: Response) -> bool:
         if not (1 <= task.denominator <= 12 and task.minimum < task.maximum):
             return False
         limit = 40 if task.kind == "dot_plot" else 8
-        if len(response.positions) > limit or any(
+        denominator = response.denominator if task.partition else task.denominator
+        if (not 1 <= denominator <= 12 or len(response.positions) > limit or any(
                 not task.minimum <= value <= task.maximum
-                or (value * task.denominator).denominator != 1 for value in response.positions):
+                or (value * denominator).denominator != 1 for value in response.positions)):
             return False
         if task.kind == "dot_plot" and any(count > 8 for count in Counter(response.positions).values()):
             return False
@@ -333,9 +340,14 @@ def validate_generated(lessons: Iterable[CourseLesson]) -> Report:
             continue
         pool = parameter_pool(lesson.id)
         counts["fresh_lessons"] += 1
-        counts["fresh_distinct_mathematics"] += len(pool)
+        amount_count = (len({Fraction(n, d) for n, d, _ in pool})
+                        if binding.family in ("equivalent", "equivalent_grade3") else len(pool))
+        counts["fresh_distinct_mathematics"] += amount_count
+        scope_count = (f"{len(pool)} parameter forms, covering {amount_count} distinct source amounts"
+                       if binding.family in ("equivalent", "equivalent_grade3")
+                       else f"{len(pool)} mathematical forms")
         findings.append(Finding("review", "fresh_subset",
-            f"Finite fresh scope: {SCOPES[binding.family]}; {len(pool)} mathematical forms shared across three stages. "
+            f"Finite fresh scope: {SCOPES[binding.family]}; {scope_count} shared across three stages. "
             "This is not full-lesson or instructional validation.", lesson.id))
         for stage in PARAMETER_STAGES:
             for parameters in pool:

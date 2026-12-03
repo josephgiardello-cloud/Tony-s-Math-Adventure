@@ -109,6 +109,61 @@ async function main() {
     await page.locator("#entry0").fill(a > b ? "more" : a < b ? "fewer" : "equal");
     await activate(page.getByRole("button", { name: "Check my response", exact: true }));
     assert.match(await page.locator("#feedback").textContent(), /Correct\./);
+    const fractionAreaUrl = new URL("/lesson?id=5.NF.B.4b&stage=independent&authored=0", config.base);
+    fractionAreaUrl.searchParams.set("profile_context", activeContext);
+    await page.goto(fractionAreaUrl.href);
+    await audit("fraction area construction at 200 percent");
+    await noOverflow("fraction area construction");
+    const factorLabels = await page.locator(".question math").evaluateAll(nodes => nodes.map(node => node.getAttribute("aria-label")));
+    assert.equal(factorLabels.length, 2);
+    const [widthFactor, heightFactor] = factorLabels.map(label => {
+      const match = label.match(/^(\d+) over (\d+)$/);
+      assert(match);
+      return match.slice(1).map(Number);
+    });
+    for (let y = 0; y < heightFactor[1]; y++)
+      for (let x = 0; x < widthFactor[1]; x++) {
+        const color = x < widthFactor[0] && y < heightFactor[0] ? 3 :
+          x < widthFactor[0] ? 1 : y < heightFactor[0] ? 2 : 0;
+        if (color) await page.getByLabel(`Row ${y + 1}, column ${x + 1}`).selectOption(String(color));
+      }
+    await activate(page.getByRole("button", { name: "Update construction without grading", exact: true }));
+    assert.equal(await page.locator("svg.graph rect.pattern3").count(), widthFactor[0] * heightFactor[0]);
+    const areaExtents = await page.locator("svg.graph rect.sector").evaluateAll(rects => [
+      Math.max(...rects.map(rect => Number(rect.getAttribute("x")) + Number(rect.getAttribute("width")))) -
+        Math.min(...rects.map(rect => Number(rect.getAttribute("x")))),
+      Math.max(...rects.map(rect => Number(rect.getAttribute("y")) + Number(rect.getAttribute("height")))) -
+        Math.min(...rects.map(rect => Number(rect.getAttribute("y")))),
+    ]);
+    assert(Math.abs(areaExtents[0] - areaExtents[1]) < 0.000001, "area whole must be square");
+    await activate(page.getByRole("button", { name: "Check my response", exact: true }));
+    assert.match(await page.locator("#feedback").textContent(), /Correct\./);
+    const noJsAreaContext = await browser.newContext({ javaScriptEnabled: false, storageState: await context.storageState() });
+    const noJsAreaPage = await noJsAreaContext.newPage();
+    await noJsAreaPage.goto(fractionAreaUrl.href);
+    await Promise.all([
+      noJsAreaPage.waitForNavigation(),
+      noJsAreaPage.getByRole("button", { name: "New problem", exact: true }).click(),
+    ]);
+    const noJsAreaFactors = (await noJsAreaPage.locator(".question math").evaluateAll(nodes =>
+      nodes.map(node => node.getAttribute("aria-label")))).map(label => {
+      const match = label.match(/^(\d+) over (\d+)$/);
+      assert(match);
+      return match.slice(1).map(Number);
+    });
+    assert.equal(noJsAreaFactors.length, 2);
+    for (let y = 0; y < noJsAreaFactors[1][1]; y++)
+      for (let x = 0; x < noJsAreaFactors[0][1]; x++) {
+        const color = x < noJsAreaFactors[0][0] && y < noJsAreaFactors[1][0] ? 3 :
+          x < noJsAreaFactors[0][0] ? 1 : y < noJsAreaFactors[1][0] ? 2 : 0;
+        if (color) await noJsAreaPage.getByLabel(`Row ${y + 1}, column ${x + 1}`).selectOption(String(color));
+      }
+    await Promise.all([
+      noJsAreaPage.waitForNavigation(),
+      noJsAreaPage.getByRole("button", { name: "Check my response", exact: true }).click(),
+    ]);
+    assert.match(await noJsAreaPage.locator("#feedback").textContent(), /Correct\./);
+    await noJsAreaContext.close();
     const equalSharesUrl = new URL("/lesson?id=2.G.A.3&stage=teaching", config.base);
     equalSharesUrl.searchParams.set("profile_context", activeContext);
     await page.goto(equalSharesUrl.href);
@@ -126,6 +181,60 @@ async function main() {
     for (let i = 0; i < Number(parityCount[1]); i++) await parityCells.nth(i).selectOption("1");
     await activate(page.getByRole("button", { name: "Check my response", exact: true }));
     assert.match(await page.locator("#feedback").textContent(), /Correct\./);
+    for (const lesson of ["3.NF.A.3b", "4.NF.A.1"]) {
+      const stripUrl = new URL(`/lesson?id=${lesson}&stage=independent&authored=0`, config.base);
+      stripUrl.searchParams.set("profile_context", activeContext);
+      await page.goto(stripUrl.href);
+      await audit(`${lesson} paired strips at 200 percent`);
+      await noOverflow(`${lesson} paired strips`);
+      const fraction = (await page.locator(".question math").getAttribute("aria-label")).match(/^(\d+) over (\d+)$/);
+      assert(fraction);
+      const numerator = Number(fraction[1]), denominator = Number(fraction[2]);
+      const labels = await page.locator('[aria-label="Fraction strip construction"] th').allTextContents();
+      const parts = labels.map(label => Number(label.match(/(\d+) equal parts/)[1]));
+      assert.equal(parts[0], denominator);
+      for (let row = 0; row < 2; row++) {
+        const filled = numerator * parts[row] / denominator;
+        assert(Number.isInteger(filled));
+        for (let part = 1; part <= filled; part++)
+          await page.getByLabel(`Strip ${"AB"[row]}, part ${part} of ${parts[row]}`).selectOption("1");
+      }
+      await activate(page.getByRole("button", { name: "Update construction without grading", exact: true }));
+      const preview = page.locator("svg.graph rect.sector");
+      assert.equal(await preview.count(), parts[0] + parts[1]);
+      assert.equal(await page.locator("svg.graph rect.pattern1").count(), numerator + numerator * parts[1] / denominator);
+      const extent = await preview.evaluateAll((rects, counts) => counts.map((count, row) => {
+        const start = row ? counts[0] : 0;
+        const first = rects[start], last = rects[start + count - 1];
+        return [Number(first.getAttribute("x")), Number(last.getAttribute("x")) + Number(last.getAttribute("width"))];
+      }), parts);
+      assert.deepEqual(extent, [[30, 630], [30, 630]], "both strips depict the same-sized whole");
+      await activate(page.getByRole("button", { name: "Check my response", exact: true }));
+      assert.match(await page.locator("#feedback").textContent(), /Correct\./);
+    }
+    const noJsStripContext = await browser.newContext({ javaScriptEnabled: false, storageState: await context.storageState() });
+    const noJsStripPage = await noJsStripContext.newPage();
+    const noJsStripUrl = new URL("/lesson?id=4.NF.A.1&stage=independent&authored=0", config.base);
+    noJsStripUrl.searchParams.set("profile_context", activeContext);
+    await noJsStripPage.goto(noJsStripUrl.href);
+    await Promise.all([
+      noJsStripPage.waitForNavigation(),
+      noJsStripPage.getByRole("button", { name: "New problem", exact: true }).click(),
+    ]);
+    const noJsFraction = (await noJsStripPage.locator(".question math").getAttribute("aria-label")).match(/^(\d+) over (\d+)$/);
+    assert(noJsFraction);
+    const [noJsNumerator, noJsDenominator] = noJsFraction.slice(1).map(Number);
+    const noJsParts = (await noJsStripPage.locator('[aria-label="Fraction strip construction"] th').allTextContents())
+      .map(label => Number(label.match(/(\d+) equal parts/)[1]));
+    for (let row = 0; row < 2; row++)
+      for (let part = 1; part <= noJsNumerator * noJsParts[row] / noJsDenominator; part++)
+        await noJsStripPage.getByLabel(`Strip ${"AB"[row]}, part ${part} of ${noJsParts[row]}`).selectOption("1");
+    await Promise.all([
+      noJsStripPage.waitForNavigation(),
+      noJsStripPage.getByRole("button", { name: "Check my response", exact: true }).click(),
+    ]);
+    assert.match(await noJsStripPage.locator("body").innerText(), /Correct\./);
+    await noJsStripContext.close();
     const wholeFractionUrl = new URL("/lesson?id=3.NF.A.3c&stage=application&authored=0", config.base);
     wholeFractionUrl.searchParams.set("profile_context", activeContext);
     await page.goto(wholeFractionUrl.href);
@@ -385,6 +494,10 @@ async function main() {
     const fractionLabel = await page.locator("#activity math").first().getAttribute("aria-label");
     const fractionMatch = fractionLabel.match(/^(\d+) over (\d+)$/);
     assert(fractionMatch, `fresh fraction label: ${fractionLabel}`);
+    const [fractionNumerator, fractionDenominator] = fractionMatch.slice(1).map(Number);
+    const equivalentParts = [2, 3, 4, 6, 8].filter(parts => fractionNumerator * parts % fractionDenominator === 0);
+    await page.locator("#parts").fill(String(equivalentParts[equivalentParts.length - 1]));
+    await activate(page.getByRole("button", { name: "Set intervals and clear markers", exact: true }));
     await page.locator("#new_position").fill(`${fractionMatch[1]}/${fractionMatch[2]}`);
     await activate(page.getByRole("button", { name: "Add marker", exact: true }));
     await activate(page.getByRole("button", { name: "Check my response", exact: true }));
@@ -392,6 +505,32 @@ async function main() {
     await page.setViewportSize({ width: 320, height: 900 });
     await noOverflow("fresh fraction location");
     await page.setViewportSize({ width: 1280, height: 900 });
+    const noJsLineContext = await browser.newContext({ javaScriptEnabled: false, storageState: await context.storageState() });
+    const noJsLinePage = await noJsLineContext.newPage();
+    await noJsLinePage.goto(fractionLocation.href);
+    await Promise.all([
+      noJsLinePage.waitForNavigation(),
+      noJsLinePage.getByRole("button", { name: "New problem", exact: true }).click(),
+    ]);
+    const noJsLineFraction = (await noJsLinePage.locator(".question math").first().getAttribute("aria-label"))
+      .match(/^(\d+) over (\d+)$/);
+    assert(noJsLineFraction);
+    await noJsLinePage.locator("#parts").fill(noJsLineFraction[2]);
+    await Promise.all([
+      noJsLinePage.waitForNavigation(),
+      noJsLinePage.getByRole("button", { name: "Set intervals and clear markers", exact: true }).click(),
+    ]);
+    await noJsLinePage.locator("#new_position").fill(`${noJsLineFraction[1]}/${noJsLineFraction[2]}`);
+    await Promise.all([
+      noJsLinePage.waitForNavigation(),
+      noJsLinePage.getByRole("button", { name: "Add marker", exact: true }).click(),
+    ]);
+    await Promise.all([
+      noJsLinePage.waitForNavigation(),
+      noJsLinePage.getByRole("button", { name: "Check my response", exact: true }).click(),
+    ]);
+    assert.match(await noJsLinePage.locator("#feedback").textContent(), /Correct\./);
+    await noJsLineContext.close();
     // Pointer-free story selection, answer-group operation and no-JavaScript grading.
     await page.goto(config.base + "/");
     await activate(page.getByRole("button", { name: "Start Kindergarten story", exact: true }));

@@ -1,6 +1,7 @@
 from dataclasses import replace
 from fractions import Fraction
 import json
+import math
 from pathlib import Path
 import random
 import re
@@ -10,7 +11,8 @@ from unittest.mock import patch
 
 from course_progress import CourseProgress, DAY
 from curriculum.assessments import (
-    BINDINGS, PARAMETER_STAGES, binding_for, build, choose, mathematical_key, parameter_pool, source_fingerprint,
+    BINDINGS, FAMILY_STAGE_REVISIONS, PARAMETER_STAGES, binding_for, build, choose, mathematical_key,
+    parameter_pool, source_fingerprint,
 )
 from curriculum.assessment_validation import validate
 from curriculum.authored_validation import validate_authored
@@ -25,6 +27,277 @@ class FreshAssessmentTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.lessons = {lesson.id: lesson for lesson in load_course()}
+
+    def test_equivalent_fraction_strip_constructs_given_amount_and_deduplicates_exposure(self):
+        lesson = self.lessons["4.NF.A.1"]
+        binding = binding_for(lesson)
+        assert binding is not None
+        pool = parameter_pool(lesson.id)
+        for n, d, target in pool:
+            form = build(lesson, "independent", (n, d, target))
+            task = form.task
+            self.assertEqual((task.columns, task.rows), (target, 2))
+            self.assertEqual(task.strip_partitions, (d, target))
+            self.assertTrue(witness_is_constructible(task, witness(task)))
+            count = n * target // d
+            self.assertFalse(check(task, Response(cells={})))
+            self.assertFalse(check(task, Response(cells={(x, y): 1 for y in range(2) for x in range(count - 1)})))
+            self.assertFalse(check(task, Response(cells={(x, 0): 1 for x in range(count)})))
+            self.assertFalse(check(task, Response(cells={(x, 1): 1 for x in range(count)})))
+            self.assertFalse(check(task, Response(cells={(target, 0): 1})))
+            for bad in (replace(task, counts=(2 * count + 1,)),
+                        replace(task, strip_partitions=(target, target)),
+                        replace(task, columns=target - 1),
+                        replace(task, prompt=task.prompt + " Extra.")):
+                with self.assertRaisesRegex(ValueError, "Independent mathematics"):
+                    validate(replace(form, task=bad))
+
+        seen = {mathematical_key(binding.family, (1, 2, 8))}
+        candidates = {(2, 4, 8)}
+        seen.update(mathematical_key(binding.family, p) for p in pool if p not in candidates)
+        self.assertIsNone(choose(lesson, "independent", seen))
+
+    def test_equivalent_strip_revision_preserves_exposures_and_other_stage_evidence(self):
+        lesson = self.lessons["4.NF.A.1"]
+        progress = CourseProgress()
+        old_revisions = {("kindergarten_story", "application"): 2,
+                         ("equivalent", "application"): 2,
+                         ("equivalent_grade3", "application"): 2,
+                         ("equivalent", "retention"): 2,
+                         ("equivalent_grade3", "retention"): 2}
+        with patch.dict("curriculum.assessments.FAMILY_STAGE_REVISIONS", old_revisions, clear=True):
+            old = progress.offer(lesson, "independent", now=1000, rng=random.Random(3))
+            retention = progress.offer(lesson, "retention", now=1001, rng=random.Random(4))
+            assert old is not None and retention is not None
+            n, d, target = old.parameters
+            old_task = Task.from_data({
+                "kind": "entry", "prompt": f"Complete {n}/{d} = ?/{target}.",
+                "hint": "Scale both numbers.", "explanation": "Use equal fractions.",
+                "labels": ["Missing numerator"], "answers": [str(n * target // d)],
+            })
+            old = replace(old, task=old_task)
+            with patch("curriculum.assessments._render", return_value=old_task), \
+                    patch("curriculum.assessment_validation.validate"):
+                progress.record(lesson, "independent", True, witness(old_task), now=1002, instance=old)
+            progress.record(lesson, "retention", True, witness(retention.task), now=1003, instance=retention)
+            saved = progress.to_data()
+        restored = CourseProgress.from_data(saved)
+        self.assertIsNone(restored.evidence(lesson, "independent"))
+        self.assertIsNotNone(restored.evidence(lesson, "retention"))
+        replacement = restored.offer(lesson, "independent", now=1004, rng=random.Random(3))
+        assert replacement is not None
+        self.assertNotEqual(old.mathematical_key, replacement.mathematical_key)
+        self.assertNotEqual((Fraction(old.parameters[0], old.parameters[1]), old.parameters[2]),
+                            (Fraction(replacement.parameters[0], replacement.parameters[1]), replacement.parameters[2]))
+
+    def test_paired_strip_revision_preserves_single_strip_exposure_and_other_stages(self):
+        old_revisions = {("kindergarten_story", "application"): 2,
+                         ("equivalent", "independent"): 2,
+                         ("equivalent", "application"): 2,
+                         ("equivalent_grade3", "application"): 2,
+                         ("equivalent", "retention"): 2,
+                         ("equivalent_grade3", "retention"): 2}
+        for key in ("3.NF.A.3b", "4.NF.A.1"):
+            with self.subTest(lesson=key):
+                lesson = self.lessons[key]
+                progress = CourseProgress()
+                with patch.dict("curriculum.assessments.FAMILY_STAGE_REVISIONS", old_revisions, clear=True):
+                    old = progress.offer(lesson, "independent", now=1000, rng=random.Random(3))
+                    retention = progress.offer(lesson, "retention", now=1001, rng=random.Random(4))
+                    assert old is not None and retention is not None
+                    n, d, target = old.parameters
+                    old_task = Task.from_data({
+                        "kind": "tiles", "prompt": "Paint the given fraction.",
+                        "hint": "Think about equal parts.", "explanation": "The amounts are equal.",
+                        "columns": target, "rows": 1, "counts": [n * target // d],
+                    })
+                    old = replace(old, task=old_task)
+                    with patch("curriculum.assessments._render", return_value=old_task), \
+                            patch("curriculum.assessment_validation.validate"):
+                        progress.record(lesson, "independent", True, witness(old_task), now=1002, instance=old)
+                    progress.record(lesson, "retention", True, witness(retention.task), now=1003, instance=retention)
+                    saved = progress.to_data()
+                restored = CourseProgress.from_data(saved)
+                self.assertIsNone(restored.evidence(lesson, "independent"))
+                self.assertIsNotNone(restored.evidence(lesson, "retention"))
+                new = restored.offer(lesson, "independent", now=1004, rng=random.Random(3))
+                assert new is not None
+                self.assertNotEqual(Fraction(*old.parameters[:2]), Fraction(*new.parameters[:2]))
+                self.assertEqual(len(new.task.strip_partitions), 2)
+
+    def test_grade_three_equivalent_models_are_grade_scoped_and_fresh(self):
+        lesson = self.lessons["3.NF.A.3b"]
+        binding = binding_for(lesson)
+        assert binding is not None
+        pool = parameter_pool(lesson.id)
+        self.assertEqual(len(pool), 5)
+        self.assertTrue(any(n < d for n, d, _ in pool))
+        self.assertTrue(any(n == d for n, d, _ in pool))
+        self.assertEqual(mathematical_key(binding.family, (1, 2, 8)),
+                         mathematical_key(binding.family, (2, 4, 8)))
+        self.assertTrue({mathematical_key(binding.family, p) for p in binding.excluded}.isdisjoint(
+            mathematical_key(binding.family, p) for p in pool))
+        for n, d, target in pool:
+            self.assertIn(d, (2, 3, 4, 6, 8))
+            self.assertIn(target, (2, 3, 4, 6, 8))
+            forms = [build(lesson, stage, (n, d, target)) for stage in PARAMETER_STAGES]
+            self.assertEqual(len({form.mathematical_key for form in forms}), 1)
+            for form in forms:
+                task = form.task
+                self.assertTrue(witness_is_constructible(task, witness(task)))
+                with self.assertRaisesRegex(ValueError, "Independent mathematics"):
+                    validate(replace(form, task=replace(task, prompt=task.prompt + " Extra.")))
+            model = forms[0].task
+            count = n * target // d
+            self.assertFalse(check(model, Response(cells={})))
+            self.assertTrue(check(model, Response(cells={(x, y): 1 for y in range(2) for x in range(count)})))
+            self.assertFalse(check(model, Response(cells={(x, y): 1 for y in range(2) for x in range(count - 1)})))
+            with self.assertRaisesRegex(ValueError, "Independent mathematics"):
+                validate(replace(forms[0], task=replace(model, counts=(count - 1,))))
+            with self.assertRaisesRegex(ValueError, "Independent mathematics"):
+                validate(replace(forms[2], task=replace(forms[2].task, answers=("999",))))
+
+        profile = CourseProgress()
+        profile.record(lesson, "independent", True, witness(lesson.independent), now=1000)
+        profile = CourseProgress.from_data(profile.to_data())
+        self.assertTrue(profile.evidence(lesson, "independent").last_correct)
+        seen = set()
+        for index, stage in enumerate(PARAMETER_STAGES):
+            form = profile.offer(lesson, stage, now=1001 + 2 * index, rng=random.Random(index))
+            assert form is not None
+            self.assertNotIn(form.mathematical_key, seen)
+            seen.add(form.mathematical_key)
+            profile.record(lesson, stage, True, witness(form.task), now=1002 + 2 * index, instance=form)
+            profile = CourseProgress.from_data(profile.to_data())
+        self.assertIsNone(choose(lesson, "independent",
+                                 {mathematical_key(binding.family, p) for p in pool}))
+        self.assertEqual(profile.evidence(lesson, "independent").fresh_first_correct, 1)
+
+    def test_equivalent_fraction_explanations_accept_both_premise_orders(self):
+        for key in ("3.NF.A.3b", "4.NF.A.1"):
+            lesson = self.lessons[key]
+            for parameters in parameter_pool(key):
+                with self.subTest(lesson=key, parameters=parameters):
+                    form = build(lesson, "application", parameters)
+                    task = form.task
+                    self.assertTrue(witness_is_constructible(task, witness(task)))
+                    self.assertTrue(check(task, Response(indices=[0, 1, 2, 3])))
+                    self.assertTrue(check(task, Response(indices=[1, 0, 2, 3])))
+                    self.assertFalse(check(task, Response(indices=[0, 2, 1, 3])))
+                    self.assertFalse(check(task, Response(indices=[0, 1, 2])))
+                    self.assertFalse(check(task, Response(indices=[0, 1, 2, 2])))
+                    bad_cards = list(task.cards)
+                    bad_cards[2] = bad_cards[2].replace("parts.", "different parts.")
+                    for bad in (replace(task, cards=tuple(bad_cards)),
+                                replace(task, order_dependencies=()),
+                                replace(task, prompt=task.prompt + " Extra.")):
+                        with self.assertRaisesRegex(ValueError, "Independent mathematics"):
+                            validate(replace(form, task=bad))
+
+    def test_explanation_revision_preserves_old_exposure_and_other_evidence(self):
+        for key in ("3.NF.A.3b", "4.NF.A.1"):
+            with self.subTest(lesson=key):
+                lesson = self.lessons[key]
+                progress = CourseProgress()
+                old_revisions = {("kindergarten_story", "application"): 2,
+                                 ("equivalent", "independent"): 3,
+                                 ("equivalent_grade3", "independent"): 3,
+                                 ("equivalent", "retention"): 2,
+                                 ("equivalent_grade3", "retention"): 2}
+                with patch.dict("curriculum.assessments.FAMILY_STAGE_REVISIONS", old_revisions, clear=True):
+                    old = progress.offer(lesson, "application", now=1000, rng=random.Random(3))
+                    retention = progress.offer(lesson, "retention", now=1001, rng=random.Random(4))
+                    assert old is not None and retention is not None
+                    n, d, target = old.parameters
+                    old_task = Task.from_data({
+                        "kind": "entry", "prompt": f"Complete {n}/{d} = ?/{target}.",
+                        "hint": "Scale both numbers.", "explanation": "Use equal fractions.",
+                        "labels": ["Missing numerator"], "answers": [str(n * target // d)],
+                    })
+                    old = replace(old, task=old_task)
+                    with patch("curriculum.assessments._render", return_value=old_task), \
+                            patch("curriculum.assessment_validation.validate"):
+                        progress.record(lesson, "application", True, witness(old_task), now=1002, instance=old)
+                    progress.record(lesson, "retention", True, witness(retention.task), now=1003, instance=retention)
+                    saved = progress.to_data()
+                restored = CourseProgress.from_data(saved)
+                self.assertIsNone(restored.evidence(lesson, "application"))
+                self.assertIsNotNone(restored.evidence(lesson, "retention"))
+                replacement = restored.offer(lesson, "application", now=1004, rng=random.Random(3))
+                assert replacement is not None
+                self.assertNotEqual(old.mathematical_key, replacement.mathematical_key)
+                self.assertNotEqual((Fraction(old.parameters[0], old.parameters[1]), old.parameters[2]),
+                                    (Fraction(replacement.parameters[0], replacement.parameters[1]),
+                                     replacement.parameters[2]))
+
+    def test_equivalent_fraction_writing_accepts_all_allowed_alternatives(self):
+        for key in ("3.NF.A.3b", "4.NF.A.1"):
+            lesson = self.lessons[key]
+            binding = binding_for(lesson)
+            assert binding is not None
+            pool = parameter_pool(key)
+            for n, d, target in pool:
+                form = build(lesson, "retention", (n, d, target))
+                question = form.task
+                with self.subTest(lesson=key, parameters=(n, d, target)):
+                    self.assertTrue(witness_is_constructible(question, witness(question)))
+                    for denominator in question.answer_fraction_denominators:
+                        if n * denominator % d == 0:
+                            answer = f"{n * denominator // d}/{denominator}"
+                            self.assertTrue(check(question, Response(entries=[answer])))
+                        else:
+                            self.assertFalse(check(question, Response(entries=[f"1/{denominator}"])))
+                    for bad in (f"{n}/{d}", "1/0", "0.5", "999/100"):
+                        self.assertFalse(check(question, Response(entries=[bad])))
+                    for bad in (replace(question, answer_fraction_denominators=(*question.answer_fraction_denominators, d)),
+                                replace(question, answers=("999/2",)),
+                                replace(question, prompt=question.prompt + " Extra.")):
+                        with self.assertRaisesRegex(ValueError, "Independent mathematics"):
+                            validate(replace(form, task=bad))
+
+            first = pool[0]
+            seen = {mathematical_key(binding.family, p) for p in pool
+                    if Fraction(p[0], p[1]) != Fraction(first[0], first[1])}
+            seen.add(mathematical_key(binding.family, first))
+            for stage in PARAMETER_STAGES:
+                self.assertIsNone(choose(lesson, stage, seen))
+        report = validate_generated((self.lessons["3.NF.A.3b"], self.lessons["4.NF.A.1"]))
+        self.assertFalse(report.has_errors)
+        self.assertEqual(report.counts["fresh_distinct_mathematics"], 13)
+
+    def test_fraction_writing_revision_preserves_old_exposure_and_other_evidence(self):
+        for key in ("3.NF.A.3b", "4.NF.A.1"):
+            with self.subTest(lesson=key):
+                lesson = self.lessons[key]
+                progress = CourseProgress()
+                old_revisions = {("kindergarten_story", "application"): 2,
+                                 ("equivalent", "independent"): 3,
+                                 ("equivalent_grade3", "independent"): 3,
+                                 ("equivalent", "application"): 2,
+                                 ("equivalent_grade3", "application"): 2}
+                with patch.dict("curriculum.assessments.FAMILY_STAGE_REVISIONS", old_revisions, clear=True):
+                    old = progress.offer(lesson, "retention", now=1000, rng=random.Random(3))
+                    independent = progress.offer(lesson, "independent", now=1001, rng=random.Random(4))
+                    assert old is not None and independent is not None
+                    n, d, target = old.parameters
+                    old_task = Task.from_data({
+                        "kind": "entry", "prompt": f"Complete {n}/{d} = ?/{target}.",
+                        "hint": "Scale both numbers.", "explanation": "Use equal fractions.",
+                        "labels": ["Missing numerator"], "answers": [str(n * target // d)],
+                    })
+                    old = replace(old, task=old_task)
+                    with patch("curriculum.assessments._render", return_value=old_task), \
+                            patch("curriculum.assessment_validation.validate"):
+                        progress.record(lesson, "retention", True, witness(old_task), now=1002, instance=old)
+                    progress.record(lesson, "independent", True, witness(independent.task), now=1003, instance=independent)
+                    saved = progress.to_data()
+                restored = CourseProgress.from_data(saved)
+                self.assertIsNone(restored.evidence(lesson, "retention"))
+                self.assertIsNotNone(restored.evidence(lesson, "independent"))
+                replacement = restored.offer(lesson, "retention", now=1004, rng=random.Random(3))
+                assert replacement is not None
+                self.assertNotEqual(Fraction(old.parameters[0], old.parameters[1]),
+                                    Fraction(replacement.parameters[0], replacement.parameters[1]))
 
     def test_fraction_locations_are_fresh_across_contexts_and_exact(self):
         lesson = self.lessons["3.NF.A.2b"]
@@ -45,12 +318,23 @@ class FreshAssessmentTests(unittest.TestCase):
                 task = form.task
                 self.assertEqual(task.values, (Fraction(numerator, denominator),))
                 self.assertTrue(witness_is_constructible(task, witness(task)))
-                self.assertTrue(check(task, Response(positions=[Fraction(numerator, denominator)])))
+                self.assertTrue(check(task, Response(positions=[Fraction(numerator, denominator)],
+                                                     denominator=denominator)))
                 self.assertFalse(check(task, Response(positions=[Fraction(0)])))
                 with self.assertRaisesRegex(ValueError, "Independent mathematics"):
                     validate(replace(form, task=replace(task, values=(Fraction(0),))))
                 with self.assertRaisesRegex(ValueError, "Independent mathematics"):
                     validate(replace(form, task=replace(task, prompt=task.prompt + " Extra.")))
+            independent = forms[0].task
+            for parts in (1, 2, 3, 4, 5, 6, 8, 12):
+                position = Fraction(numerator, denominator)
+                response = Response(positions=[position], denominator=parts)
+                expected = parts in (2, 3, 4, 6, 8) and (position * parts).denominator == 1
+                self.assertEqual(check(independent, response), expected)
+                self.assertEqual(witness_is_constructible(independent, response), expected)
+            self.assertFalse(check(independent, Response(positions=[Fraction(0)], denominator=denominator)))
+            with self.assertRaisesRegex(ValueError, "Independent mathematics"):
+                validate(replace(forms[0], task=replace(independent, partition_choices=(2, 3, 4, 6, 8, 12))))
         progress = CourseProgress()
         first = progress.offer(lesson, "independent", now=1000, rng=random.Random(3))
         assert first is not None
@@ -61,6 +345,35 @@ class FreshAssessmentTests(unittest.TestCase):
         self.assertNotEqual(first.mathematical_key, second.mathematical_key)
         self.assertIsNone(choose(lesson, "retention",
                                  {mathematical_key(binding.family, p) for p in pool}))
+
+    def test_fraction_location_partition_revision_keeps_prior_exposure(self):
+        lesson = self.lessons["3.NF.A.2b"]
+        progress = CourseProgress()
+        old_revisions = dict(FAMILY_STAGE_REVISIONS)
+        old_revisions.pop(("fraction_location", "independent"))
+        with patch.dict("curriculum.assessments.FAMILY_STAGE_REVISIONS", old_revisions, clear=True):
+            old = progress.offer(lesson, "independent", now=1000, rng=random.Random(3))
+            application = progress.offer(lesson, "application", now=1001, rng=random.Random(4))
+            assert old is not None and application is not None
+            n, d = old.parameters
+            fixed = Task.from_data({
+                "kind": "number_line", "prompt": f"Mark {n}/{d} on the number line.",
+                "hint": "Count equal steps.", "explanation": "The marker shows the given fraction.",
+                "minimum": 0, "maximum": 1 if n < d else 2, "denominator": d, "values": [f"{n}/{d}"],
+            })
+            old = replace(old, task=fixed)
+            with patch("curriculum.assessments._render", return_value=fixed), \
+                    patch("curriculum.assessment_validation.validate"):
+                progress.record(lesson, "independent", True, witness(fixed), now=1002, instance=old)
+            progress.record(lesson, "application", True, witness(application.task), now=1003, instance=application)
+            saved = progress.to_data()
+        restored = CourseProgress.from_data(saved)
+        self.assertIsNone(restored.evidence(lesson, "independent"))
+        self.assertIsNotNone(restored.evidence(lesson, "application"))
+        replacement = restored.offer(lesson, "independent", now=1004, rng=random.Random(3))
+        assert replacement is not None
+        self.assertNotEqual(old.mathematical_key, replacement.mathematical_key)
+        self.assertTrue(replacement.task.partition_choices)
 
     def test_parity_forms_check_pairing_and_share_exposure(self):
         lesson = self.lessons["2.OA.C.3"]
@@ -1265,12 +1578,17 @@ class FreshAssessmentTests(unittest.TestCase):
                 alternate = next(Fraction(value) for value in range(task.minimum, task.maximum + 1)
                                  if Fraction(value) not in task.values)
                 corrupted = replace(task, values=(alternate, *task.values[1:]))
+            elif task.kind == "entry" and task.answer_fraction_denominators:
+                numerator, denominator = map(int, task.answers[0].split("/"))
+                corrupted = replace(task, answers=(f"{numerator + denominator}/{denominator}",))
             elif task.kind == "entry":
                 corrupted = replace(task, answers=(str(Fraction(task.answers[0])+1), *task.answers[1:]))
             elif task.kind == "tiles":
                 corrupted = replace(task, counts=(task.counts[0]-1 if task.counts[0] else 1, *task.counts[1:]))
             elif task.kind == "select":
                 corrupted = replace(task, answer=((task.answer[0] + 1) % len(task.cards),))
+            elif task.kind == "order":
+                corrupted = replace(task, answer=tuple(reversed(task.answer)), order_dependencies=())
             else:
                 corrupted = replace(task, start=task.start+1, stop=task.stop+1)
             with self.subTest(lesson=key):
@@ -1818,7 +2136,7 @@ class FreshAssessmentTests(unittest.TestCase):
         assert next_form is not None
         self.assertNotEqual(first.mathematical_key, next_form.mathematical_key)
 
-    def test_fractional_area_uses_square_tiles_and_fresh_mathematics(self):
+    def test_fractional_area_models_and_square_tiles_use_fresh_mathematics(self):
         lesson = self.lessons["5.NF.B.4b"]
         binding = binding_for(lesson)
         self.assertIsNotNone(binding)
@@ -1834,16 +2152,30 @@ class FreshAssessmentTests(unittest.TestCase):
             self.assertTrue(0 < a < b <= 6 and 0 < c < d <= 6)
             for stage in PARAMETER_STAGES:
                 instance = build(lesson, stage, (a, b, c, d))
-                result = validate_authored(instance.task)
-                self.assertIsNotNone(result)
-                assert result is not None
-                self.assertTrue(result.valid, result.detail)
-                count, area = map(Fraction, instance.task.answers)
-                self.assertEqual(area, Fraction(a, b) * Fraction(c, d))
-                self.assertIn(f"{count} squares", instance.task.explanation)
+                if stage == "independent":
+                    model = instance.task
+                    self.assertEqual((model.columns, model.rows, model.fraction_area_model), (b, d, (a, c)))
+                    correct = {(x, y): (3 if x < a and y < c else 1 if x < a else 2)
+                               for y in range(d) for x in range(b) if x < a or y < c}
+                    self.assertTrue(check(model, Response(cells=correct)))
+                    self.assertTrue(witness_is_constructible(model, witness(model)))
+                    self.assertFalse(check(model, Response(cells={})))
+                    wrong = dict(correct)
+                    wrong[(0, 0)] = 1
+                    self.assertFalse(check(model, Response(cells=wrong)))
+                    with self.assertRaisesRegex(ValueError, "Independent mathematics"):
+                        validate(replace(instance, task=replace(model, fraction_area_model=(a + 1, c))))
+                else:
+                    result = validate_authored(instance.task)
+                    self.assertIsNotNone(result)
+                    assert result is not None
+                    self.assertTrue(result.valid, result.detail)
+                    count, area = map(Fraction, instance.task.answers)
+                    self.assertEqual(area, Fraction(a, b) * Fraction(c, d))
+                    self.assertIn(f"{count} squares", instance.task.explanation)
                 self.assertEqual(instance.mathematical_key, identity)
                 self.assertEqual("garden" in instance.task.prompt, stage == "application")
-            instance = build(lesson, "independent", (a, b, c, d))
+            instance = build(lesson, "application", (a, b, c, d))
             wrong_area = replace(instance.task, answers=(instance.task.answers[0], "999"))
             with self.assertRaisesRegex(ValueError, "Independent mathematics"):
                 validate(replace(instance, task=wrong_area))
@@ -1852,6 +2184,43 @@ class FreshAssessmentTests(unittest.TestCase):
         self.assertIsNotNone(next_form)
         assert next_form is not None
         self.assertNotEqual(first.mathematical_key, next_form.mathematical_key)
+
+    def test_fractional_area_revision_preserves_exposures_and_other_stages(self):
+        lesson = self.lessons["5.NF.B.4b"]
+        progress = CourseProgress()
+        old_revisions = dict(FAMILY_STAGE_REVISIONS)
+        old_revisions.pop(("fraction_area", "independent"))
+        with patch.dict("curriculum.assessments.FAMILY_STAGE_REVISIONS", old_revisions, clear=True):
+            old = progress.offer(lesson, "independent", now=1000, rng=random.Random(3))
+            application = progress.offer(lesson, "application", now=1001, rng=random.Random(4))
+            assert old is not None and application is not None
+            a, b, c, d = old.parameters
+            denominator = math.lcm(b, d)
+            columns, rows = a * (denominator // b), c * (denominator // d)
+            old_task = Task.from_data({
+                "kind": "entry",
+                "prompt": (f"A rectangle is {a}/{b} unit by {c}/{d} unit. "
+                           f"It is tiled with squares of side 1/{denominator} unit. "
+                           "How many squares cover it, and what is its area in square units?"),
+                "hint": "Count the rows and columns; the area of one square is its side times its side.",
+                "explanation": (f"{columns} columns and {rows} rows make {columns*rows} squares. "
+                                f"Each has area 1/{denominator*denominator}, so the area is "
+                                f"{columns*rows}/{denominator*denominator} square units."),
+                "labels": ["squares", "square units"], "answers": [str(columns*rows), str(Fraction(a*c, b*d))],
+            })
+            old = replace(old, task=old_task)
+            with patch("curriculum.assessments._render", return_value=old_task), \
+                    patch("curriculum.assessment_validation.validate"):
+                progress.record(lesson, "independent", True, witness(old_task), now=1002, instance=old)
+            progress.record(lesson, "application", True, witness(application.task), now=1003, instance=application)
+            saved = progress.to_data()
+        restored = CourseProgress.from_data(saved)
+        self.assertIsNone(restored.evidence(lesson, "independent"))
+        self.assertIsNotNone(restored.evidence(lesson, "application"))
+        replacement = restored.offer(lesson, "independent", now=1004, rng=random.Random(3))
+        assert replacement is not None
+        self.assertNotEqual(old.mathematical_key, replacement.mathematical_key)
+        self.assertTrue(replacement.task.fraction_area_model)
 
     def test_comparison_revision_invalidates_previous_fixed_evidence(self):
         for key in ("3.NF.A.3d", "4.NF.A.2"):

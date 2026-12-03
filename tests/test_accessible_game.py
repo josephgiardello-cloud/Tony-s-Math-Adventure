@@ -234,6 +234,9 @@ class BrowserLearningTests(unittest.TestCase):
         self.game = BrowserGame(self.path)
         workspace = self.game.open_course(lesson.id, "independent")
         self.assertEqual(workspace.assessment, form)
+        options = [d for d in workspace.task.partition_choices
+                   if (workspace.task.values[0] * d).denominator == 1]
+        self.action("course_partition", parts=options[-1])
         self.action("course_add", new_position=str(workspace.task.values[0]))
         self.game.action(dict(fields_for(workspace.task, witness(workspace.task)),
                               action=["course_check"], workspace=[workspace.token]))
@@ -244,6 +247,122 @@ class BrowserLearningTests(unittest.TestCase):
         next_form = restored.open_course(lesson.id, "application").assessment
         assert next_form is not None
         self.assertNotEqual(form.mathematical_key, next_form.mathematical_key)
+
+    def test_fraction_location_wrong_attempt_remains_assisted(self):
+        lesson = self.game.lessons["3.NF.A.2b"]
+        ws = self.game.open_course(lesson.id, "independent")
+        self.action("course_partition", parts=ws.task.denominator)
+        self.action("course_add", new_position="0")
+        self.game.action(dict(fields_for(ws.task, ws.response), action=["course_check"], workspace=[ws.token]))
+        self.assertFalse(ws.solved)
+        self.game = BrowserGame(self.path)
+        ws = self.game.open_course(lesson.id, "independent")
+        self.action("course_partition", parts=ws.task.denominator)
+        self.action("course_add", new_position=str(ws.task.values[0]))
+        self.game.action(dict(fields_for(ws.task, ws.response), action=["course_check"], workspace=[ws.token]))
+        record = BrowserGame(self.path).course.evidence(lesson, "independent")
+        assert record is not None
+        self.assertTrue(record.last_correct and record.last_assisted)
+        self.assertEqual(record.fresh_unaided, 0)
+
+    def test_fraction_location_hint_survives_restart(self):
+        lesson = self.game.lessons["3.NF.A.2b"]
+        ws = self.game.open_course(lesson.id, "independent")
+        self.action("course_hint")
+        self.game = BrowserGame(self.path)
+        ws = self.game.open_course(lesson.id, "independent")
+        self.action("course_partition", parts=ws.task.denominator)
+        self.action("course_add", new_position=str(ws.task.values[0]))
+        self.game.action(dict(fields_for(ws.task, ws.response), action=["course_check"], workspace=[ws.token]))
+        record = BrowserGame(self.path).course.evidence(lesson, "independent")
+        assert record is not None
+        self.assertTrue(record.last_correct and record.last_assisted)
+        self.assertEqual(record.fresh_unaided, 0)
+
+    def test_equivalent_fraction_strip_is_accessible_and_persists(self):
+        lesson = self.game.lessons["4.NF.A.1"]
+        ws = self.game.open_course(lesson.id, "independent")
+        form = ws.assessment
+        assert form is not None
+        self.assertEqual(ws.task.kind, "tiles")
+        controls = response_controls(ws)
+        self.assertIn("Fraction strip construction", controls)
+        self.assertIn("Strip A, part 1", controls)
+        self.assertIn("Strip B, part 1", controls)
+        self.game = BrowserGame(self.path)
+        ws = self.game.open_course(lesson.id, "independent")
+        self.assertEqual(ws.assessment, form)
+        self.game.action(dict(fields_for(ws.task, witness(ws.task)),
+                              action=["course_check"], workspace=[ws.token]))
+        restored = BrowserGame(self.path)
+        record = restored.course.evidence(lesson, "independent")
+        assert record is not None
+        self.assertTrue(record.last_correct and record.last_first_unaided)
+
+    def test_grade_three_equivalent_strip_hint_remains_assisted_after_restart(self):
+        lesson = self.game.lessons["3.NF.A.3b"]
+        ws = self.game.open_course(lesson.id, "independent")
+        form = ws.assessment
+        assert form is not None
+        self.assertEqual(ws.task.kind, "tiles")
+        self.assertIn("Strip A, part 1", response_controls(ws))
+        self.game.action(dict(fields_for(ws.task, ws.response),
+                              action=["course_hint"], workspace=[ws.token]))
+        self.game = BrowserGame(self.path)
+        ws = self.game.open_course(lesson.id, "independent")
+        self.assertEqual(ws.assessment, form)
+        self.game.action(dict(fields_for(ws.task, witness(ws.task)),
+                              action=["course_check"], workspace=[ws.token]))
+        record = BrowserGame(self.path).course.evidence(lesson, "independent")
+        assert record is not None
+        self.assertTrue(record.last_correct and record.last_assisted)
+        self.assertEqual(record.fresh_unaided, 0)
+
+    def test_fraction_strip_browser_groups_parts_and_does_not_grade_preview(self):
+        lesson = self.game.lessons["4.NF.A.1"]
+        ws = self.game.open_course(lesson.id, "independent")
+        task = ws.task
+        width = task.columns // task.strip_partitions[0]
+        self.game.action({"cell0_0": ["1"], "action": ["course_preview"], "workspace": [ws.token]})
+        self.assertEqual(ws.response.cells, {(x, 0): 1 for x in range(width)})
+        self.assertIn('class="sector pattern1"', response_controls(ws))
+        self.assertIsNone(self.game.course.evidence(lesson, "independent"))
+        self.game.action(dict(fields_for(task, ws.response), action=["course_check"], workspace=[ws.token]))
+        self.assertFalse(ws.solved)
+        self.game.action(dict(fields_for(task, witness(task)), action=["course_check"], workspace=[ws.token]))
+        record = BrowserGame(self.path).course.evidence(lesson, "independent")
+        assert record is not None
+        self.assertTrue(record.last_correct)
+        self.assertFalse(record.last_first_unaided)
+
+    def test_fraction_explanations_accept_either_premise_order_in_browser(self):
+        for key in ("3.NF.A.3b", "4.NF.A.1"):
+            with self.subTest(lesson=key):
+                ws = self.game.open_course(key, "application")
+                self.assertEqual(ws.task.kind, "order")
+                self.assertIn("Order position for card", response_controls(ws))
+                self.action("course_check", rank0=2, rank1=1, rank2=3, rank3=4)
+                self.assertTrue(ws.solved)
+                lesson = ws.lesson
+                record = BrowserGame(self.path).course.evidence(lesson, "application")
+                assert record is not None
+                self.assertTrue(record.last_correct and record.last_first_unaided)
+
+    def test_fraction_writing_accepts_alternative_denominators_in_browser(self):
+        for key in ("3.NF.A.3b", "4.NF.A.1"):
+            with self.subTest(lesson=key):
+                ws = self.game.open_course(key, "retention")
+                form = ws.assessment
+                assert form is not None
+                n, d, target = form.parameters
+                candidates = [value for value in ws.task.answer_fraction_denominators if n * value % d == 0]
+                denominator = next((value for value in candidates if value != target), target)
+                self.assertIn("Equivalent fraction", response_controls(ws))
+                self.action("course_check", entry0=f"{n * denominator // d}/{denominator}")
+                self.assertTrue(ws.solved)
+                record = BrowserGame(self.path).course.evidence(ws.lesson, "retention")
+                assert record is not None
+                self.assertTrue(record.last_correct and record.last_first_unaided)
 
     def test_foundational_recommendation_continues_pages_after_restart(self):
         lesson = self.game.lessons["2.NBT.B.7"]
@@ -986,20 +1105,49 @@ class BrowserLearningTests(unittest.TestCase):
         self.assertEqual(evidence.fresh_unaided,0)
         self.assertEqual(evidence.unaided_at,0)
 
-    def test_fractional_area_fields_and_feedback_for_fixed_and_fresh_tasks(self):
-        for authored in (True, False):
-            with self.subTest(authored=authored):
-                ws=self.game.open_course("5.NF.B.4b","independent",authored=authored)
-                html=response_controls(ws)
-                self.assertIn("square units",html)
-                self.assertIn("squares",html)
-                self.action("course_check",entry0=ws.task.answers[0],entry1="1")
-                self.assertFalse(ws.solved)
-                self.assertIn(ws.task.labels[1],self.game.message)
-                self.assertIn(ws.task.hint,self.game.message)
-                self.action("course_check",entry0=ws.task.answers[0],entry1=ws.task.answers[1])
-                self.assertTrue(ws.solved)
-                self.assertFalse(self.game.course.evidence(ws.lesson,ws.stage).first_unaided)
+    def test_fractional_area_fixed_fields_and_feedback(self):
+        ws=self.game.open_course("5.NF.B.4b","independent",authored=True)
+        html=response_controls(ws)
+        self.assertIn("square units",html)
+        self.assertIn("squares",html)
+        self.action("course_check",entry0=ws.task.answers[0],entry1="1")
+        self.assertFalse(ws.solved)
+        self.assertIn(ws.task.labels[1],self.game.message)
+        self.assertIn(ws.task.hint,self.game.message)
+        self.action("course_check",entry0=ws.task.answers[0],entry1=ws.task.answers[1])
+        self.assertTrue(ws.solved)
+        self.assertFalse(self.game.course.evidence(ws.lesson,ws.stage).first_unaided)
+
+    def test_fractional_area_fresh_constructs_bands_and_retains_retry(self):
+        ws = self.game.open_course("5.NF.B.4b", "independent")
+        form = ws.assessment
+        assert form is not None
+        self.assertIn("square whole", response_controls(ws))
+        correct = witness(ws.task)
+        wrong = witness(ws.task)
+        blue = next(cell for cell, color in wrong.cells.items() if color == 1)
+        wrong.cells[blue], wrong.cells[(0, 0)] = 3, 1
+        self.game.action(dict(fields_for(ws.task, wrong), action=["course_check"], workspace=[ws.token]))
+        self.assertFalse(ws.solved)
+        self.game = BrowserGame(self.path)
+        ws = self.game.open_course("5.NF.B.4b", "independent")
+        self.assertEqual(ws.assessment, form)
+        self.game.action(dict(fields_for(ws.task, correct), action=["course_check"], workspace=[ws.token]))
+        evidence = BrowserGame(self.path).course.evidence(ws.lesson, ws.stage)
+        assert evidence is not None
+        self.assertTrue(evidence.last_correct and evidence.last_assisted)
+        self.assertEqual(evidence.fresh_unaided, 0)
+
+    def test_fractional_area_hint_survives_restart(self):
+        ws = self.game.open_course("5.NF.B.4b", "independent")
+        self.game.action(dict(fields_for(ws.task, ws.response), action=["course_hint"], workspace=[ws.token]))
+        self.game = BrowserGame(self.path)
+        ws = self.game.open_course("5.NF.B.4b", "independent")
+        self.game.action(dict(fields_for(ws.task, witness(ws.task)), action=["course_check"], workspace=[ws.token]))
+        evidence = BrowserGame(self.path).course.evidence(ws.lesson, ws.stage)
+        assert evidence is not None
+        self.assertTrue(evidence.last_correct and evidence.last_assisted)
+        self.assertEqual(evidence.fresh_unaided, 0)
 
     def test_number_line_to_100_renders_tens_and_accepts_markers(self):
         ws=self.game.open_course("2.MD.B.6","independent",authored=True)

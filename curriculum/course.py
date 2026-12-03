@@ -246,6 +246,7 @@ class Task:
     labels: tuple[str, ...] = ()
     answers: tuple[str, ...] = ()
     answer_denominators: tuple[int, ...] = field(default=(), repr=False)
+    answer_fraction_denominators: tuple[int, ...] = field(default=(), repr=False)
     answer_formats: tuple[str, ...] = field(default=(), repr=False)
     answer_multiples: tuple[int, ...] = field(default=(), repr=False)
     decomposition_total: int | None = field(default=None, repr=False)
@@ -264,6 +265,8 @@ class Task:
     counts: tuple[int, ...] = ()
     row_counts: tuple[int, ...] = ()
     column_counts: tuple[int, ...] = ()
+    strip_partitions: tuple[int, ...] = field(default=(), repr=False)
+    fraction_area_model: tuple[int, ...] = field(default=(), repr=False)
     vertical_split: bool = field(default=False, repr=False)
     blue_tens_rows: bool = field(default=False, repr=False)
     dynamic_grid: bool = False
@@ -278,6 +281,7 @@ class Task:
     maximum: int = 0
     denominator: int = 1
     partition: bool = False
+    partition_choices: tuple[int, ...] = field(default=(), repr=False)
     values: tuple[Fraction, ...] = ()
     heights: tuple[int, ...] = ()
     histogram: bool = False
@@ -304,13 +308,13 @@ class Task:
             "bars": {"labels", "values", "maximum"},
             "sequence": {"start", "stop", "step"},
         }
-        optional: set[str] = ({"answer_denominators", "answer_formats", "answer_multiples", "collection", "collection_groups", "clock", "ruler",
+        optional: set[str] = ({"answer_denominators", "answer_fraction_denominators", "answer_formats", "answer_multiples", "collection", "collection_groups", "clock", "ruler",
                                "row_equation", "show_array",
                                "decomposition_total", "one_to_one"} if kind == "entry"
                               else {"order_dependencies"} if kind == "order"
-                              else {"row_counts", "column_counts", "dynamic_grid", "layout", "vertical_split", "blue_tens_rows"} if kind == "tiles"
+                              else {"row_counts", "column_counts", "dynamic_grid", "layout", "vertical_split", "blue_tens_rows", "strip_partitions", "fraction_area_model"} if kind == "tiles"
                               else {"constraints", "curve"} if kind == "plot"
-                              else {"partition"} if kind == "number_line"
+                              else {"partition", "partition_choices"} if kind == "number_line"
                               else {"histogram"} if kind == "bars" else set())
         if (kind not in required or not set(common) | required[kind] <= data.keys()
                 or not data.keys() <= set(common) | required[kind] | optional):
@@ -321,6 +325,8 @@ class Task:
                 raise ValueError("Every answer needs one label")
             denominators = (integers(data["answer_denominators"], 0, 10000, len(answers))
                             if "answer_denominators" in data else ())
+            fraction_denominators = (integers(data["answer_fraction_denominators"], 1, 10000)
+                                     if "answer_fraction_denominators" in data else ())
             formats = strings(data["answer_formats"], maximum=6) if "answer_formats" in data else ()
             multiples = (integers(data["answer_multiples"], 0, 10000, len(answers))
                          if "answer_multiples" in data else ())
@@ -362,6 +368,14 @@ class Task:
                 item not in ("any", "fraction", "decimal", "expression", "numeral", "dollars") for item in formats
             )):
                 raise ValueError("Answer formats must match the fields and use supported notation")
+            if "answer_fraction_denominators" in data:
+                exemplar = re.fullmatch(r"\d+\s*/\s*(\d+)", answers[0]) if len(answers) == 1 else None
+                if (not fraction_denominators or len(fraction_denominators) > 20
+                        or len(set(fraction_denominators)) != len(fraction_denominators)
+                        or formats != ("fraction",) or denominators or multiples or collection
+                        or clock or ruler or row_equation or one_to_one or decomposition_total is not None
+                        or exemplar is None or int(exemplar[1]) not in fraction_denominators):
+                    raise ValueError("Fraction denominator choices require one valid fraction exemplar and no other constraints")
             if decomposition_total is not None and (
                 len(answers) != 4 or formats != ("numeral",) * 4 or denominators or multiples or collection or one_to_one
                 or not _decomposition_pairs(answers, decomposition_total)
@@ -399,6 +413,7 @@ class Task:
                 ):
                     raise ValueError("Dollar answers require two decimal places without numeric constraints")
             return cls(*base, labels=labels, answers=answers, answer_denominators=denominators,
+                       answer_fraction_denominators=fraction_denominators,
                        answer_formats=formats, answer_multiples=multiples, collection=collection,
                        collection_groups=collection_groups,
                        decomposition_total=decomposition_total, one_to_one=one_to_one, clock=clock, ruler=ruler,
@@ -428,6 +443,10 @@ class Task:
             counts = integers(data["counts"], 0, columns * rows)
             row_counts = integers(data.get("row_counts", []), 0, columns)
             column_counts = integers(data.get("column_counts", []), 0, rows)
+            strip_partitions = (integers(data["strip_partitions"], 2, 12, 2)
+                                if "strip_partitions" in data else ())
+            fraction_area_model = (integers(data["fraction_area_model"], 1, 11, 2)
+                                   if "fraction_area_model" in data else ())
             if not counts or len(counts) > 3 or sum(counts) > columns * rows:
                 raise ValueError("Tile counts exceed the board or available colors")
             if row_counts and (len(row_counts) != rows or sum(row_counts) != sum(counts)):
@@ -457,8 +476,25 @@ class Task:
                                    or (len(counts) == 2 and counts[1] >= 10)
                                    or row_counts or column_counts):
                 raise ValueError("Tens rows require blue full tens and fewer than ten gold ones")
+            if strip_partitions and (
+                rows != 2 or layout != "rectangle" or dynamic or vertical_split or blue_tens_rows
+                or column_counts or len(counts) != 1 or len(row_counts) != 2
+                or strip_partitions[0] == strip_partitions[1]
+                or any(columns % parts for parts in strip_partitions)
+                or row_counts[0] != row_counts[1] or row_counts[0] == 0
+                or any(row_counts[y] % (columns // parts) for y, parts in enumerate(strip_partitions))
+            ):
+                raise ValueError("Fraction strips need two equal, nonempty same-whole rows with compatible partitions")
+            if fraction_area_model:
+                width, height = fraction_area_model
+                if (width >= columns or height >= rows or layout != "rectangle" or dynamic
+                        or vertical_split or blue_tens_rows or strip_partitions or row_counts or column_counts
+                        or counts != (width * (rows - height), height * (columns - width), width * height)):
+                    raise ValueError("Fraction area model requires two proper overlapping bands on one whole")
             return cls(*base, columns=columns, rows=rows, counts=counts,
-                       row_counts=row_counts, column_counts=column_counts, vertical_split=vertical_split,
+                       row_counts=row_counts, column_counts=column_counts, strip_partitions=strip_partitions,
+                       fraction_area_model=fraction_area_model,
+                       vertical_split=vertical_split,
                        blue_tens_rows=blue_tens_rows, dynamic_grid=dynamic, layout=layout)
         if kind == "plot":
             bounds = integers(data["bounds"], -12, 12, 4)
@@ -495,6 +531,13 @@ class Task:
             partition = data.get("partition", False)
             if type(partition) is not bool:
                 raise ValueError("Partition flag must be boolean")
+            choices = (integers(data["partition_choices"], 1, 12)
+                       if "partition_choices" in data else ())
+            if "partition_choices" in data and (
+                not partition or not choices or len(set(choices)) != len(choices)
+                or denominator not in choices
+            ):
+                raise ValueError("Partition choices require a partition task and include its exemplar denominator")
             if (minimum >= maximum or (kind == "number_line" and len(set(values)) != len(values)) or any(
                 not minimum <= value <= maximum or (value * denominator).denominator != 1
                 for value in values
@@ -505,7 +548,8 @@ class Task:
             if kind == "dot_plot" and max(Counter(values).values()) > 8:
                 raise ValueError("Dot plot supports up to eight stacked observations at a value")
             return cls(*base, minimum=minimum, maximum=maximum,
-                       denominator=denominator, values=values, partition=partition)
+                       denominator=denominator, values=values, partition=partition,
+                       partition_choices=choices)
         if kind == "bars":
             labels = strings(data["labels"])
             maximum = integer(data["maximum"], 1, 20)
@@ -555,6 +599,12 @@ def check(task: Task, response: Response) -> bool:
     if task.kind == "entry":
         if len(response.entries) != len(task.answers):
             return False
+        if task.answer_fraction_denominators:
+            if len(response.entries) != 1 or len(response.entries[0]) > 120:
+                return False
+            fraction = re.fullmatch(r"\s*\d+\s*/\s*(\d+)\s*", response.entries[0])
+            if fraction is None or int(fraction[1]) not in task.answer_fraction_denominators:
+                return False
         if task.row_equation:
             return _row_equation_matches(response.entries[0], task.row_equation[0], task.row_equation[1])
         if task.one_to_one:
@@ -643,6 +693,16 @@ def check(task: Task, response: Response) -> bool:
                 sum(response.cells.get((x, y)) == 1 for x in range(task.columns)) not in (0, 10)
                 for y in range(task.rows)):
             return False
+        if task.strip_partitions and any(
+                ((x, y) in response.cells) != (x < task.row_counts[y])
+                for y in range(2) for x in range(task.columns)):
+            return False
+        if task.fraction_area_model:
+            width, height = task.fraction_area_model
+            if any(response.cells.get((x, y), 0) !=
+                   (3 if x < width and y < height else 1 if x < width else 2 if y < height else 0)
+                   for y in range(task.rows) for x in range(task.columns)):
+                return False
         return (counts == task.counts and (not task.row_counts or rows == task.row_counts)
                 and (not task.column_counts or columns == task.column_counts))
     if task.kind == "plot":
@@ -661,7 +721,11 @@ def check(task: Task, response: Response) -> bool:
             return False
         return (tuple(response.points) == task.points if task.ordered else set(response.points) == set(task.points))
     if task.kind == "number_line":
-        return ((not task.partition or response.denominator == task.denominator)
+        partition_ok = (type(response.denominator) is int and response.denominator in task.partition_choices
+                       and all((position * response.denominator).denominator == 1 for position in response.positions)
+                       if task.partition_choices else
+                       not task.partition or response.denominator == task.denominator)
+        return (partition_ok
                 and len(response.positions) == len(task.values) and set(response.positions) == set(task.values))
     if task.kind == "box_plot":
         return tuple(response.positions) == task.values

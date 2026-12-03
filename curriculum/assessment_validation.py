@@ -167,7 +167,8 @@ def _validate_fraction_location(problem: Assessment) -> None:
         raise ValueError(f"Independent mathematics check failed: {problem.lesson_id}/{problem.stage}")
     numerator, denominator = p
     if problem.stage == "independent":
-        pattern = r"Mark (\d+)/(\d+) on the number line\."
+        pattern = (r"Choose 2, 3, 4, 6, or 8 equal parts per whole so a tick can show "
+                   r"(\d+)/(\d+)\. Mark that point on the number line\.")
     elif problem.stage == "application":
         pattern = r"A trail is (\d+)/(\d+) kilometers long\. Mark its length on the number line\."
     else:
@@ -178,7 +179,8 @@ def _validate_fraction_location(problem: Assessment) -> None:
              and task.kind == "number_line" and task.minimum == 0
              and task.maximum == (1 if numerator < denominator else 2)
              and task.denominator == denominator and task.values == (Fraction(numerator, denominator),)
-             and not task.partition)
+             and (task.partition and task.partition_choices == (2, 3, 4, 6, 8)
+                  if problem.stage == "independent" else not task.partition and not task.partition_choices))
     if not valid:
         raise ValueError(f"Independent mathematics check failed: {problem.lesson_id}/{problem.stage}")
 
@@ -218,8 +220,34 @@ def _validate_parity_pairs(problem: Assessment) -> None:
         raise ValueError(f"Independent mathematics check failed: {problem.lesson_id}/{problem.stage}")
 
 
+def _validate_fraction_area_model(problem: Assessment) -> None:
+    task, p = problem.task, problem.parameters
+    valid = len(p) == 4 and problem.lesson_id == "5.NF.B.4b"
+    if valid:
+        a, b, c, d = p
+        prompt = (f"Tony is building a signal on a square whole. Use the {b} columns and {d} rows "
+                  f"to show {a}/{b} of the width from the left and {c}/{d} of the height from the top. "
+                  "Paint the width-only region blue, the height-only region gold, and their overlap green. "
+                  "Leave the rest empty.")
+        explanation = (f"The overlap has {a*c} of the {b*d} equal parts of the whole, "
+                       f"so {a}/{b} times {c}/{d} is {a*c}/{b*d}.")
+        valid = (0 < a < b <= 6 and 0 < c < d <= 6 and math.lcm(b, d) <= 12
+                 and task.kind == "tiles" and task.prompt == prompt and task.explanation == explanation
+                 and (task.columns, task.rows) == (b, d) and task.fraction_area_model == (a, c)
+                 and task.counts == (a*(d-c), c*(b-a), a*c)
+                 and not task.dynamic_grid and task.layout == "rectangle"
+                 and not task.strip_partitions and not task.vertical_split and not task.blue_tens_rows
+                 and not task.row_counts and not task.column_counts
+                 and Fraction(a*c, b*d) == Fraction(a, b) * Fraction(c, d))
+    if not valid:
+        raise ValueError(f"Independent mathematics check failed: {problem.lesson_id}/{problem.stage}")
+
+
 def validate(problem: Assessment) -> None:
     task, p, family = problem.task, problem.parameters, problem.family
+    if family == "fraction_area" and problem.stage == "independent":
+        _validate_fraction_area_model(problem)
+        return
     if family == "parity_pairs":
         _validate_parity_pairs(problem)
         return
@@ -841,9 +869,64 @@ def validate(problem: Assessment) -> None:
         valid = (task.kind == "entry" and len(answers) == 2
                  and answers[0] == side_product * tile_denominator**2
                  and answers[1] == side_product)
-    elif family == "equivalent":
+    elif family in ("equivalent", "equivalent_grade3"):
         n, d, target = p
-        valid = len(answers) == 1 and answers[0]*d == n*target
+        grade3 = family == "equivalent_grade3"
+        domain_valid = (0 < n <= d and d in (2, 3, 4, 6, 8)
+                        and target in (2, 3, 4, 6, 8) and target > d and target % d == 0
+                        and problem.lesson_id == "3.NF.A.3b") if grade3 else (
+                            0 < n < d < target <= 12 and target % d == 0)
+        if problem.stage == "independent":
+            match = re.fullmatch(
+                r"Tony needs (\d+)/(\d+) of a ribbon\. Paint that amount on strip A, "
+                r"then paint the same amount on strip B\. Both strips are the same-sized whole\. "
+                r"Strip A has (\d+) equal parts; strip B has (\d+) equal parts\. Start at the left\.", task.prompt)
+            valid = (match is not None and tuple(map(int, match.groups())) == (n, d, d, target)
+                     and domain_valid
+                     and task.kind == "tiles" and task.columns == target and task.rows == 2
+                     and task.strip_partitions == (d, target) and len(task.row_counts) == 2
+                     and task.row_counts[0] == task.row_counts[1]
+                     and task.row_counts[0]*d == n*target
+                     and task.counts == (sum(task.row_counts),)
+                     and not task.dynamic_grid and not task.column_counts and task.layout == "rectangle")
+        elif problem.stage == "application":
+            prompt = re.fullmatch(
+                r"Tony compares two same-sized ribbons\. Arrange an explanation of why "
+                r"(\d+)/(\d+) of a ribbon equals (\d+)/(\d+) of a ribbon\.", task.prompt)
+            patterns = (
+                r"Start with (\d+) of (\d+) equal parts of the whole\.",
+                r"Split every original part into (\d+) equal smaller parts\.",
+                r"The whole has (\d+) parts and the selected amount has (\d+) parts\.",
+                r"The amount and the whole did not change, so (\d+)/(\d+) = (\d+)/(\d+)\.",
+            )
+            matches = ([re.fullmatch(pattern, card) for pattern, card in zip(patterns, task.cards)]
+                       if len(task.cards) == len(patterns) else [])
+            valid = (domain_valid and task.kind == "order" and prompt is not None
+                     and len(matches) == 4 and all(match is not None for match in matches)
+                     and task.answer == (0, 1, 2, 3)
+                     and task.order_dependencies == ((0, 2), (1, 2), (2, 3)))
+            if valid and prompt is not None and all(match is not None for match in matches):
+                start, split, result, conclusion = matches
+                assert start is not None and split is not None and result is not None and conclusion is not None
+                count, whole = map(int, start.groups())
+                factor = int(split[1])
+                parts, selected = map(int, result.groups())
+                valid = (tuple(map(int, prompt.groups())) == (n, d, selected, target)
+                         and (count, whole) == (n, d) and parts == target
+                         and parts == whole * factor and selected == count * factor
+                         and tuple(map(int, conclusion.groups())) == (n, d, selected, target))
+        elif problem.stage == "retention":
+            allowed = (2, 3, 4, 6, 8) if grade3 else (2, 3, 4, 5, 6, 8, 10, 12, 100)
+            prompt = (f"Write a fraction equal to {n}/{d} using a different denominator. "
+                      f"Choose a denominator from {', '.join(map(str, allowed))}.")
+            exemplar = re.fullmatch(r"(\d+)/(\d+)", task.answers[0]) if len(task.answers) == 1 else None
+            valid = (domain_valid and task.prompt == prompt and task.kind == "entry"
+                     and task.labels == ("Equivalent fraction",) and task.answer_formats == ("fraction",)
+                     and task.answer_fraction_denominators == tuple(value for value in allowed if value != d)
+                     and not task.answer_denominators and not task.answer_multiples and exemplar is not None
+                     and int(exemplar[2]) == target and int(exemplar[1])*d == n*target)
+        else:
+            valid = len(answers) == 1 and answers[0]*d == n*target
     elif family in ("fraction_add", "signed_product", "fraction_divide"):
         if family == "fraction_divide":
             a, b, c, d = p

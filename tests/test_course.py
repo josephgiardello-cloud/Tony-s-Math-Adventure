@@ -372,6 +372,28 @@ class TaskAssessmentTests(unittest.TestCase):
                 task("entry", labels=["Fraction", "Other"], answers=["35/100", "3/4"],
                      answer_denominators=invalid)
 
+    def test_fraction_denominator_choices_require_a_valid_written_fraction(self):
+        fields = {"labels": ["Fraction"], "answers": ["2/4"], "answer_formats": ["fraction"],
+                  "answer_fraction_denominators": [4, 6, 8]}
+        question = task("entry", **fields)
+        for value in ("2/4", "3/6", "4/8"):
+            self.assertTrue(check(question, Response(entries=[value])))
+        for value in ("1/2", "0.5", "1 0/2", "2/0", "0/4", "3/4", "2/" + "9" * 5000):
+            self.assertFalse(check(question, Response(entries=[value])))
+        for overrides in ({"answer_fraction_denominators": []},
+                          {"answer_fraction_denominators": [4, 4]},
+                          {"answer_fraction_denominators": [True]},
+                          {"answer_fraction_denominators": [2]},
+                          {"answer_formats": ["any"]},
+                          {"answers": ["0.5"]},
+                          {"answer_denominators": [4]}):
+            with self.subTest(overrides=overrides), self.assertRaises(ValueError):
+                task("entry", **dict(fields, **overrides))
+        current = replace(lesson(), independent=question)
+        unconstrained = replace(current, independent=replace(question, answer_fraction_denominators=()))
+        self.assertNotEqual(task_fingerprint(current, "independent"), task_fingerprint(unconstrained, "independent"))
+        self.assertNotEqual(source_fingerprint(current), source_fingerprint(unconstrained))
+
     def test_actual_fraction_form_and_evidence_fingerprint(self):
         lessons = {current.id: current for current in load_course()}
         for key, stage, correct, wrong in (
@@ -592,6 +614,64 @@ class TaskAssessmentTests(unittest.TestCase):
         wrong_layout = {(0, 0): 1, (1, 0): 2, (2, 0): 1, (1, 1): 2}
         self.assertFalse(check(question, Response(cells=wrong_layout)))
         self.assertFalse(check(question, Response(cells=cells | {(8, 8): 1})))
+
+    def test_fraction_strip_schema_and_exact_aligned_construction(self):
+        fields = dict(columns=6, rows=2, counts=[6], row_counts=[3, 3], strip_partitions=[2, 6])
+        question = task("tiles", **fields)
+        correct = {(x, y): 1 for y in range(2) for x in range(3)}
+        self.assertTrue(check(question, Response(cells=correct)))
+        self.assertFalse(check(question, Response(cells={(x, y): 1 for y in range(2) for x in range(6)})))
+        self.assertFalse(check(question, Response(cells={(x, y): 1 for y in range(2) for x in range(3, 6)})))
+        self.assertFalse(check(question, Response(cells=correct | {(6, 0): 1})))
+        current = lesson()
+        altered = replace(current, independent=question)
+        changed_partition = replace(altered, independent=replace(question, strip_partitions=(3, 6)))
+        self.assertNotEqual(task_fingerprint(altered, "independent"), task_fingerprint(changed_partition, "independent"))
+        self.assertNotEqual(source_fingerprint(altered), source_fingerprint(changed_partition))
+        for change in ({"strip_partitions": [4, 6]}, {"strip_partitions": [6, 6]},
+                       {"strip_partitions": [2]}, {"strip_partitions": []},
+                       {"counts": [0], "row_counts": [0, 0]},
+                       {"counts": [4], "row_counts": [2, 2]},
+                       {"counts": [5], "row_counts": [3, 2]},
+                       {"layout": "circle"}):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                task("tiles", **(fields | change))
+
+    def test_fraction_area_model_requires_correct_regions_and_schema(self):
+        fields = dict(columns=3, rows=2, counts=[1, 2, 1], fraction_area_model=[1, 1])
+        question = task("tiles", **fields)
+        correct = {(0, 0): 3, (0, 1): 1, (1, 0): 2, (2, 0): 2}
+        self.assertTrue(check(question, Response(cells=correct)))
+        swapped = correct | {(0, 0): 1, (0, 1): 3}
+        self.assertFalse(check(question, Response(cells=swapped)))
+        self.assertFalse(check(question, Response(cells=correct | {(1, 1): 1})))
+        current = replace(lesson(), independent=question)
+        changed = replace(current, independent=replace(question, fraction_area_model=(2, 1)))
+        self.assertNotEqual(task_fingerprint(current, "independent"), task_fingerprint(changed, "independent"))
+        self.assertNotEqual(source_fingerprint(current), source_fingerprint(changed))
+        for change in ({"fraction_area_model": []}, {"fraction_area_model": [0, 1]},
+                       {"fraction_area_model": [3, 1]}, {"fraction_area_model": [1, 2]},
+                       {"counts": [2, 1, 1]}, {"dynamic_grid": True}, {"layout": "circle"},
+                       {"row_counts": [3, 1]}):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                task("tiles", **(fields | change))
+
+    def test_number_line_partition_choice_schema_and_fingerprints(self):
+        fields = dict(minimum=0, maximum=1, denominator=2, values=["1/2"],
+                      partition=True, partition_choices=[2, 3, 4, 6, 8])
+        question = task("number_line", **fields)
+        self.assertTrue(check(question, Response(positions=[Fraction(1, 2)], denominator=4)))
+        self.assertFalse(check(question, Response(positions=[Fraction(1, 2)], denominator=3)))
+        self.assertFalse(check(question, Response(positions=[Fraction(1, 2)], denominator=10)))
+        current = replace(lesson(), independent=question)
+        altered = replace(current, independent=replace(question, partition_choices=(2, 4, 6, 8)))
+        self.assertNotEqual(task_fingerprint(current, "independent"), task_fingerprint(altered, "independent"))
+        self.assertNotEqual(source_fingerprint(current), source_fingerprint(altered))
+        for change in ({"partition": False}, {"partition_choices": []},
+                       {"partition_choices": [2, 2]}, {"partition_choices": [3, 4]},
+                       {"partition_choices": [2, 13]}):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                task("number_line", **(fields | change))
 
     def test_vertical_tile_regions_check_arrangement_and_both_color_orders(self):
         lesson = next(item for item in load_course() if item.id == "ENRICH.3")
@@ -920,6 +1000,128 @@ class CourseWorkspaceTests(unittest.TestCase):
         self.tool.open(current, 4)
         self.tool.draw(self.surface)
         return current
+
+    def test_equivalent_fraction_strip_is_built_with_keyboard(self):
+        import pygame
+        lessons = {item.id: item for item in load_course()}
+        for key in ("3.NF.A.3b", "4.NF.A.1"):
+            with self.subTest(lesson=key):
+                current = lessons[key]
+                self.tool.open(current, 4)
+                question = self.tool.task
+                self.assertEqual(question.kind, "tiles")
+                self.tool.draw(self.surface)
+                for row, parts in enumerate(question.strip_partitions):
+                    if row:
+                        self.tool.handle_key(pygame.K_DOWN)
+                        for _ in range(question.columns):
+                            self.tool.handle_key(pygame.K_LEFT)
+                    filled_parts = question.row_counts[row] * parts // question.columns
+                    for part in range(filled_parts):
+                        self.tool.handle_key(pygame.K_RETURN)
+                        if part + 1 < filled_parts:
+                            self.tool.handle_key(pygame.K_RIGHT)
+                self.tool.submit()
+                self.assertTrue(self.tool.solved)
+                self.assertTrue(self.profile.evidence(current, "independent").last_first_unaided)
+
+    def test_fraction_location_chooses_partition_with_keyboard(self):
+        import pygame
+        current = next(item for item in load_course() if item.id == "3.NF.A.2b")
+        self.tool.open(current, 4)
+        question = self.tool.task
+        assert question is not None
+        self.assertEqual(self.tool.response.denominator, 1)
+        for _ in range(question.denominator - 1):
+            self.tool.handle_key(pygame.K_PLUS)
+        for _ in range(question.values[0].numerator * question.denominator // question.values[0].denominator):
+            self.tool.handle_key(pygame.K_RIGHT)
+        self.tool.handle_key(pygame.K_RETURN)
+        self.tool.draw(self.surface)
+        self.tool.submit()
+        self.assertTrue(self.tool.solved)
+        self.assertTrue(self.profile.evidence(current, "independent").last_first_unaided)
+
+    def test_fraction_area_model_keyboard_and_square_whole(self):
+        import pygame
+        current = next(item for item in load_course() if item.id == "5.NF.B.4b")
+        self.tool.open(current, 4)
+        question = self.tool.task
+        assert question is not None
+        transform = self.tool.tile_transform(question)
+        self.assertEqual(transform.bounds.width, transform.bounds.height)
+        self.tool.draw(self.surface)
+        correct = witness(question).cells
+        for y in range(question.rows):
+            if y:
+                self.tool.handle_key(pygame.K_DOWN)
+                for _ in range(question.columns - 1):
+                    self.tool.handle_key(pygame.K_LEFT)
+            for x in range(question.columns):
+                color = correct.get((x, y), 0)
+                if color:
+                    while self.tool.color != color:
+                        self.tool.handle_key(pygame.K_TAB)
+                    self.tool.handle_key(pygame.K_RETURN)
+                if x + 1 < question.columns:
+                    self.tool.handle_key(pygame.K_RIGHT)
+        self.tool.submit()
+        self.assertTrue(self.tool.solved)
+        self.assertTrue(self.profile.evidence(current, "independent").last_first_unaided)
+
+    def test_fraction_area_model_pointer_hits_rectangular_cells(self):
+        current = next(item for item in load_course() if item.id == "5.NF.B.4b")
+        self.tool.open(current, 4)
+        question = self.tool.task
+        assert question is not None
+        grid = self.tool.tile_transform(question)
+        for cell, color in witness(question).cells.items():
+            self.tool.color = color
+            self.tool.cancel_pointer()
+            self.tool.paint(question, grid.cell_rect(cell).center)
+        self.assertTrue(check(question, self.tool.response))
+
+    def test_fraction_strip_pointer_paints_and_erases_whole_source_parts(self):
+        current = next(item for item in load_course() if item.id == "4.NF.A.1")
+        self.tool.open(current, 4)
+        question = self.tool.task
+        grid = self.tool.grid_representation(question).transform(self.tool._pixel_rect(self.tool.work_area()))
+        group = question.columns // question.strip_partitions[0]
+        self.tool.paint(question, grid.cell_rect((group - 1, 0)).center)
+        self.assertEqual(self.tool.response.cells, {(x, 0): 1 for x in range(group)})
+        self.tool.color = 0
+        self.tool.paint(question, grid.cell_rect((0, 0)).center)
+        self.assertEqual(self.tool.response.cells, {})
+
+    def test_equivalent_fraction_explanation_accepts_keyboard_order(self):
+        import pygame
+        lessons = {item.id: item for item in load_course()}
+        for key in ("3.NF.A.3b", "4.NF.A.1"):
+            with self.subTest(lesson=key):
+                current = lessons[key]
+                self.tool.open(current, 5)
+                self.assertEqual(self.tool.task.kind, "order")
+                for index in (1, 0, 2, 3):
+                    self.tool.handle_key(pygame.K_1 + self.tool.card_order.index(index))
+                self.tool.submit()
+                self.assertTrue(self.tool.solved)
+                self.assertTrue(self.profile.evidence(current, "application").last_first_unaided)
+
+    def test_equivalent_fraction_writing_accepts_keyboard_entry(self):
+        lessons = {item.id: item for item in load_course()}
+        for key in ("3.NF.A.3b", "4.NF.A.1"):
+            with self.subTest(lesson=key):
+                current = lessons[key]
+                self.tool.open(current, 6)
+                form = self.tool.assessment
+                assert form is not None
+                n, d, _ = form.parameters
+                denominator = next(value for value in self.tool.task.answer_fraction_denominators
+                                   if n * value % d == 0)
+                self.tool.text_input(f"{n * denominator // d}/{denominator}")
+                self.tool.submit()
+                self.assertTrue(self.tool.solved)
+                self.assertTrue(self.profile.evidence(current, "retention").last_first_unaided)
 
     def test_clock_face_draws_and_accepts_separate_time_fields(self):
         from course_ui import BLUE, INK
