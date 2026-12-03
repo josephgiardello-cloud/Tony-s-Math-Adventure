@@ -810,6 +810,52 @@ class GuidedGameIntegrationTests(unittest.TestCase):
             tool.submit()
             self.assertTrue(tool.solved)
 
+    def test_domain_event_grid_complete_image_and_displays_render_and_grade_in_desktop(self):
+        from curriculum.quality import witness
+        game = self.game
+        game.go("select")
+        game.handle_key(pygame.K_c)
+        tool = game.interaction
+        self.assertIsInstance(tool, CourseTool)
+        for key in ("7.SP.C.8b", "8.G.A.4", "6.SP.B.4", "6.G.A.3", "4.MD.A.1", "5.MD.A.1",
+                    "6.RP.A.1", "6.RP.A.2", "6.RP.A.3a", "6.RP.A.3c", "7.RP.A.1",
+                    "7.RP.A.2a", "7.RP.A.2d", "7.RP.A.3", "6.EE.B.8", "7.EE.B.4b",
+                    "8.EE.A.2", "8.NS.A.2"):
+            lesson = next(item for item in tool.lessons if item.id == key)
+            for stage in (4, 5, 6):
+                tool.open(lesson, stage)
+                game.draw()
+                tool.response = witness(tool.task)
+                tool.submit()
+                self.assertTrue(tool.solved)
+
+    def test_solution_ray_keyboard_constructs_both_controls_and_feedback_checks_side(self):
+        from curriculum.quality import witness
+        game = self.game
+        game.go("select")
+        game.handle_key(pygame.K_c)
+        tool = game.interaction
+        self.assertIsInstance(tool, CourseTool)
+        lesson = next(item for item in tool.lessons if item.id == "7.EE.B.4b")
+        tool.open(lesson, 4)
+        task = tool.task
+        expected = witness(task)
+        game.draw()
+        self.assertEqual(tool.response.entries, ["", ""])
+        for _ in range(int((expected.positions[0]-task.minimum)*task.denominator)):
+            game.handle_key(pygame.K_RIGHT)
+        game.handle_key(pygame.K_RETURN)
+        game.handle_key(pygame.K_l if expected.entries[0] == "right" else pygame.K_r)
+        game.handle_key(pygame.K_c if expected.entries[1] == "closed" else pygame.K_o)
+        game.draw()
+        game.handle_key(pygame.K_F3)
+        self.assertFalse(tool.solved)
+        self.assertIn("each side", tool.message)
+        game.handle_key(pygame.K_r if expected.entries[0] == "right" else pygame.K_l)
+        game.handle_key(pygame.K_F3)
+        self.assertTrue(tool.solved)
+        self.assertEqual(tool.response.entries, expected.entries)
+
     def test_fresh_one_more_forms_render_and_grade_in_desktop(self):
         from curriculum.quality import witness
         game = self.game

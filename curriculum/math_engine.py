@@ -10,7 +10,9 @@ import re
 from types import MappingProxyType
 from typing import Literal
 
-from .derivations import SolutionStep
+from . import domain_models
+from .domain_models import DomainCertificate
+from .derivations import SolutionStep, render_certificate
 from .expressions import (
     BinaryExpression, Equation, Expression, FunctionExpression, PowerExpression, RationalTerm, Variable,
     expression_children, format_expression, validate_expression,
@@ -224,6 +226,23 @@ class GeneratedMathChallenge:
 class MathematicalEngine:
     rules = MappingProxyType({**RULE_REGISTRY, **ROW_RULES})
     formulas = FORMULAS
+    summarize = staticmethod(domain_models.summarize)
+    frequency_model = staticmethod(domain_models.frequency_model)
+    sample_space = staticmethod(domain_models.sample_space)
+    affine_image = staticmethod(domain_models.affine_image)
+    plane_measurements = staticmethod(domain_models.plane_measurements)
+    prism = staticmethod(domain_models.prism)
+    circular_measurements = staticmethod(domain_models.circular_measurements)
+    exact_distance = staticmethod(domain_models.exact_distance)
+    units = domain_models.UNITS
+    convert_units = staticmethod(domain_models.convert_units)
+    ratio_model = staticmethod(domain_models.ratio_model)
+    proportional_model = staticmethod(domain_models.proportional_model)
+    test_proportion = staticmethod(domain_models.test_proportion)
+    percent_model = staticmethod(domain_models.percent_model)
+    solve_inequality = staticmethod(domain_models.solve_inequality)
+    root_bounds = staticmethod(domain_models.root_bounds)
+    power_roots = staticmethod(domain_models.power_roots)
 
     def _calculate(self, source: Expression | str, bindings: Mapping[str, ExactInput] | None,
                    operation: Literal["simplify", "substitute", "evaluate"]) -> MathResult:
@@ -384,15 +403,22 @@ class MathematicalEngine:
         return GeneratedMathChallenge(blueprint.id, form.id, seed, _bindings(parameters), source, solution)
 
     @staticmethod
-    def verify(certificate: RewriteCertificate | SolveCertificate | SystemCertificate) -> bool:
+    def verify(certificate: RewriteCertificate | SolveCertificate | SystemCertificate | DomainCertificate) -> bool:
         from .symbolic_validation import verify_rewrite, verify_solution, verify_system
+        if isinstance(certificate, DomainCertificate):
+            from .domain_validation import verify_domain_certificate
+            return verify_domain_certificate(certificate)
         if isinstance(certificate, RewriteCertificate):
             return verify_rewrite(certificate)
         if isinstance(certificate, SolveCertificate):
             return verify_solution(certificate)
         return verify_system(certificate)
 
-    def explain(self, result: MathResult | SolveResult | SystemResult) -> tuple[SolutionStep, ...]:
+    def explain(self, result: MathResult | SolveResult | SystemResult | DomainCertificate) -> tuple[SolutionStep, ...]:
+        if isinstance(result, DomainCertificate):
+            if not self.verify(result):
+                raise ValueError("Cannot explain an unverified mathematical result")
+            return render_certificate(result)
         if not self.verify(result.certificate):
             raise ValueError("Cannot explain an unverified mathematical result")
         certificate = result.certificate

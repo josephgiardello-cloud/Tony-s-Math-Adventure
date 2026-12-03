@@ -7,6 +7,7 @@ from unittest.mock import patch
 from course_progress import CourseProgress
 from curriculum.assessments import BINDINGS, PARAMETER_STAGES, build, choose, mathematical_key, parameter_pool
 from curriculum.course import Response, load_course
+from curriculum.domain_models import DomainCertificate
 from curriculum.equation_engine import EquationCertificate, EquivalenceCertificate
 from curriculum.fraction_engine import FractionCertificate, FractionExpression, derive_sum
 from curriculum.quality import witness
@@ -304,7 +305,7 @@ class SkillEngineTests(unittest.TestCase):
                     self.assertTrue(all(step.rule and step.statement for step in steps))
                     self.assertEqual(self.engine.reference(challenge), reference)
                     certificate = challenge.certificate
-                    if isinstance(certificate, FractionCertificate):
+                    if isinstance(certificate, (FractionCertificate, DomainCertificate)):
                         self.assertEqual(tuple(step.rule for step in steps[:len(certificate.steps)]),
                                          tuple(step.rule for step in certificate.steps))
                     elif isinstance(certificate, EquationCertificate):

@@ -185,7 +185,7 @@ def _validate_fraction_location(problem: Assessment) -> None:
              and task.denominator == denominator and task.values == (Fraction(numerator, denominator),)
              and verify_fraction_product_certificate(problem.certificate, problem.lesson_id,
                                                      (numerator, 1, 1, denominator))
-             and problem.certificate is not None and task.values == (problem.certificate.answer,)
+             and isinstance(problem.certificate, FractionCertificate) and task.values == (problem.certificate.answer,)
              and (task.partition and task.partition_choices == (2, 3, 4, 6, 8)
                   if problem.stage == "independent" else not task.partition and not task.partition_choices))
     if not valid:
@@ -570,7 +570,7 @@ def _validate_fraction_story(problem: Assessment) -> None:
         valid = (isinstance(certificate, EquationCertificate) and certificate.skill_id == problem.lesson_id
                  and certificate.equation == expected and verify_equation_certificate(certificate)
                  and answer is not None and answer * b == a)
-    valid = (valid and certificate is not None and answer == certificate.answer
+    valid = (valid and isinstance(certificate, (FractionCertificate, EquationCertificate)) and answer == certificate.answer
              and task.kind == "entry" and task.prompt == prompt and task.explanation == explanation
              and task.hint == "Identify the missing amount, then use equal-sized fraction units."
              and task.labels == ("liters",) and not task.answer_formats and not task.answer_denominators
@@ -582,6 +582,18 @@ def _validate_fraction_story(problem: Assessment) -> None:
 
 
 def validate(problem: Assessment) -> None:
+    from .domain_assessments import SCOPES as DOMAIN_SCOPES
+    if problem.family in DOMAIN_SCOPES:
+        from .domain_assessment_validation import validate_domain_assessment
+        validate_domain_assessment(problem)
+        return
+    task = problem.task
+    if task.cell_targets or task.column_labels or task.row_labels or task.reference_points or task.solution_relation:
+        raise ValueError(f"Independent mathematics check failed: {problem.lesson_id}/{problem.stage}")
+    _validate_legacy_assessment(problem)
+
+
+def _validate_legacy_assessment(problem: Assessment) -> None:
     task, p, family = problem.task, problem.parameters, problem.family
     if family == "fraction_area" and problem.stage == "independent":
         _validate_fraction_area_model(problem)
@@ -1306,7 +1318,7 @@ def validate(problem: Assessment) -> None:
                 valid = value*b*d == (a*d+c*b if op == 0 else a*d-c*b)
                 valid = valid and validate_fraction_arithmetic("fraction_add", p, task)
                 valid = valid and verify_fraction_sum_certificate(problem.certificate, problem.lesson_id, p)
-                valid = valid and problem.certificate is not None and value == problem.certificate.answer
+                valid = valid and isinstance(problem.certificate, FractionCertificate) and value == problem.certificate.answer
             elif family == "fraction_divide":
                 left, right = Fraction(a, b), Fraction(c, d)
                 prompt = (f"A ribbon is {left} meters long. One piece-length is {right} meters. "
@@ -1315,7 +1327,7 @@ def validate(problem: Assessment) -> None:
                 valid = (task.kind == "entry" and task.prompt == prompt and task.labels == ("Value",)
                          and validate_fraction_arithmetic("fraction_divide", p, task)
                          and verify_fraction_quotient_certificate(problem.certificate, problem.lesson_id, p)
-                         and problem.certificate is not None and value == problem.certificate.answer)
+                         and isinstance(problem.certificate, FractionCertificate) and value == problem.certificate.answer)
             elif op == 0:
                 valid = value*b*d == a*c
             else:

@@ -355,6 +355,8 @@ def response_controls(ws: CourseWorkspace) -> str:
         if circle:
             output += '<p>Each table row is one circle whole; each column is one equal sector. The preview updates without grading.</p>'+circle_preview(ws)
         names = ("Empty","Blue / pattern 1","Gold / pattern 2","Green / pattern 3")
+        if t.cell_targets:
+            names = ("Not in event", "In event")
         if t.strip_partitions:
             output += ('<p>Each row is one same-sized whole. Choose a pattern for each entire equal part, '
                        'starting at the left. Update the construction without grading to refresh the preview.</p>')
@@ -375,12 +377,15 @@ def response_controls(ws: CourseWorkspace) -> str:
             if t.fraction_area_model:
                 output += '<p>The preview is a square whole. Update the construction without grading to refresh it.</p>'+fraction_area_preview(ws)
             output += '<div class="spatial" role="region" aria-label="Tile construction" tabindex="0"><table><caption>Your tile grid</caption><thead><tr><th scope="col">Row</th>'
-            output += "".join(f'<th scope="col">Column {x+1}</th>' for x in range(r.columns))+'</tr></thead><tbody>'
+            output += "".join(f'<th scope="col">{e(t.column_labels[x]) if t.column_labels else f"Column {x+1}"}</th>'
+                              for x in range(r.columns))+'</tr></thead><tbody>'
             for y in range(r.rows):
-                output += f'<tr><th scope="row">{y+1}</th>'
+                row_name = t.row_labels[y] if t.row_labels else str(y+1)
+                output += f'<tr><th scope="row">{e(row_name)}</th>'
                 for x in range(r.columns):
                     name = f"cell{x}_{y}"
-                    output += f'<td><label class="sr-only" for="{name}">Row {y+1}, column {x+1}</label><select id="{name}" name="{name}">'
+                    column_name = t.column_labels[x] if t.column_labels else str(x+1)
+                    output += f'<td><label class="sr-only" for="{name}">Row {e(row_name)}, column {e(column_name)}</label><select id="{name}" name="{name}">'
                     output += "".join(f'<option value="{c}"'+(" selected" if r.cells.get((x,y),0)==c else "")+f'>{names[c]}</option>' for c in range(len(t.counts)+1))
                     output += '</select></td>'
                 output += '</tr>'
@@ -388,6 +393,9 @@ def response_controls(ws: CourseWorkspace) -> str:
     elif t.kind == "plot":
         output += f'<p>Coordinate grid: x from {t.bounds[0]} to {t.bounds[1]}; y from {t.bounds[2]} to {t.bounds[3]}. '
         output += 'Add integer-coordinate points. Point order defines connected paths where required; editing coordinates replaces dragging.</p>'
+        if t.reference_points:
+            output += '<p>Given figure (gray outline): '+e("; ".join(
+                f'{"ABCDEFGH"[i]} = ({x}, {y})' for i, (x, y) in enumerate(t.reference_points)))+'. Your image uses numbered points.</p>'
         if t.geometry:
             g=t.geometry
             output += f'<p>Construction requirements: {g.vertices} vertices, {e(g.shape)}'
@@ -406,6 +414,16 @@ def response_controls(ws: CourseWorkspace) -> str:
         if t.partition:
             output += input_field("parts","Intervals per unit",r.denominator,"number",'min="1" max="12"')+button("Set intervals and clear markers","course_partition")
         output += line_preview(ws)
+        if t.solution_relation:
+            output += '<p>Construct one boundary and a ray. Its arrow continues over all real values in that direction, beyond the displayed window. Open excludes the boundary; closed includes it.</p>'
+            for name, label, choices, selected in (
+                ("ray_direction", "Ray direction", ("left", "right"), r.entries[0]),
+                ("ray_endpoint", "Endpoint type", ("open", "closed"), r.entries[1]),
+            ):
+                output += f'<label for="{name}">{label}</label><select id="{name}" name="{name}"><option value="">Choose</option>'
+                for choice in choices:
+                    output += f'<option value="{choice}"'+(' selected' if choice == selected else '')+f'>{choice.capitalize()}</option>'
+                output += '</select>'
         labels = ("Minimum","Lower quartile (Q1)","Median","Upper quartile (Q3)","Maximum")
         for i,p in enumerate(r.positions):
             output += input_field(f"position{i}",labels[i] if t.kind=="box_plot" else f"Marker {i+1}",str(p),"text",'maxlength="120"')
@@ -512,6 +530,13 @@ def plot_preview(ws: CourseWorkspace) -> str:
     for y in range(ymin,ymax+1):
         _,cy=coords(0,y)
         output += f'<path class="gridline" d="M 40 {cy} H 360"/><text x="28" y="{cy}" text-anchor="end">{y}</text>'
+    if t.reference_points:
+        source = (*t.reference_points, t.reference_points[0]) if len(t.reference_points) > 2 else t.reference_points
+        output += '<polyline fill="none" stroke="#667085" stroke-dasharray="6 4" stroke-width="2" points="'+\
+                  " ".join(f"{coords(x,y)[0]},{coords(x,y)[1]}" for x,y in source)+'"/>'
+        for i, (x, y) in enumerate(t.reference_points):
+            cx,cy=coords(x,y)
+            output += f'<circle fill="#667085" cx="{cx}" cy="{cy}" r="3"/><text x="{cx+6}" y="{cy+15}">{"ABCDEFGH"[i]}</text>'
     if (t.ordered or t.geometry) and not t.curve:
         points = list(r.points)
         if (t.closed or t.geometry) and points:
@@ -539,9 +564,21 @@ def line_preview(ws: CourseWorkspace) -> str:
         out+=f'<path class="math-line" d="M {lo} 45 V 75 M {lo} 60 H {q1} M {q3} 60 H {hi} M {hi} 45 V 75 M {median} 45 V 75"/>'
         out+=f'<rect class="math-line" x="{q1}" y="45" width="{q3-q1}" height="30"/>'
     for i,p in enumerate(r.positions):
+        if t.solution_relation:
+            direction, endpoint = r.entries
+            if direction in ("left", "right"):
+                edge, inward = (20, 10) if direction == "left" else (580, -10)
+                out += f'<path class="math-line solution-ray" d="M {x(p)} 85 H {edge} M {edge+inward} 77 L {edge} 85 L {edge+inward} 93"/>'
+            if endpoint in ("open", "closed"):
+                out += f'<circle class="ray-endpoint {endpoint}" cx="{x(p)}" cy="85" r="7"/>'
+            else:
+                out += f'<path class="math-line" stroke-dasharray="3 2" d="M {x(p)} 75 V 95"/>'
+            continue
         cy = 66-12*sum(other==p for other in r.positions[:i]) if t.kind=="dot_plot" else 60
         out+=f'<circle class="marker" cx="{x(p)}" cy="{cy}" r="5"/><text x="{x(p)}" y="32" text-anchor="middle">{i+1}</text>'
-    return out+'</svg><p>Marker fields below list every position in this preview.</p>'
+    description = ('Your ray: ' + e(", ".join(r.entries)) + "; boundary positions: " + e(", ".join(map(str, r.positions))) + "."
+                   if t.solution_relation else "Marker fields below list every position in this preview.")
+    return out+'</svg><p>'+description+'</p>'
 
 
 def story(game: BrowserGame) -> str:

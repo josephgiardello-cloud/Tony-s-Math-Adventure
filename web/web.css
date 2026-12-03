@@ -61,6 +61,13 @@ svg text { fill: currentColor; font: 12px Arial, sans-serif; }
 .gridline { stroke: var(--line); stroke-width: 1; }
 .math-line { fill: none; stroke: var(--ink); stroke-width: 3; }
 .marker { fill: var(--ink); stroke: var(--paper); stroke-width: 1; }
+.ray-endpoint { fill: var(--paper); stroke: var(--ink); stroke-width: 3; }
+.solution-ray { stroke-width: 6; }
+.ray-endpoint.closed { fill: var(--ink); }
+@media (forced-colors: active) {
+  .ray-endpoint { fill: Canvas; stroke: CanvasText; }
+  .ray-endpoint.closed { fill: CanvasText; }
+}
 .sector { stroke: var(--ink); stroke-width: 2; }
 .pattern0 { fill: none; }
 .pattern1 { fill: url(#paint1); }

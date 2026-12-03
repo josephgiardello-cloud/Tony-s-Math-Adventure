@@ -66,7 +66,14 @@ def witness(task: Task) -> Response:
                         positions=list(task.values), heights=list(task.heights),
                         sequence=list(task.sequence), denominator=task.denominator,
                         columns=task.columns, rows=task.rows)
+    if task.solution_relation:
+        response.entries = ["left" if task.solution_relation.startswith("<") else "right",
+                            "closed" if "=" in task.solution_relation else "open"]
     if task.kind == "tiles":
+        if task.cell_targets:
+            response.cells = {(x, y): value for y in range(task.rows) for x in range(task.columns)
+                              if (value := task.cell_targets[y * task.columns + x])}
+            return response
         if task.fraction_area_model:
             width, height = task.fraction_area_model
             response.cells = {(x, y): (3 if x < width and y < height else 1 if x < width else 2)

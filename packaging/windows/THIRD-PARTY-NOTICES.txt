@@ -1,0 +1,14 @@
+This private alpha includes a Python runtime, pygame/SDL and optional edge-tts
+dependencies. Their licenses and metadata are included in _internal.
+
+Python: https://www.python.org/ - PSF license; see licenses/python/LICENSE.txt.
+pygame: https://www.pygame.org/ - LGPL; see pygame/docs/generated/LGPL.txt.
+pygame source and release information: https://github.com/pygame/pygame
+edge-tts: https://github.com/rany2/edge-tts - see edge_tts-*.dist-info/licenses.
+Dependency licenses and source project links appear in the included *.dist-info
+directories. The onedir distribution keeps runtime libraries as separate files.
+Fredoka font: see assets/fonts/OFL.txt (SIL Open Font License).
+
+PyInstaller builds this application under its bootloader distribution exception.
+Inno Setup builds the installer. Neither build tool's development environment
+is included as a game dependency.

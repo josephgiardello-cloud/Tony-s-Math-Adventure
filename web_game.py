@@ -72,7 +72,7 @@ class CourseWorkspace:
 
     def reset(self) -> None:
         task = self.task
-        self.response = Response(entries=[""]*len(task.answers), heights=[0]*len(task.heights),
+        self.response = Response(entries=[""]*(2 if task.solution_relation else len(task.answers)), heights=[0]*len(task.heights),
                                  columns=1 if task.dynamic_grid else task.columns,
                                  rows=1 if task.dynamic_grid else task.rows,
                                  denominator=1 if task.partition else task.denominator)
@@ -257,6 +257,11 @@ class BrowserGame:
             result.positions = [fraction_input(value(fields, f"position{i}")) for i in range(len(old.positions))]
             if any(not task.minimum <= p <= task.maximum or (p*old.denominator).denominator != 1 for p in result.positions):
                 raise ValueError("Place values on a tick within the number-line bounds")
+            if task.solution_relation:
+                direction, endpoint = value(fields, "ray_direction"), value(fields, "ray_endpoint")
+                if direction not in ("", "left", "right") or endpoint not in ("", "open", "closed"):
+                    raise ValueError("Choose a valid ray direction and endpoint type")
+                result.entries = [direction, endpoint]
         elif task.kind == "bars":
             result.heights = [number(fields, f"height{i}", 0, task.maximum) for i in range(len(task.labels))]
         elif task.kind == "sequence":
@@ -404,6 +409,8 @@ class BrowserGame:
                 position = fraction_input(value(fields, "new_position"))
                 if not task.minimum <= position <= task.maximum or (position*response.denominator).denominator != 1:
                     raise ValueError("Choose a tick within the number-line range")
+                if task.solution_relation:
+                    response.positions.clear()
                 if len(response.positions)>=(40 if task.kind == "dot_plot" else 8):
                     raise ValueError("The workspace's marker limit has been reached")
                 if task.kind == "number_line" and position in response.positions:

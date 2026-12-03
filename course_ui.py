@@ -111,7 +111,7 @@ class CourseTool(ToolText):
         task = self.task
         if task is None or self.lesson is None:
             return
-        self.response.entries = [""] * len(task.answers)
+        self.response.entries = [""] * (2 if task.solution_relation else len(task.answers))
         self.response.heights = [0] * len(task.heights)
         self.response.columns = 1 if task.dynamic_grid else task.columns
         self.response.rows = 1 if task.dynamic_grid else task.rows
@@ -246,6 +246,9 @@ class CourseTool(ToolText):
                 self.message, self.error = str(error), True
         elif command == "check":
             self.submit()
+        elif command in ("ray_left", "ray_right", "ray_open", "ray_closed") and self.task is not None and self.task.solution_relation and not self.solved:
+            selected = command.removeprefix("ray_")
+            self.response.entries[0 if selected in ("left", "right") else 1] = selected
         elif command == "next":
             if self.stage == len(STAGES) - 1:
                 self.perform("catalog")
@@ -532,6 +535,10 @@ class CourseTool(ToolText):
                 self.response.positions[self.marker] = self.line_value(task, pos)
                 self.drag = ("box_plot", self.marker)
                 return
+            if task.solution_relation:
+                self.response.positions = [self.line_value(task, pos)]
+                self.drag = ("number_line", 0)
+                return
             for index, value in enumerate(self.response.positions):
                 height = (self.work_area().centery - 27 * (self.response.positions[:index].count(value) + 1)
                           if task.kind == "dot_plot" else self.work_area().centery)
@@ -579,6 +586,10 @@ class CourseTool(ToolText):
         task = self.board_task
         if task is None or self.solved:
             return
+        if task.solution_relation and key in (pygame.K_l, pygame.K_r, pygame.K_o, pygame.K_c):
+            self.perform({pygame.K_l: "ray_left", pygame.K_r: "ray_right",
+                          pygame.K_o: "ray_open", pygame.K_c: "ray_closed"}[key])
+            return
         dx = int(key == pygame.K_RIGHT) - int(key == pygame.K_LEFT)
         dy = int(key == pygame.K_UP) - int(key == pygame.K_DOWN)
         enter = key in (pygame.K_RETURN, pygame.K_KP_ENTER, pygame.K_SPACE)
@@ -618,7 +629,9 @@ class CourseTool(ToolText):
         elif task.kind in ("number_line", "dot_plot"):
             self.line_cursor = max(Fraction(task.minimum), min(Fraction(task.maximum),
                                    self.line_cursor + Fraction(dx, task.denominator)))
-            if enter and task.kind == "dot_plot" and self.response.positions.count(self.line_cursor) >= 8:
+            if enter and task.solution_relation:
+                self.response.positions = [self.line_cursor]
+            elif enter and task.kind == "dot_plot" and self.response.positions.count(self.line_cursor) >= 8:
                 self.message, self.error = "This display supports at most eight stacked observations at a value.", True
             elif (enter and (task.kind == "dot_plot" or self.line_cursor not in self.response.positions)
                     and len(self.response.positions) < (40 if task.kind == "dot_plot" else 8)):
@@ -969,6 +982,13 @@ class CourseTool(ToolText):
             rect, _ = self.tile_rect(task)
             construction = self.grid_representation(task)
             grid = self.tile_transform(task)
+            if task.cell_targets:
+                for x, label in enumerate(task.column_labels):
+                    cell = grid.cell_rect((x, 0))
+                    self.label(surface, label, (cell.x, rect.y - 36, cell.width, 32), 20)
+                for y, label in enumerate(task.row_labels):
+                    cell = grid.cell_rect((0, y))
+                    self.label(surface, label, (rect.x - 65, cell.y, 60, cell.height), 20)
             for y in range(task.rows):
                 for x in range(task.columns):
                     color = construction.color_at((x, y))
@@ -1007,6 +1027,13 @@ class CourseTool(ToolText):
                 pygame.draw.line(surface, INK if y == 0 else (215, 220, 235), (rect.x, py), (rect.right, py), 2 if y == 0 else 1)
                 self.label(surface, str(y), (rect.x - 35, py - 12, 35, 25), 18)
             points = [self.graph_position(task, point) for point in self.response.points]
+            if task.reference_points:
+                source = [self.graph_position(task, point) for point in task.reference_points]
+                if len(source) > 1:
+                    pygame.draw.lines(surface, (115, 120, 140), len(source) > 2, source, 2)
+                for index, point in enumerate(source):
+                    pygame.draw.circle(surface, (115, 120, 140), point, 5)
+                    self.label(surface, "ABCDEFGH"[index], (point[0] + 8, point[1] + 6, 28, 28), 18)
             if task.curve:
                 try:
                     coefficients = curve_coefficients(self.response.points, 1 if task.curve == "linear" else 2)
@@ -1046,7 +1073,22 @@ class CourseTool(ToolText):
             for index, value in enumerate(self.response.positions):
                 x = self.line_x(task, value)
                 height = y - 27 * (self.response.positions[:index].count(value) + 1) if task.kind == "dot_plot" else y
-                pygame.draw.circle(surface, BLUE, (x, height), 10)
+                if task.solution_relation:
+                    flags = self.response.entries
+                    if len(flags) == 2 and flags[0] in ("left", "right"):
+                        edge = self.line_x(task, Fraction(task.minimum if flags[0] == "left" else task.maximum))
+                        pygame.draw.line(surface, BLUE, (x, height), (edge, height), 8)
+                        inward = 12 if flags[0] == "left" else -12
+                        pygame.draw.lines(surface, BLUE, False,
+                                          [(edge+inward, height-10), (edge, height), (edge+inward, height+10)], 4)
+                    if len(flags) == 2 and flags[1] in ("open", "closed"):
+                        pygame.draw.circle(surface, (245, 247, 252), (x, height), 11)
+                        pygame.draw.circle(surface, BLUE, (x, height), 11, 0 if flags[1] == "closed" else 3)
+                    else:
+                        pygame.draw.line(surface, INK, (x, height-10), (x, height+10), 3)
+                        self.label(surface, "Choose endpoint", (x-90, height-60, 200, 35), 22)
+                else:
+                    pygame.draw.circle(surface, BLUE, (x, height), 10)
                 if task.kind == "dot_plot":
                     continue
                 name = ("Min", "Q1", "Median", "Q3", "Max")[index] + ": " if task.kind == "box_plot" else ""
@@ -1064,6 +1106,16 @@ class CourseTool(ToolText):
                 pygame.draw.circle(surface, GOLD, (self.line_x(task, values[self.marker]), y), 17, 3)
             else:
                 pygame.draw.circle(surface, INK, (self.line_x(task, self.line_cursor), y), 17, 2)
+            if task.solution_relation:
+                for index, (command, label) in enumerate((
+                    ("ray_left", "Left ray [L]"), ("ray_right", "Right ray [R]"),
+                    ("ray_open", "Open [O]"), ("ray_closed", "Closed [C]"),
+                )):
+                    active = command.removeprefix("ray_") in self.response.entries
+                    self.button(surface, command, label, (100+index*285, 760, 265, 60),
+                                GOLD if active else (224, 234, 252))
+                self.label(surface, "Arrow: all real values in that direction, beyond the window.",
+                           (100, 415, 1120, 40), 26)
         elif task.kind == "bars":
             if not task.histogram:
                 self.label(surface, "Source counts: " + "; ".join(
@@ -1103,6 +1155,8 @@ class CourseTool(ToolText):
         }
         if task.kind == "tiles" and task.strip_partitions:
             instructions["tiles"] = "Paint each whole part from the left. Arrows move between parts; Enter paints; Tab changes color to erase."
+        elif task.kind == "tiles" and task.cell_targets:
+            instructions["tiles"] = "Columns name the first draw; rows name the second. Mark every pair in the event. Arrows move; Enter marks; Tab selects erase."
         if task.kind == "entry" and "dollars" in task.answer_formats:
             instructions["entry"] = "Type dollars with two digits after the decimal, like 1.05. Tab selects the next box."
         elif task.kind == "entry" and "numeral" in task.answer_formats:
@@ -1134,7 +1188,8 @@ class CourseTool(ToolText):
                              width - 7, height), (224, 234, 252))
         elif task.kind == "tiles":
             for color in range(len(task.counts) + 1):
-                self.button(surface, f"color:{color}", "Erase" if color == 0 else ("Blue", "Gold", "Green")[color - 1],
+                self.button(surface, f"color:{color}", ("Not event" if color == 0 else "In event") if task.cell_targets
+                            else "Erase" if color == 0 else ("Blue", "Gold", "Green")[color - 1],
                             (1350 + color * 123, 650, 115, 65),
                             WHITE if color == 0 else COLORS[color - 1])
             if task.dynamic_grid:
@@ -1147,7 +1202,9 @@ class CourseTool(ToolText):
                     self.button(surface, field + "_less", "-", (1550, y, 100, 60), (224, 234, 252))
                     self.button(surface, field + "_more", "+", (1680, y, 100, 60), (224, 234, 252))
             else:
-                self.label(surface, "Active: " + ("Erase" if self.color == 0 else ("Blue", "Gold", "Green")[self.color - 1]),
+                active = (("Not event" if self.color == 0 else "In event") if task.cell_targets else
+                          "Erase" if self.color == 0 else ("Blue", "Gold", "Green")[self.color - 1])
+                self.label(surface, "Active: " + active,
                            (1350, 825, 480, 50), 26)
         elif task.kind == "box_plot":
             for index, label in enumerate(("Min", "Q1", "Median", "Q3", "Max")):

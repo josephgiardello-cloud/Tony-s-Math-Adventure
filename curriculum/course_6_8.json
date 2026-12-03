@@ -262,7 +262,8 @@
     "discover": "How can a fraction of a mile in a fraction of an hour tell us a rate for one hour?",
     "teaching": [
       "A unit rate divides the amount being measured by the nonzero number of units it corresponds to.",
-      "Divide by a fraction by multiplying by its reciprocal, and retain the units in the resulting per-one rate."
+      "Divide by a fraction by multiplying by its reciprocal, and retain the units in the resulting per-one rate.",
+      "Reversing the requested units reverses the division: area per minute and minutes per unit area are reciprocal positive rates, not the same quantity."
     ],
     "worked": "A machine paints 3/4 square meter in 2/3 hour. Its rate is (3/4) ÷ (2/3) = (3/4)(3/2) = 9/8 square meters per hour.",
     "guided": {
@@ -806,6 +807,7 @@
     "discover": "Percent changes depend on which amount is used as the reference whole.",
     "teaching": [
       "Compute each percentage of its stated base. A discount changes the base on which a later tax may be calculated.",
+      "A p-percent increase multiplies the original amount by 1+p/100; a p-percent decrease multiplies it by 1-p/100. Recover an unknown original amount by dividing the final amount by that nonzero multiplier, not by applying the opposite percentage to the final amount.",
       "Percent error is the absolute difference between an estimate and the accepted value, divided by the nonzero accepted value, times 100%."
     ],
     "worked": "A $50 item is discounted 20%, then taxed 10% on the discounted price. The discount is $10, leaving $40; tax is $4, so the final price is $44.",
@@ -2796,7 +2798,8 @@
     "discover": "Investigate: inequality constraints.",
     "teaching": [
       "A strict inequality such as x>3 excludes its endpoint and has infinitely many real solutions.",
-      "On a number line use an open endpoint and shade toward larger values for > or smaller values for <."
+      "On a number line use an open endpoint and shade toward larger values for > or smaller values for <.",
+      "A ray represents every real value in its direction, including values between ticks and beyond the displayed number-line window; it is not just a list of marked examples."
     ],
     "worked": "For x<4, 3 and 3.5 are solutions, while 4 is not; an open circle at 4 and a ray left show all solutions.",
     "guided": {
@@ -4787,7 +4790,8 @@
     "discover": "Investigate: inequality models.",
     "teaching": [
       "Translate a bound into an inequality and undo operations while preserving its solution set.",
-      "Reverse the inequality when multiplying or dividing both sides by a negative number; interpret solutions within the context."
+      "Reverse the inequality when multiplying or dividing both sides by a negative number; interpret solutions within the context.",
+      "An open endpoint excludes equality for < or >; a closed endpoint includes equality for <= or >=. The ray shows all real solutions, not only its boundary or visible tick marks."
     ],
     "worked": "For -2x+1<7, subtract 1 and divide by -2, reversing the sign to get x>-3.",
     "guided": {
@@ -4852,7 +4856,8 @@
     "discover": "Investigate: scale lengths and areas.",
     "teaching": [
       "Use the scale factor to convert corresponding lengths.",
-      "Area scales by the square of the length factor; changing drawing scale requires redrawing dimensions."
+      "Area scales by the square of the length factor; changing drawing scale requires redrawing dimensions.",
+      "For an origin-centered coordinate dilation, multiply both coordinates of every vertex by the length factor. Connect the corresponding image vertices in the original order; do not scale just one side or one coordinate."
     ],
     "worked": "At 1 cm to 4 m, a 3 cm by 2 cm drawing represents 12 m by 8 m, area 96 square meters.",
     "guided": {
@@ -5697,7 +5702,9 @@
     "discover": "Investigate: organize compound outcomes.",
     "teaching": [
       "List ordered outcome pairs systematically, holding the first result fixed while varying the second.",
-      "For equally likely pairs, count the event outcomes and divide by the total number of pairs."
+      "For equally likely pairs, count the event outcomes and divide by the total number of pairs.",
+      "In an outcome table, label columns with the first draw and rows with the second draw. Each cell represents that exact ordered pair. Test every cell against the event condition, including both (1,2) and (2,1) when they are different possible outcomes.",
+      "Independent uniform draws make all ordered pairs equally likely. Uniformity of the category names alone is not enough when individual outcomes have different weights."
     ],
     "worked": "A fair coin and a fair two-color spinner give HR, HB, TR, TB. Two pairs have heads, so their probability is 2/4=1/2.",
     "guided": {
@@ -5895,7 +5902,9 @@
     "discover": "Investigate: approximate irrational numbers.",
     "teaching": [
       "Bound a square root by squaring nearby rational numbers.",
-      "Refine the interval to locate the root or estimate expressions, preserving the direction for nonnegative bounds."
+      "Refine the interval to locate the root or estimate expressions, preserving the direction for nonnegative bounds.",
+      "For consecutive decimal bounds, compare the square of their midpoint with the radicand to choose the nearest bound. Squaring preserves order only on the nonnegative number line.",
+      "A plotted rounded value is a rational estimate, not the exact irrational root. Multiply both positive side-length bounds by four to bound a square's perimeter; do not treat four times a rounded side as an exact perimeter."
     ],
     "worked": "Because 1.4²=1.96 and 1.5²=2.25, √2 lies between 1.4 and 1.5.",
     "guided": {
@@ -6025,7 +6034,9 @@
     "discover": "Investigate: roots and power equations.",
     "teaching": [
       "For x²=p with positive p, there are two solutions ±√p; x³=p has one real solution ∛p.",
-      "A square root symbol without a sign denotes the nonnegative root; √2 is irrational."
+      "A square root symbol without a sign denotes the nonnegative root; √2 is irrational.",
+      "Check a rational root by raising its numerator and denominator to the required power. For example, the cube root of 1/8 is 1/2 because (1/2)^3=1/8.",
+      "A square's side length is positive even though the equation x^2=area has both positive and negative solutions. A positive cube volume has one real edge-length solution."
     ],
     "worked": "For x²=9/4, x=3/2 or x=-3/2 because each square is 9/4.",
     "guided": {
@@ -7195,8 +7206,9 @@
     "title": "Coordinate transformations",
     "discover": "Investigate: coordinate transformations.",
     "teaching": [
-      "A translation adds a fixed vector; reflection across the x-axis changes the sign of y.",
-      "A 90° counterclockwise rotation about the origin sends (x,y) to (-y,x), and a dilation of factor k sends it to (kx,ky)."
+      "A translation adds a fixed vector to every vertex. Reflection across the x-axis sends (x,y) to (x,-y); reflection across the y-axis sends it to (-x,y).",
+      "A 90° counterclockwise rotation about the origin sends (x,y) to (-y,x), and a dilation of factor k sends it to (kx,ky).",
+      "Keep the correspondence A to A, B to B, C to C. Transform all vertices before reconnecting them. For a sequence, apply the next rule to the current image, not again to the original coordinates."
     ],
     "worked": "Rotate (2,3) 90° counterclockwise: (-3,2).",
     "guided": {
@@ -7261,7 +7273,9 @@
     "discover": "Investigate: similarity by dilation.",
     "teaching": [
       "Figures are similar when a sequence of rigid motions and a dilation maps one to the other.",
-      "A dilation by positive scale factor k multiplies every length by k while preserving angle measures."
+      "A dilation by positive scale factor k multiplies every length by k while preserving angle measures.",
+      "Draw the entire corresponding image, not just one changed length. At the origin, scale both coordinates of every vertex. A scale factor of one-half shrinks lengths, while area becomes one-quarter as large.",
+      "When a dilation is followed by a rotation and translation, finish each step in the stated order. Rigid motions can reposition the image but do not undo its changed scale."
     ],
     "worked": "A triangle with sides 3, 4, 5 dilated by factor 2 has sides 6, 8, 10 and remains similar.",
     "guided": {

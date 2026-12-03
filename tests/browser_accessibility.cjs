@@ -457,6 +457,14 @@ async function main() {
     for (const sample of config.cases) {
       await page.goto(config.base + sample.url);
       await audit(sample.kind);
+      if (sample.event_grid) {
+        assert.equal(await page.locator('select[id^="cell"]').count(), sample.columns * sample.rows);
+        assert.equal(await page.locator('select[id^="cell"]').first().getByRole("option", { name: "In event", exact: true }).count(), 1);
+      }
+      if (sample.reference) {
+        assert.match(await page.locator("#activity").textContent(), /Given figure.*A =.*B =.*C =/);
+        assert.equal(await page.locator('svg polyline[stroke-dasharray]').count(), 1);
+      }
       if (sample.kind === "entry") {
         for (let i = 0; i < sample.entries.length; i++) await page.locator(`#entry${i}`).fill(sample.entries[i]);
       } else if (sample.kind === "select") {
@@ -489,6 +497,14 @@ async function main() {
             await activate(page.getByRole("button", { name: "Add marker", exact: true }));
           }
         }
+        if (sample.solution_ray) {
+          await page.getByLabel("Ray direction", { exact: true }).selectOption(sample.entries[0]);
+          await page.getByLabel("Endpoint type", { exact: true }).selectOption(sample.entries[1]);
+          await activate(page.getByRole("button", { name: "Update construction without grading", exact: true }));
+          assert.equal(await page.locator("svg .solution-ray").count(), 1);
+          assert.equal(await page.locator(`svg .ray-endpoint.${sample.entries[1]}`).count(), 1);
+          assert.match(await page.locator("#activity").textContent(), /beyond the displayed window/);
+        }
       } else if (sample.kind === "bars") {
         for (let i = 0; i < sample.heights.length; i++) await page.locator(`#height${i}`).fill(String(sample.heights[i]));
       } else if (sample.kind === "sequence") {
@@ -501,6 +517,25 @@ async function main() {
       await noOverflow(sample.kind);
       await page.setViewportSize({ width: 1280, height: 900 });
     }
+    const rayContext = await browser.newContext({ javaScriptEnabled: false, storageState: await context.storageState() });
+    const rayPage = await rayContext.newPage();
+    const rayUrl = new URL(config.no_js_ray.url, config.base);
+    rayUrl.searchParams.set("profile_context", activeContext);
+    await rayPage.goto(rayUrl.href);
+    await rayPage.getByLabel("Ray direction", { exact: true }).selectOption(config.no_js_ray.entries[0]);
+    await rayPage.getByLabel("Endpoint type", { exact: true }).selectOption(config.no_js_ray.entries[1]);
+    await rayPage.locator("#new_position").fill(config.no_js_ray.positions[0]);
+    await Promise.all([
+      rayPage.waitForNavigation(),
+      rayPage.getByRole("button", { name: "Add marker", exact: true }).click(),
+    ]);
+    assert.equal(await rayPage.locator("svg .solution-ray").count(), 1);
+    await Promise.all([
+      rayPage.waitForNavigation(),
+      rayPage.getByRole("button", { name: "Check my response", exact: true }).click(),
+    ]);
+    assert.match(await rayPage.locator("#feedback").textContent(), /Correct\./);
+    await rayContext.close();
     const fractionLocation = new URL("/lesson?id=3.NF.A.2b&stage=independent", config.base);
     fractionLocation.searchParams.set("profile_context", activeContext);
     await page.goto(fractionLocation.href);

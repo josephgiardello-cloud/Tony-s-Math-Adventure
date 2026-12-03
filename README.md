@@ -2,6 +2,36 @@
 
 A story-driven K–8 math game and the math counterpart to Tony's Typing Tutor. This repository is intentionally independent: it does not import from or write to the typing tutor project.
 
+## Windows desktop alpha installer
+
+The private **0.5.0-alpha.1** build targets 64-bit Windows 10 (1809+) and Windows
+11. Run the [committed setup executable](releases/0.5.0-alpha.1/TonysMathAdventure-0.5.0-alpha.1-windows-x64-setup.exe) as an administrator to
+install for all users, then launch **Tony's Math Adventure Alpha** from Start.
+Python and game assets are bundled; Python is not required on the test computer.
+The installer is unsigned: verify the [SHA-256 checksum](releases/0.5.0-alpha.1/SHA256SUMS.txt) and the build's origin, and
+do not disable Windows security protections to install it.
+
+The alpha deliberately uses separate per-Windows-user data in
+`%LOCALAPPDATA%\TonysMathAdventureAlpha`, including learner profiles and voice
+cache. It does not import or overwrite development/browser progress. Uninstall
+through Windows Settings; learner data is preserved. Startup error details are
+written to `startup-error.log` in that data folder. Back up data before upgrades.
+See [alpha notes](packaging/windows/ALPHA-NOTES.txt) for a testing checklist and
+known curriculum/accessibility limits.
+
+To rebuild on 64-bit Windows with Python 3.13 and an installed Inno Setup compiler:
+
+```powershell
+py -3.13 -m pip install -r requirements-build.txt
+.\packaging\windows\build.ps1 -ISCCPath "C:\Program Files (x86)\Inno Setup 7\ISCC.exe"
+```
+
+The build first exercises the frozen game with disposable learner data from a
+different working directory, then compiles the admin-required installer. Outputs
+include a SHA-256 checksum, smoke report and build metadata identifying the source
+commit and whether uncommitted changes were included. This is a private testing
+build, not a signed production release or proof of complete curriculum coverage.
+
 ## What's in the game
 
 - **Nine illustrated worlds, one per grade**, each with its own full-HD background and character companion:
@@ -188,7 +218,7 @@ Choose **Core course**, **Enrichment**, or **Algebra I**. All grades, lessons an
 - Reasoning cards use mouse selection or **1–8**. Order tasks require the complete argument in order; selection tasks require every correct claim and no incorrect ones. Counting tasks require every term, including the displayed start and endpoint.
 - An incorrect Academy submission identifies incorrect entry fields when possible and shows the task's hint. Selected clock and ruler responses also receive a targeted check; these suggestions do not diagnose the learner's reasoning. The hint is recorded as help on the next attempt.
 
-The **1,424 assessment tasks remain available as fixed authored examples**. A **63-lesson fresh-assessment pilot** now supplies parameterized independent, application and retention problems; instruction and guided practice stay authored. The other **293 lessons remain authored-only**. The header explicitly identifies fixed examples, fresh first responses, hint-assisted forms and repeats.
+The **1,424 assessment tasks remain available as fixed authored examples**. Reviewed fresh-assessment families now serve **105 lessons**, including **103 of the 287 K-8 core lessons** and two Algebra I lessons. They supply parameterized independent, application and retention problems; instruction and guided practice stay authored. The other **251 lessons remain authored-only**, including **184 K-8 core lessons**. The header explicitly identifies fixed examples, fresh first responses, hint-assisted forms and repeats. Generator availability is not standards completion.
 
 | Grade/route | Fresh lesson IDs |
 |---|---|
@@ -200,7 +230,7 @@ The **1,424 assessment tasks remain available as fixed authored examples**. A **
 | 5 | 5.NBT.A.3a, B.7; 5.NF.A.1, A.2, B.4a, B.4b; 5.MD.C.5b |
 | 6 | 6.RP.A.3b; 6.NS.A.1; 6.EE.A.4, B.7 |
 | 7 | 7.NS.A.1d, A.2c; 7.EE.B.4a |
-| 8 | 8.EE.A.1, C.7b; 8.F.B.4 |
+| 8 | 8.NS.A.2; 8.EE.A.1, A.2, C.7b; 8.F.B.4 |
 | Algebra I | A.REI.3; F.BF.2 |
 
 Grade 1 equality adds 208 fresh pairs of different equal-sum decompositions, excluding the lesson's taught and authored addition facts. Independent work checks true and false equations, application selects an explanation, and retention constructs a missing addend. Reversing sides or addends does not create a new identity. These tasks do not assess unrestricted explanations or subtraction equations.
@@ -221,7 +251,7 @@ Kindergarten cardinality adds 14 fresh quantities. Learners count a displayed co
 
 These are narrow families, **not complete standards**: grade 1 word-problem generation samples joining, separating and comparing stories with selected unknown starts, changes and differences within 20; grade 2 two-step generation uses all four addition/subtraction orders with unknown starts or final totals within 100. Neither covers every story structure or assesses independently constructed equations. Grade 2 array generation has only six unseen factor pairs shared across stages after exclusions; its retention task gives the total and row count rather than the number in each row. It does not assess physical arrangements or unrestricted explanations. The revised array assessment stages invalidate previous evidence. Grade 2 length comparison uses aligned on-screen rulers in whole centimeters or inches and a missing-length retrieval; it does not assess positioning a tool or measuring actual objects. The revised authored independent task invalidates its previous evidence. Grade 2 money generation counts described coin collections, subtracts a purchase and writes dollar amounts; it does not assess choosing coins to make change or every bill and coin combination. Dollar fields require two digits after the decimal, with the dollar sign optional; cent fields require whole-number digits. Prior evidence for the revised money entry tasks is invalidated. Grade 2 number-line generation uses moves of one through twelve units within 100 and checks endpoints or distances, not drawn jumps. Fraction comparison generates unequal proper fractions with a shared numerator or denominator in grade 3; grade 4 uses different numerators and denominators up to 12 with supported common units or a half benchmark. Grade 5 fractional-area independent tasks build overlapping width and height bands on a prepartitioned square whole; application and retention check counts and areas of described square tiles. They do not assess constructing the partitions or unrestricted explanations. Decimal generation covers addition/subtraction only; area/volume use single rectangles/prisms; Algebra generation covers equations and arithmetic sequences, not inequalities or geometric sequences. These tasks do not assess unrestricted explanations. Authored examples remain accessible. Generation is explicitly bound to reviewed source content, not arbitrary substitution into lesson prose. Source changes disable the binding and produce a quality-audit error until re-reviewed.
 
-Finite domains supply **34,311 per-lesson mathematical forms**, summed across the pilot's lessons, not globally unique questions. Stage labels or story wording do not create novelty. Within a lesson, all three stages share exposure history, including abandoned forms; commutative/equivalent-operand expressions are canonicalized. Grade 2 three-digit comparison has **632** sampled unordered pairs after excluding taught and authored examples. Learners compare written numerals, compare described hundreds, tens and ones in a story, and identify the first deciding place or equality. The sample includes zero digits, equal numbers and differences in each place; it does not assess physical bundles or unrestricted explanations. Kindergarten within-ten stories have **30** unseen unordered part pairs after excluding taught and authored facts. They include joining and separating with unknown starts, changes or results, using grouped dots, stories and equations. Related addition and subtraction forms share an identity; they do not assess constructed equations, physical objects or explanations. Kindergarten numeral comparison has **56** unseen unordered pairs from zero through ten after excluding the lesson's taught and authored pairs. It checks comparison symbols, a marker story and selection of a true statement; reversing a pair does not make it fresh. It does not assess physical matching, spoken explanations or placement on a count path. Kindergarten one-more practice has **10** unseen starting quantities after excluding the taught and authored examples: 0–2 and 10–16. It uses labeled dots, two-color construction and a written successor question. It checks the completed construction, not the order of painting, spoken counting, physical addition or an explanation. Kindergarten counting and construction has **15** distinct quantities after excluding taught and authored examples; tasks count organized dots through 20, count scattered dots through 10, and construct a requested set. Correct answers cannot establish whether a child recognized a pattern instantly, counted aloud, or pointed to each object. Kindergarten group comparison has **58** distinct pairs: independent and retention tasks show two labeled groups of dots, while application uses a shell story. The learner types more, fewer or equal; the game does not observe physical matching or explanations. Grade 3 lessons 3.OA.A.3 and 3.OA.A.4 also share generated-fact exposure and taught-example exclusions across both lessons. Each has 49 factor pairs before shared exposure; their tasks cover filled arrays, multiplication, equal sharing and grouping stories, and missing-number multiplication and division equations. They do not assess unrestricted drawings or explanations. Reviewed taught/example facts are excluded. This does not claim global novelty across all other lessons or outside the app. Grade 1 story problems have **94** distinct arithmetic facts and Grade 2 two-step stories have **618** forms after exclusions; Grade 1 clock reading has **17** fresh times, and Kindergarten teen practice has only **five** remaining fresh totals. Grade 3 fraction comparison has **31**, and grade 5 fractional area has **38**. Clock practice displays analog hands with an accessible description and separate hour and minute fields; it does not assess setting hands. Teen practice includes a full-ten construction, a shell story and a missing-addend retrieval; it does not assess physical bundling or an explanation. Exhaustion is explicit: reuse is labeled repeated, or authored practice is offered with a notice; no new identity disguises old mathematics.
+Finite domains supply **40,534 per-lesson mathematical forms**, summed across the reviewed lessons, not globally unique questions. Stage labels or story wording do not create novelty. Within a lesson, all three stages share exposure history, including abandoned forms; commutative/equivalent-operand expressions are canonicalized. Grade 2 three-digit comparison has **632** sampled unordered pairs after excluding taught and authored examples. Learners compare written numerals, compare described hundreds, tens and ones in a story, and identify the first deciding place or equality. The sample includes zero digits, equal numbers and differences in each place; it does not assess physical bundles or unrestricted explanations. Kindergarten within-ten stories have **30** unseen unordered part pairs after excluding taught and authored facts. They include joining and separating with unknown starts, changes or results, using grouped dots, stories and equations. Related addition and subtraction forms share an identity; they do not assess constructed equations, physical objects or explanations. Kindergarten numeral comparison has **56** unseen unordered pairs from zero through ten after excluding the lesson's taught and authored pairs. It checks comparison symbols, a marker story and selection of a true statement; reversing a pair does not make it fresh. It does not assess physical matching, spoken explanations or placement on a count path. Kindergarten one-more practice has **10** unseen starting quantities after excluding the taught and authored examples: 0–2 and 10–16. It uses labeled dots, two-color construction and a written successor question. It checks the completed construction, not the order of painting, spoken counting, physical addition or an explanation. Kindergarten counting and construction has **15** distinct quantities after excluding taught and authored examples; tasks count organized dots through 20, count scattered dots through 10, and construct a requested set. Correct answers cannot establish whether a child recognized a pattern instantly, counted aloud, or pointed to each object. Kindergarten group comparison has **58** distinct pairs: independent and retention tasks show two labeled groups of dots, while application uses a shell story. The learner types more, fewer or equal; the game does not observe physical matching or explanations. Grade 3 lessons 3.OA.A.3 and 3.OA.A.4 also share generated-fact exposure and taught-example exclusions across both lessons. Each has 49 factor pairs before shared exposure; their tasks cover filled arrays, multiplication, equal sharing and grouping stories, and missing-number multiplication and division equations. They do not assess unrestricted drawings or explanations. Reviewed taught/example facts are excluded. This does not claim global novelty across all other lessons or outside the app. Grade 1 story problems have **94** distinct arithmetic facts and Grade 2 two-step stories have **618** forms after exclusions; Grade 1 clock reading has **17** fresh times, and Kindergarten teen practice has only **five** remaining fresh totals. Grade 3 fraction comparison has **31**, and grade 5 fractional area has **38**. Clock practice displays analog hands with an accessible description and separate hour and minute fields; it does not assess setting hands. Teen practice includes a full-ten construction, a shell story and a missing-addend retrieval; it does not assess physical bundling or an explanation. Exhaustion is explicit: reuse is labeled repeated, or authored practice is offered with a notice; no new identity disguises old mathematics.
 
 For Kindergarten within-ten stories, application checks now require a two-color tile model of the story's parts. They check color counts, not spatial arrangement, physical manipulation or an explanation. Earlier generated application evidence is invalidated when this model is introduced, while prior form exposures and other-stage evidence are retained.
 
@@ -426,7 +456,7 @@ The stable identifiers (`UNIVERSE_ID`, `GAME_ID`), the `MathQuestion` data model
 
 The game remains supplementary, not a complete or certified curriculum. Academy instruction and independent constructions extend beyond the earlier block lessons, but finite tasks do not fulfill every standard clause. Freehand numeral formation, spoken counting, unrestricted proofs, arbitrary models, full ruler/protractor interactions and some graph types remain unsupported; per-lesson notes disclose the narrower evidence. Most text checks and the bounded expression-format checks are not general mathematical-expression or free-prose graders. Mathematical Practices still lack comprehensive grade-specific performance rubrics.
 
-The Academy has fresh assessment families for 65 lessons, not its full 356-lesson inventory; its other lessons and guided examples remain fixed. Its evidence influences recommendations, story selection and new expedition rewards, but does not inflate story readiness. Most legacy skills still need authored difficulty levels, prerequisites, alternate representations and misconception tags. Full Mathematical Practices coverage, external instructional/outcome validation, accessibility validation and classroom infrastructure remain unfinished. Expeditions add stories and souvenirs, not character customization, boss assessments or free movement. Native local speech availability depends on the operating system and installed voices; the browser uses supported local voices only.
+The Academy has fresh assessment families for 103 lessons, not its full 356-lesson inventory; its other lessons and guided examples remain fixed. Its evidence influences recommendations, story selection and new expedition rewards, but does not inflate story readiness. Most legacy skills still need authored difficulty levels, prerequisites, alternate representations and misconception tags. Full Mathematical Practices coverage, external instructional/outcome validation, accessibility validation and classroom infrastructure remain unfinished. Expeditions add stories and souvenirs, not character customization, boss assessments or free movement. Native local speech availability depends on the operating system and installed voices; the browser uses supported local voices only.
 
 ## Build conditions
 
@@ -580,10 +610,176 @@ general inequalities, calculus, and geometric theorem proving are not implemente
 
 The Academy still uses its reviewed generators, saved parameters and learner-evidence
 rules. New blueprints are an authoring API, not automatic educator review, difficulty
-calibration, or certification of every Academy lesson. Existing assessment IDs, save
-parameters and definitions remain unchanged. Adding variable names changes the complete
-serialized proof content: old content-pinned references correctly detect that drift;
+calibration, or certification of every Academy lesson. Existing legacy generated assessment
+IDs, parameters and definitions remain unchanged. Saved parameter vectors now accept up to
+nine integers for the new datasets, while older vectors remain valid. New optional
+construction metadata, like the earlier variable names, changes complete serialized
+challenge content: old content-pinned references correctly detect that drift;
 learner saves do not persist those references or certificates and need no migration.
+
+### Shared data, probability and geometry models
+
+The same mathematical API also exposes `summarize`, `frequency_model`, `sample_space`,
+`affine_image`, `plane_measurements`, `prism`, `circular_measurements`, and
+`exact_distance`. They return immutable `DomainCertificate` objects with exact givens,
+ordered rule-labelled steps, and named rational `claims`. `math.verify` and
+`math.explain` accept these certificates. Their independent checker does not call the
+model builders or assessment renderers.
+
+```python
+from fractions import Fraction
+
+data = math.summarize((1, 2, 3, 7, 9))
+assert data.claims["median"] == 3
+chance = math.sample_space(3, 3, 4)  # two independent uniform draws; event: sum = 4
+assert chance.claims["probability"] == Fraction(1, 3)
+steps = math.explain(chance)
+assert math.verify(chance)
+```
+
+These models now drive **23 additional reviewed core lesson bindings**: **13 geometry**
+and **10 statistics/probability** expectations. New practice includes:
+
+- Means, medians, ranges, MAD and IQR on six- through nine-observation datasets.
+  Dot plots preserve repeats; histograms use explicit left-inclusive/right-exclusive
+  bins; box plots use median-of-halves quartiles excluding an odd overall median.
+- Finite ticket models, supplied empirical frequencies, and tables classifying every
+  ordered pair in two independent uniform draws. An incorrect event table fails even
+  when its number of marked cells is correct. Proportional frequency models and
+  reversed symmetric sample-space axes do not create fresh exposure identities.
+- Whole coordinate triangle images, including composed motions and origin-centered
+  dilations by two or one-half. Read-only given figures and corresponding vertex
+  labels accompany the learner's construction in both interfaces.
+- Area-constrained triangle/rectangle construction, accepting valid alternatives
+  rather than only the stored exemplar; fractional prism packing and face-area
+  sums; exact coefficients of pi for circles and round solids; rational Pythagorean
+  lengths and coordinate distances.
+
+The finite scope of each family is recorded in the reproducible curriculum audit.
+Structural difficulty bands are not educator-calibrated. The empirical activities
+use supplied observations, not collected trials or learner-run simulations. Geometric
+models do not add constructed nets, arbitrary decompositions, irrational-length entry,
+general theorem proving or unit analysis. Checked example solutions are not proofs
+of learner reasoning; revealing them remains recorded assistance.
+An application-stage label alone does not establish transfer to unfamiliar situations.
+
+### Shared measurement, ratio and percent models
+
+`convert_units`, `ratio_model`, `proportional_model`, `test_proportion`, and
+`percent_model` extend the same checked-certificate API. The immutable `math.units`
+registry defines exact factors and stable unit identifiers. Conversions reject unknown
+units, mixed dimensions, and mixed systems; these are not temperature or general
+physical-unit algebra models.
+
+```python
+converted = math.convert_units(Fraction(3, 2), 3, 2)  # meters to centimeters
+assert converted.claims["converted"] == 150
+table = math.proportional_model(3, 7, (0, 1, 6))
+assert table.claims["output_3"] == 14
+check = math.test_proportion(((0, 1), (1, 3), (2, 5)))
+assert check.claims["fits_proportion"] == 0  # equal differences alone are insufficient
+original = math.percent_model(60, -25, mode=1)
+assert original.claims["base"] == 80  # undo a 25% decrease by dividing by 3/4
+```
+
+These add **13 reviewed core lesson bindings** in grades 4-7. Grade 4 conversion
+practice uses whole-number larger-to-smaller amounts; grade 5/6 includes rational
+amounts and both directions. Grade 6 rates use whole-number reference quantities;
+grade 7 includes fractions on both sides and reciprocal unit orientation. Learners
+construct every requested ratio-table/graph point, check all supplied pairs for
+proportionality, distinguish part-to-part from part-to-whole ratios, and calculate
+percentage parts, unknown wholes, single changes and unknown original prices.
+Equivalent fraction spellings and changing the percentage question's unknown do
+not inflate mathematical exposure counts.
+
+Proportionality certificates establish only that the supplied finite pairs fit a
+single `y=k*x`, not a rule for unobserved data. Fresh practice does not yet include
+general equation authoring, mixed-unit multi-operation construction, compound
+percentage changes, interest, percent error or unrestricted explanations. Existing
+authored examples in these areas remain available. Unit definitions are shared
+declarative facts; verification uses independent arithmetic, not the conversion
+builder.
+
+### Inequality solution sets, not just boundaries
+
+`math.solve_inequality(a, b, c, relation)` solves a given `a*x+b relation c` over
+the real numbers for nonzero rational `a`. Its checked certificate records subtracting
+the constant, dividing by the coefficient, reversing the relation for a negative
+divisor, and constructing the corresponding ray. Zero-coefficient inequalities are
+explicitly unsupported rather than being returned as a misleading boundary.
+
+```python
+ray = math.solve_inequality(-2, 1, 7, "<=")
+assert ray.claims["boundary"] == -3
+assert ray.claims["direction"] == 1  # right, toward larger real values
+assert ray.claims["endpoint_included"] == 1
+assert math.verify(ray)  # all real x >= -3, not just x = -3
+```
+
+Reviewed fresh practice now serves `6.EE.B.8` and `7.EE.B.4b`. The existing
+number-line task supports a `solution_relation` constraint with a single boundary.
+Learners independently choose the boundary, ray direction and endpoint type.
+Desktop keys **L/R** select the ray direction, **O/C** select open/closed, and
+arrows plus Enter place or replace the boundary. Browser controls use labeled
+native selects and exact fraction inputs, including without JavaScript.
+Neither interface preselects a direction or endpoint type.
+
+The renderer shows the learner's response, not the target; arrows explicitly
+continue beyond the displayed window. Boundary-only answers, the wrong side, and
+incorrect endpoint inclusion fail separately with focused feedback. Revealed
+derivations remain assisted after reset/restart. The new optional constraint does
+not change old task/source fingerprints when absent; content-pinned references
+still detect complete serialized-content drift.
+
+Fresh grade 6 rays are strict; grade 7 includes all four relations and negative
+or fractional coefficients. Live boundaries are integers/half-integers in the
+display range. These tasks do not assess unrestricted inequality authoring,
+compound inequalities, zero-coefficient solution sets, or intersections with
+integer/nonnegative context domains. Existing fixed examples remain available.
+
+### Checked roots and irrational estimates
+
+`math.power_roots(value, degree=2)` returns every real solution of a square or cube
+equation when the roots are rational. Positive square equations include both
+signs; zero and cube equations have one real solution. Negative square radicands
+and irrational results are explicitly rejected by this rational-only operation.
+It is not a general cubic-equation solver.
+
+`math.root_bounds(value, degree=2, places=1)` instead supplies certified consecutive
+decimal-grid bounds and a nearest estimate for a real square/cube root. It uses
+integer/rational arithmetic, never floating-point root evaluation. Precision is
+bounded to zero through three decimal places; ties round away from zero. Bounds
+coincide exactly when the root lies on that grid, not whenever the root is rational.
+Independent verification checks the bounding powers, grid spacing, midpoint
+comparison and rounding. Both APIs provide readable, verified derivations.
+
+```python
+roots = math.power_roots(Fraction(9, 4))
+assert roots.results == (Fraction(-3, 2), Fraction(3, 2))
+estimate = math.root_bounds(2, places=2)
+assert estimate.claims["lower"] == Fraction(141, 100)
+assert estimate.claims["upper"] == Fraction(142, 100)
+assert estimate.claims["nearest"] == Fraction(141, 100)
+assert math.verify(estimate)
+```
+
+Fresh `8.EE.A.2` practice has **50** per-lesson forms for positive rational square
+and cube constants, distinguishing principal square roots, complete real solution
+sets and positive geometric lengths. Fresh `8.NS.A.2` has **210** forms for
+nonsquare integer radicands through 120 at tenth/hundredth precision. Learners
+enter both consecutive bounds and a rounded estimate, plot a nearest-tenth
+estimate, or propagate side bounds to square-perimeter bounds. A plotted rational
+estimate is explicitly not an exact irrational point. Equivalent root fractions
+share exposure; taught and authored cases are excluded. These tasks do not assess
+unrestricted symbolic roots, proofs of irrationality or arbitrary irrational
+expression estimates.
+
+This leaves **184 core lessons without fresh generators**. Existing generators still
+need broader instructional structures, representations and explanations. Compound
+and degenerate inequality solution sets, broader root/irrational interactions, broader measurement,
+sampling/simulation, unrestricted arguments and many grade-specific scope gaps remain.
+Automated correctness and keyboard/axe/reflow checks do not replace educator review,
+device/assistive-technology trials, delayed learner studies or evidence of effectiveness.
 
 ### Unified skill-generation entry point
 

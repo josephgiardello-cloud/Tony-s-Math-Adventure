@@ -77,6 +77,8 @@ def task_fingerprint(lesson: CourseLesson, stage: str) -> str:
         signature += repr(("fraction_area_model", task.fraction_area_model))
     if task.partition_choices:
         signature += repr(("partition_choices", task.partition_choices))
+    if task.solution_relation:
+        signature += repr(("solution_relation", task.solution_relation))
     return hashlib.sha256(signature.encode("utf-8")).hexdigest()
 
 
@@ -237,7 +239,7 @@ class FormState:
         key, stage, family, parameters = data["lesson_id"], data["stage"], data["family"], data["parameters"]
         if (not isinstance(key, str) or key not in COURSE_IDS or stage not in TASK_STAGES
                 or not isinstance(family, str) or not family or len(family) > 80
-                or not isinstance(parameters, list) or len(parameters) > 6
+                or not isinstance(parameters, list) or len(parameters) > 9
                 or any(type(value) is not int or abs(value) > 10**9 for value in parameters)):
             raise ValueError("Invalid assessment form")
         pending, completed, delayed = data["pending_help"], data["completed"], data["delayed_eligible"]

@@ -1,0 +1,39 @@
+TONY'S MATH ADVENTURE - DESKTOP ALPHA 0.5.0-alpha.1
+
+Private testing build for 64-bit Windows 10 (1809+) and Windows 11.
+Python is bundled; testers do not need to install Python or dependencies.
+Install for all users with an administrator account. Play without elevation.
+Start from the Start menu: Tony's Math Adventure Alpha.
+
+This alpha is unsigned. Windows may show an unknown-publisher or SmartScreen
+warning. Verify the SHA256SUMS.txt checksum and source before running. Do not
+disable antivirus or other Windows protections to install the game.
+
+Progress is separate from development/browser saves, under:
+%LOCALAPPDATA%\TonysMathAdventureAlpha
+Each Windows account has its own progress, profiles, settings and voice cache.
+Uninstall through Windows Settings > Apps. Uninstall preserves learner data.
+Back up this data before replacing builds. No cloud synchronization is provided.
+Startup failures are logged in that directory as startup-error.log.
+
+QUICK TEST
+1. Pick a grade on the world-selection screen and start a story.
+2. Answer a question and check that its story advances.
+3. Open Math Academy and try the grade-appropriate activities.
+4. Close and reopen the game; verify that progress remains.
+5. Try resizing, F11, keyboard navigation, and sound/read-aloud controls.
+6. Report the build version, Windows version, exact steps and error message.
+   Do not send learner names, progress files, passwords or classroom secrets.
+
+Sound and bundled pictures work offline. Read-aloud uses the installed Windows
+voice by default. Online neural voice is optional, requires consent/internet and
+sends the spoken text to Microsoft. It is not required for gameplay.
+
+KNOWN ALPHA LIMITS
+Instructional scope, gameplay and accessibility are still in development.
+356 authored lessons do not establish complete K-8 curriculum coverage.
+Fresh generation serves 103 of 287 core lessons; 184 remain authored-only.
+Automated correctness and accessibility checks do not establish learning
+effectiveness or replace educator, device and assistive-technology trials.
+The desktop interface does not have the browser interface's semantic controls.
+This is not a production release or a general symbolic mathematics system.

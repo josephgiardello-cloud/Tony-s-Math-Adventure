@@ -47,6 +47,8 @@ def fields_for(task, response):
             fields[f"x{i}"],fields[f"y{i}"]=[str(x)],[str(y)]
     elif task.kind in ("number_line","dot_plot","box_plot"):
         fields.update((f"position{i}",[str(v)]) for i,v in enumerate(response.positions))
+        if task.solution_relation:
+            fields["ray_direction"], fields["ray_endpoint"] = [response.entries[0]], [response.entries[1]]
     elif task.kind == "bars":
         fields.update((f"height{i}",[str(v)]) for i,v in enumerate(response.heights))
     elif task.kind == "sequence":
@@ -149,6 +151,89 @@ class BrowserLearningTests(unittest.TestCase):
         if self.game.workspace:
             fields.setdefault("workspace",[self.game.workspace.token])
         return self.game.action(fields)
+
+    def test_domain_event_grid_and_full_image_persist_and_grade_in_browser(self):
+        for key in ("7.SP.C.8a", "8.G.A.4", "6.SP.B.4", "4.MD.A.1", "5.MD.A.1",
+                    "6.RP.A.1", "6.RP.A.2", "6.RP.A.3a", "6.RP.A.3c", "7.RP.A.1",
+                    "7.RP.A.2a", "7.RP.A.2d", "7.RP.A.3", "6.EE.B.8", "7.EE.B.4b",
+                    "8.EE.A.2", "8.NS.A.2"):
+            for stage in ("independent", "application", "retention"):
+                ws = self.game.open_course(key, stage)
+                form = ws.assessment
+                assert form is not None
+                html = response_controls(ws)
+                if ws.task.cell_targets:
+                    self.assertIn("In event", html)
+                    self.assertIn('scope="row"', html)
+                    self.assertIn('scope="col"', html)
+                    self.assertNotIn("cell_targets", html)
+                if ws.task.reference_points:
+                    self.assertIn("Given figure", html)
+                    self.assertIn("stroke-dasharray", html)
+                self.game = BrowserGame(self.path)
+                restored = self.game.open_course(key, stage)
+                self.assertEqual(restored.assessment, form)
+                target = witness(restored.task)
+                if restored.task.kind == "plot":
+                    for x, y in target.points:
+                        self.game.action(dict(fields_for(restored.task, restored.response), action=["course_add"],
+                                              new_x=[str(x)], new_y=[str(y)], workspace=[restored.token]))
+                elif restored.task.kind in ("dot_plot", "number_line"):
+                    for value in target.positions:
+                        self.game.action(dict(fields_for(restored.task, restored.response), action=["course_add"],
+                                              new_position=[str(value)], workspace=[restored.token]))
+                self.game.action(dict(fields_for(restored.task, witness(restored.task)),
+                                      action=["course_check"], workspace=[restored.token]))
+                self.assertTrue(restored.solved)
+
+    def test_domain_solution_reveal_stays_assisted_after_restart(self):
+        ws = self.game.open_course("8.G.A.3", "independent")
+        self.action("course_steps")
+        self.assertTrue(ws.solution_steps)
+        self.action("course_reset")
+        self.game = BrowserGame(self.path)
+        restored = self.game.open_course(ws.lesson.id, ws.stage)
+        for x, y in witness(restored.task).points:
+            self.game.action(dict(fields_for(restored.task, restored.response), action=["course_add"],
+                                  new_x=[str(x)], new_y=[str(y)], workspace=[restored.token]))
+        self.game.action(dict(fields_for(restored.task, witness(restored.task)),
+                              action=["course_check"], workspace=[restored.token]))
+        evidence = self.game.course.evidence(restored.lesson, restored.stage)
+        assert evidence is not None
+        self.assertTrue(evidence.last_correct and evidence.last_assisted)
+        self.assertEqual(evidence.fresh_unaided, 0)
+
+    def test_solution_ray_flags_preview_validation_and_revealed_help_persist(self):
+        ws = self.game.open_course("7.EE.B.4b", "independent")
+        self.assertEqual(ws.response.entries, ["", ""])
+        expected = witness(ws.task)
+        self.action("course_add", new_position=str(expected.positions[0]))
+        self.assertNotIn('class="ray-endpoint ', response_controls(ws))
+        self.game.action(dict(fields_for(ws.task, expected), action=["course_add"],
+                              new_position=[str(expected.positions[0])], workspace=[ws.token]))
+        for direction in ("left", "right"):
+            for endpoint in ("open", "closed"):
+                self.action("course_preview", position0=str(expected.positions[0]),
+                            ray_direction=direction, ray_endpoint=endpoint)
+                html = response_controls(ws)
+                self.assertIn('solution-ray', html)
+                self.assertIn(f'ray-endpoint {endpoint}', html)
+                self.assertIn(f"Your ray: {direction}, {endpoint}", html)
+        with self.assertRaisesRegex(ValueError, "valid ray"):
+            self.action("course_preview", position0=str(expected.positions[0]), ray_direction="both", ray_endpoint="open")
+        self.action("course_steps", **{"position0": str(expected.positions[0]),
+                                      "ray_direction": "", "ray_endpoint": ""})
+        self.assertTrue(ws.solution_steps)
+        self.game = BrowserGame(self.path)
+        restored = self.game.open_course(ws.lesson.id, ws.stage)
+        self.assertEqual(restored.response.entries, ["", ""])
+        self.game.action(dict(fields_for(restored.task, expected), action=["course_add"],
+                              new_position=[str(expected.positions[0])], workspace=[restored.token]))
+        self.game.action(dict(fields_for(restored.task, expected), action=["course_check"],
+                              workspace=[restored.token]))
+        evidence = self.game.course.evidence(restored.lesson, restored.stage)
+        self.assertTrue(restored.solved and evidence.last_assisted)
+        self.assertEqual(evidence.fresh_unaided, 0)
 
     def test_verified_solution_steps_require_explicit_help_and_survive_reset_as_assistance(self):
         ws = self.game.open_course("5.NF.A.1", "independent")

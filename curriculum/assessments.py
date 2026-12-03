@@ -11,6 +11,8 @@ import math
 import random
 
 from .course import CourseLesson, TASK_STAGES, Task
+from . import domain_assessments
+from .domain_models import DomainCertificate
 from .equation_engine import (AlgebraicExpression, Equation, EquationCertificate, EquivalenceCertificate,
                               Variable, derive_equation, derive_equivalence as derive_affine_equivalence,
                               linear_equation, one_step_equation)
@@ -137,6 +139,8 @@ BINDINGS = {
     "ALG.F.BF.2": Binding("arithmetic", "abb3dedefc89e685230132712481bc506b20596113bb255ad07be6e024bb74e0", ((3,4,6),(5,3,8),(10,-3,3))),
 }
 
+BINDINGS.update({key: Binding(*spec) for key, spec in domain_assessments.SPECS.items()})
+
 SCOPES = {
     "count": "consecutive counting within 100",
     "one_more": "finding one more from visual groups, constructing a set and recalling a successor through seventeen",
@@ -187,6 +191,9 @@ SCOPES = {
     "slope": "rate and initial value from two points",
     "arithmetic": "terms of arithmetic sequences (not geometric sequences)",
 }
+
+
+SCOPES.update(domain_assessments.SCOPES)
 
 
 def source_fingerprint(lesson: CourseLesson) -> str:
@@ -252,6 +259,11 @@ def source_fingerprint(lesson: CourseLesson) -> str:
                               for stage in TASK_STAGES if lesson.task(stage).partition_choices)
     if partition_choices:
         signature += repr(("partition_choices", partition_choices))
+    for name in ("cell_targets", "column_labels", "row_labels", "reference_points", "solution_relation"):
+        values = tuple((stage, getattr(lesson.task(stage), name))
+                       for stage in TASK_STAGES if getattr(lesson.task(stage), name))
+        if values:
+            signature += repr((name, values))
     return hashlib.sha256(signature.encode()).hexdigest()
 
 
@@ -272,7 +284,9 @@ def definition(lesson: CourseLesson, stage: str) -> str:
 
 def mathematical_key(family: str, values: Parameters) -> str:
     canonical: tuple[object, ...] = values
-    if family in ("multiply", "area", "rectangle", "volume", "make_ten_strategy", "sort_groups"):
+    if family in domain_assessments.SCOPES:
+        canonical = domain_assessments.canonical(family, values)
+    elif family in ("multiply", "area", "rectangle", "volume", "make_ten_strategy", "sort_groups"):
         canonical = tuple(sorted(values))
     elif family == "balance_equations":
         a, b, c, d = values
@@ -343,6 +357,8 @@ def mathematical_key(family: str, values: Parameters) -> str:
 
 def difficulty_level(family: str, values: Parameters) -> int:
     """Return a stable 1-3 level for a reviewed fresh assessment."""
+    if family in domain_assessments.SCOPES:
+        return domain_assessments.difficulty(family, values)
     if family in ("equivalent", "equivalent_grade3"):
         n, d, target = values
         if family == "equivalent_grade3":
@@ -379,6 +395,8 @@ def difficulty_level(family: str, values: Parameters) -> int:
 
 def _raw_parameters(key: str) -> tuple[Parameters, ...]:
     family = BINDINGS[key].family
+    if family in domain_assessments.SCOPES:
+        return domain_assessments.raw_parameters(family)
     if family == "count":
         return tuple((start,) for start in range(2, 95))
     if family == "one_more":
@@ -620,7 +638,11 @@ def _entry(prompt: str, hint: str, labels: tuple[str, ...], answers: tuple[objec
 
 
 def _render(family: str, p: Parameters, stage: str, grade: int,
-            certificate: FractionCertificate | EquationCertificate | EquivalenceCertificate | None = None) -> Task:
+            certificate: FractionCertificate | EquationCertificate | EquivalenceCertificate | DomainCertificate | None = None) -> Task:
+    if family in domain_assessments.SCOPES:
+        if not isinstance(certificate, DomainCertificate):
+            raise ValueError("Domain assessments require a verified mathematical certificate")
+        return domain_assessments.render(family, p, stage, certificate)
     app = stage == "application"
     if family == "parity_pairs":
         n, = p
@@ -1536,7 +1558,7 @@ class Assessment:
     parameters: Parameters
     mathematical_key: str
     task: Task
-    certificate: FractionCertificate | EquationCertificate | EquivalenceCertificate | None = field(default=None, repr=False)
+    certificate: FractionCertificate | EquationCertificate | EquivalenceCertificate | DomainCertificate | None = field(default=None, repr=False)
 
     @property
     def id(self) -> str:
@@ -1547,7 +1569,9 @@ def build(lesson: CourseLesson, stage: str, parameters: Parameters) -> Assessmen
     binding = binding_for(lesson)
     if binding is None or parameters not in parameter_pool(lesson.id):
         raise ValueError("Assessment parameters are outside the reviewed lesson domain")
-    if binding.family == "fraction_add":
+    if binding.family in domain_assessments.SCOPES:
+        certificate = domain_assessments.derive(binding.family, parameters)
+    elif binding.family == "fraction_add":
         certificate = derive_sum(lesson.id, parameters)
     elif binding.family in ("equivalent", "equivalent_grade3"):
         certificate = derive_equivalence(lesson.id, parameters)

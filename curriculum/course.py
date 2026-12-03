@@ -237,6 +237,20 @@ def curve_coefficients(points: list[tuple[int, int]] | tuple[tuple[int, int], ..
     return tuple(coefficients)
 
 
+def _coordinate_points(data: object, bounds: tuple[int, ...]) -> tuple[tuple[int, int], ...]:
+    if not _list(data) or not 1 <= len(data) <= 8:
+        raise ValueError("A coordinate figure requires one through eight points")
+    points: list[tuple[int, int]] = []
+    for value in data:
+        x, y = integers(value, -12, 12, 2)
+        if not bounds[0] <= x <= bounds[1] or not bounds[2] <= y <= bounds[3]:
+            raise ValueError("Point is outside the graph")
+        points.append((x, y))
+    if len(set(points)) != len(points):
+        raise ValueError("Figure points must be distinct")
+    return tuple(points)
+
+
 @dataclass(frozen=True)
 class Task:
     kind: str
@@ -267,12 +281,16 @@ class Task:
     column_counts: tuple[int, ...] = ()
     strip_partitions: tuple[int, ...] = field(default=(), repr=False)
     fraction_area_model: tuple[int, ...] = field(default=(), repr=False)
+    cell_targets: tuple[int, ...] = field(default=(), repr=False)
+    column_labels: tuple[str, ...] = field(default=(), repr=False)
+    row_labels: tuple[str, ...] = field(default=(), repr=False)
     vertical_split: bool = field(default=False, repr=False)
     blue_tens_rows: bool = field(default=False, repr=False)
     dynamic_grid: bool = False
     layout: str = "rectangle"
     bounds: tuple[int, ...] = ()
     points: tuple[tuple[int, int], ...] = ()
+    reference_points: tuple[tuple[int, int], ...] = field(default=(), repr=False)
     ordered: bool = False
     closed: bool = False
     geometry: GeometryGoal | None = None
@@ -282,6 +300,7 @@ class Task:
     denominator: int = 1
     partition: bool = False
     partition_choices: tuple[int, ...] = field(default=(), repr=False)
+    solution_relation: str = field(default="", repr=False)
     values: tuple[Fraction, ...] = ()
     heights: tuple[int, ...] = ()
     histogram: bool = False
@@ -312,9 +331,9 @@ class Task:
                                "row_equation", "show_array",
                                "decomposition_total", "one_to_one"} if kind == "entry"
                               else {"order_dependencies"} if kind == "order"
-                              else {"row_counts", "column_counts", "dynamic_grid", "layout", "vertical_split", "blue_tens_rows", "strip_partitions", "fraction_area_model"} if kind == "tiles"
-                              else {"constraints", "curve"} if kind == "plot"
-                              else {"partition", "partition_choices"} if kind == "number_line"
+                              else {"row_counts", "column_counts", "dynamic_grid", "layout", "vertical_split", "blue_tens_rows", "strip_partitions", "fraction_area_model", "cell_targets", "column_labels", "row_labels"} if kind == "tiles"
+                              else {"constraints", "curve", "reference_points"} if kind == "plot"
+                              else {"partition", "partition_choices", "solution_relation"} if kind == "number_line"
                               else {"histogram"} if kind == "bars" else set())
         if (kind not in required or not set(common) | required[kind] <= data.keys()
                 or not data.keys() <= set(common) | required[kind] | optional):
@@ -491,9 +510,23 @@ class Task:
                         or vertical_split or blue_tens_rows or strip_partitions or row_counts or column_counts
                         or counts != (width * (rows - height), height * (columns - width), width * height)):
                     raise ValueError("Fraction area model requires two proper overlapping bands on one whole")
+            targets = integers(data["cell_targets"], 0, 1, columns * rows) if "cell_targets" in data else ()
+            column_labels = strings(data["column_labels"], maximum=12) if "column_labels" in data else ()
+            row_labels = strings(data["row_labels"], maximum=10) if "row_labels" in data else ()
+            if targets and (
+                counts != (sum(targets),) or dynamic or layout != "rectangle"
+                or row_counts or column_counts or strip_partitions or fraction_area_model
+                or vertical_split or blue_tens_rows
+                or len(column_labels) != columns or len(row_labels) != rows
+                or len(set(column_labels)) != columns or len(set(row_labels)) != rows
+            ):
+                raise ValueError("A labeled event grid needs one binary target per cell and matching labels")
+            if not targets and (column_labels or row_labels):
+                raise ValueError("Grid labels require explicit cell targets")
             return cls(*base, columns=columns, rows=rows, counts=counts,
                        row_counts=row_counts, column_counts=column_counts, strip_partitions=strip_partitions,
                        fraction_area_model=fraction_area_model,
+                       cell_targets=targets, column_labels=column_labels, row_labels=row_labels,
                        vertical_split=vertical_split,
                        blue_tens_rows=blue_tens_rows, dynamic_grid=dynamic, layout=layout)
         if kind == "plot":
@@ -501,17 +534,8 @@ class Task:
             x0, x1, y0, y1 = bounds
             if x0 >= x1 or y0 >= y1 or type(data["ordered"]) is not bool or type(data["closed"]) is not bool:
                 raise ValueError("Invalid plotting bounds or flags")
-            raw_points = data["points"]
-            if not _list(raw_points) or not 1 <= len(raw_points) <= 8:
-                raise ValueError("Plot requires one through eight points")
-            points: list[tuple[int, int]] = []
-            for value in raw_points:
-                x, y = integers(value, -12, 12, 2)
-                if not x0 <= x <= x1 or not y0 <= y <= y1:
-                    raise ValueError("Target point is outside the graph")
-                points.append((x, y))
-            if len(set(points)) != len(points):
-                raise ValueError("Plot points must be distinct")
+            points = _coordinate_points(data["points"], bounds)
+            reference = _coordinate_points(data["reference_points"], bounds) if "reference_points" in data else ()
             geometry = GeometryGoal.from_data(data["constraints"]) if "constraints" in data else None
             if geometry is not None and (not data["closed"] or not geometry.matches(points)):
                 raise ValueError("Authored example must satisfy its own geometric constraints")
@@ -523,7 +547,8 @@ class Task:
                 if curve == "quadratic" and not coefficients[2]:
                     raise ValueError("A quadratic graph needs a nonzero squared coefficient")
             return cls(*base, bounds=bounds, points=tuple(points),
-                       ordered=data["ordered"], closed=data["closed"], geometry=geometry, curve=curve)
+                       ordered=data["ordered"], closed=data["closed"], geometry=geometry, curve=curve,
+                       reference_points=reference)
         if kind in ("number_line", "box_plot", "dot_plot"):
             minimum, maximum = integer(data["minimum"], -100, 100), integer(data["maximum"], -100, 100)
             denominator = integer(data["denominator"], 1, 12)
@@ -547,9 +572,14 @@ class Task:
                 raise ValueError("Box plot needs an ordered five-number summary")
             if kind == "dot_plot" and max(Counter(values).values()) > 8:
                 raise ValueError("Dot plot supports up to eight stacked observations at a value")
+            relation = data.get("solution_relation", "")
+            if (not isinstance(relation, str) or relation not in ("", "<", "<=", ">", ">=")
+                    or (relation and (kind != "number_line" or len(values) != 1 or partition or choices
+                                      or not minimum < values[0] < maximum))):
+                raise ValueError("A solution ray needs one interior endpoint, a relation and fixed tick spacing")
             return cls(*base, minimum=minimum, maximum=maximum,
                        denominator=denominator, values=values, partition=partition,
-                       partition_choices=choices)
+                       partition_choices=choices, solution_relation=relation)
         if kind == "bars":
             labels = strings(data["labels"])
             maximum = integer(data["maximum"], 1, 20)
@@ -583,6 +613,8 @@ class Response:
     rows: int = 1
 
     def summary(self) -> str:
+        if self.entries and self.positions:
+            return f"Ray controls: {self.entries}; endpoint positions: {self.positions}"[:1500]
         if self.attempted_term is not None:
             return f"Counting prefix: {self.sequence}; attempted next term: {self.attempted_term}"[:1500]
         if self.entries:
@@ -678,6 +710,11 @@ def check(task: Task, response: Response) -> bool:
         if any(not (0 <= x < task.columns and 0 <= y < task.rows and 1 <= color <= len(task.counts))
                for (x, y), color in response.cells.items()):
             return False
+        if task.cell_targets and any(
+            response.cells.get((x, y), 0) != task.cell_targets[y * task.columns + x]
+            for y in range(task.rows) for x in range(task.columns)
+        ):
+            return False
         counts = tuple(sum(value == color for value in response.cells.values())
                        for color in range(1, len(task.counts) + 1))
         rows = tuple(sum((x, y) in response.cells for x in range(task.columns)) for y in range(task.rows))
@@ -721,6 +758,11 @@ def check(task: Task, response: Response) -> bool:
             return False
         return (tuple(response.points) == task.points if task.ordered else set(response.points) == set(task.points))
     if task.kind == "number_line":
+        if task.solution_relation:
+            expected = ["left" if task.solution_relation.startswith("<") else "right",
+                        "closed" if "=" in task.solution_relation else "open"]
+            return (response.entries == expected and len(response.positions) == 1
+                    and response.positions[0] == task.values[0])
         partition_ok = (type(response.denominator) is int and response.denominator in task.partition_choices
                        and all((position * response.denominator).denominator == 1 for position in response.positions)
                        if task.partition_choices else
@@ -741,7 +783,14 @@ def check(task: Task, response: Response) -> bool:
 def incorrect_feedback(task: Task, response: Response) -> str:
     """Offer response-specific checks without diagnosing the learner's reasoning."""
     focus = ""
-    if task.kind == "entry" and task.one_to_one:
+    if task.solution_relation:
+        if len(response.positions) != 1 or response.positions[0] != task.values[0]:
+            focus = " Locate the boundary where the two sides are equal; a boundary alone is not the whole solution set."
+        elif len(response.entries) != 2 or response.entries[0] != ("left" if task.solution_relation.startswith("<") else "right"):
+            focus = " Check a value on each side of the boundary in the original inequality. Shade the side whose values satisfy it."
+        else:
+            focus = " Decide whether equality satisfies the original inequality. An open endpoint excludes equality; a closed endpoint includes it."
+    elif task.kind == "entry" and task.one_to_one:
         focus = f" Give each object one different counting numeral from 1 to {len(task.answers)}; do not skip or reuse a numeral."
     elif task.kind == "entry" and task.decomposition_total is not None:
         entries = response.entries
