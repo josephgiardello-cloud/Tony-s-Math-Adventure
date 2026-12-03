@@ -4,9 +4,11 @@ A story-driven K–8 math game and the math counterpart to Tony's Typing Tutor. 
 
 ## Windows desktop alpha installer
 
+[**Download the Windows x64 installer**](https://github.com/josephgiardello-cloud/Tony-s-Math-Adventure/raw/refs/heads/main/releases/0.5.0-alpha.1/TonysMathAdventure-0.5.0-alpha.1-windows-x64-setup.exe)
+
 The private **0.5.0-alpha.1** build targets 64-bit Windows 10 (1809+) and Windows
-11. Run the [committed setup executable](releases/0.5.0-alpha.1/TonysMathAdventure-0.5.0-alpha.1-windows-x64-setup.exe) as an administrator to
-install for all users, then launch **Tony's Math Adventure Alpha** from Start.
+11. Download and run the setup executable as an administrator, follow the installer
+prompts, then launch **Tony's Math Adventure Alpha** from Start.
 Python and game assets are bundled; Python is not required on the test computer.
 The installer is unsigned: verify the [SHA-256 checksum](releases/0.5.0-alpha.1/SHA256SUMS.txt) and the build's origin, and
 do not disable Windows security protections to install it.
