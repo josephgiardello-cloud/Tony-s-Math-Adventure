@@ -28,6 +28,8 @@ py -3.13 -m pip install -r requirements-build.txt
 .\packaging\windows\build.ps1 -ISCCPath "C:\Program Files (x86)\Inno Setup 7\ISCC.exe"
 ```
 
+Pass `-OutputRoot` to use a different build-output directory.
+
 The build first exercises the frozen game, including opening all nine story worlds,
 with disposable learner data from a different working directory, then compiles the
 admin-required installer. Outputs include a SHA-256 checksum, smoke report and

@@ -1,6 +1,7 @@
 param(
     [Parameter(Mandatory=$true)]
-    [string]$ISCCPath
+    [string]$ISCCPath,
+    [string]$OutputRoot
 )
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
@@ -11,7 +12,8 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'A 64-bit Windows Python 3.13 is required' }
     $version = & py -3.13 -c "from desktop_launcher import ALPHA_VERSION; print(ALPHA_VERSION)"
     if ($LASTEXITCODE -ne 0) { throw 'Cannot read alpha version' }
-    $release = Join-Path $root "dist\$version"
+    if (-not $OutputRoot) { $OutputRoot = Join-Path $root 'dist' }
+    $release = Join-Path $OutputRoot $version
     $work = Join-Path $root 'build\windows-alpha'
     $bundle = Join-Path $release 'TonysMathAdventureAlpha'
     New-Item -ItemType Directory -Force -Path $release | Out-Null
