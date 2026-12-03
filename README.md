@@ -13,6 +13,11 @@ Python and game assets are bundled; Python is not required on the test computer.
 The installer is unsigned: verify the [SHA-256 checksum](releases/0.5.0-alpha.1/SHA256SUMS.txt) and the build's origin, and
 do not disable Windows security protections to install it.
 
+The installer was replaced to fix a crash when opening a story world. If you
+downloaded **0.5.0-alpha.1** before this fix, download it again and verify its
+checksum; the filename and version are unchanged. Back up learner data before
+running the replacement installer.
+
 The alpha deliberately uses separate per-Windows-user data in
 `%LOCALAPPDATA%\TonysMathAdventureAlpha`, including learner profiles and voice
 cache. It does not import or overwrite development/browser progress. Uninstall
