@@ -5,17 +5,18 @@
                        "worlds":  9,
                        "lessons":  356,
                        "story_worlds_opened":  9,
+                       "narration_grades_checked":  9,
                        "fresh_generators_checked":  105,
                        "assets_loaded":  19,
                        "save_round_trip":  true
                    },
-    "built_utc":  "2026-12-03T22:23:44.9064315Z",
+    "built_utc":  "2026-12-04T00:17:28.5384012Z",
     "version":  "0.5.0-alpha.1",
     "signed":  false,
     "includes_uncommitted_changes":  false,
-    "source_commit":  "90c909f8834acef9a8abb048776fc782e12e35a6",
+    "source_commit":  "c31dfc3ad5d0be0d171cff8ab108503907878cbc",
     "installer_scope":  "all users, administrator required",
     "target":  "Windows 10/11 x64 desktop",
-    "sha256":  "4cc901ffc2dcc94facfb4ab08a2dd2e0d1ddcaa6caa25bf7c290312fd51806fa",
+    "sha256":  "2b89fde3418efd9b669e5166d057808415e225cd140cf663dd082c0991783062",
     "installer":  "TonysMathAdventure-0.5.0-alpha.1-windows-x64-setup.exe"
 }

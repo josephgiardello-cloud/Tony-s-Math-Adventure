@@ -1,1 +1,1 @@
-4cc901ffc2dcc94facfb4ab08a2dd2e0d1ddcaa6caa25bf7c290312fd51806fa  TonysMathAdventure-0.5.0-alpha.1-windows-x64-setup.exe
+2b89fde3418efd9b669e5166d057808415e225cd140cf663dd082c0991783062  TonysMathAdventure-0.5.0-alpha.1-windows-x64-setup.exe
