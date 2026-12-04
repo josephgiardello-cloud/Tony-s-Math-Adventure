@@ -401,6 +401,45 @@ class GuidedGameIntegrationTests(unittest.TestCase):
         after[key]["activities"] = before[key]["activities"]
         self.assertEqual(after, before)
 
+    def test_story_narration_through_fourth_grade_and_on_demand_afterward(self):
+        game = self.game
+        game.muted = False
+        for grade in (2, 4, 5):
+            with self.subTest(grade=grade):
+                game.session = ma.MathSession(grade=grade, seed=3, learner=game.learner)
+                game.speaker.say.reset_mock()
+                game.go("intro")
+                self.assertEqual(game.speaker.say.called, grade <= 4)
+                game.speaker.say.reset_mock()
+                game.go("play")
+                self.assertEqual(game.speaker.say.called, grade <= 4)
+                game.speaker.say.reset_mock()
+                game.on_button("hint")
+                self.assertEqual(game.speaker.say.called, grade <= 4)
+                game.speaker.say.reset_mock()
+                answer = game.session.question.answer
+                index = next(i for i, button in enumerate(game.answer_buttons)
+                             if ma.answers_match(button.label, answer))
+                game.choose(index)
+                self.assertEqual(game.speaker.say.called, grade <= 4)
+                game.speaker.say.reset_mock()
+                game.go("complete")
+                self.assertEqual(game.speaker.say.called, grade <= 4)
+                if grade == 5:
+                    game.go("play")
+                    game.speaker.say.reset_mock()
+                    game.on_button("read")
+                    game.speaker.say.assert_called_once()
+
+        game.session = ma.MathSession(grade=4, seed=3, learner=game.learner)
+        game.muted = True
+        game.speaker.say.reset_mock()
+        game.go("intro")
+        game.go("play")
+        game.on_button("hint")
+        game.speaker.say.assert_not_called()
+        game.muted = False
+
     def test_voice_privacy_choice_is_per_profile_and_saved(self):
         game = self.game
         game.persistence_failed = False

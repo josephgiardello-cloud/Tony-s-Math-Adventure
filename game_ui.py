@@ -51,6 +51,7 @@ from players_ui import PlayersTool
 
 W, H = 1920, 1080
 FPS = 60
+AUTO_NARRATION_MAX_GRADE = 4
 INK = (46, 36, 88)
 WHITE = (255, 255, 255)
 GREEN = (46, 196, 96)
@@ -903,7 +904,7 @@ class Game:
                 "go": Button((1380, 880, 460, 140), "Let's go!", GREEN, size=64, icon="arrow"),
             }
             self.set_bubble(self.session.mission.intro if self.session.mission is not None else world["intro"],
-                            speak=self.session.grade <= 1)
+                            speak=self.session.grade <= AUTO_NARRATION_MAX_GRADE)
             self.buttons["go"].pulse = True
         elif state == "play":
             self.session.resume_timing()
@@ -930,7 +931,7 @@ class Game:
             }
             self.buttons["expeditions" if self.session.location is not None else "next"].pulse = True
             self._record_progress()
-            self.set_bubble(self.session.world["finale"], speak=self.session.grade <= 1)
+            self.set_bubble(self.session.world["finale"], speak=self.session.grade <= AUTO_NARRATION_MAX_GRADE)
 
     def _record_progress(self):
         session = self.session
@@ -1068,7 +1069,7 @@ class Game:
             self.buttons["learn"] = Button((492, 172, 154, 48), "Learn", GREEN, WHITE, size=26, radius=18)
         if q.fraction_interaction is not None:
             self.buttons["fractions"] = Button((492, 172, 154, 48), "Fractions", GOLD, INK, size=26, radius=18)
-        if self.session.grade <= 1 and not self.muted:
+        if self.session.grade <= AUTO_NARRATION_MAX_GRADE and not self.muted:
             self.read_question()
 
     def read_question(self):
@@ -1406,7 +1407,8 @@ class Game:
                 self.speaker.stop()
         elif name == "hint":
             self.session.use_hint(kind="hint_requested")
-            self.set_bubble(f"Here's a clue: {self.session.question.hint}", speak=self.session.grade <= 1)
+            self.set_bubble(f"Here's a clue: {self.session.question.hint}",
+                            speak=self.session.grade <= AUTO_NARRATION_MAX_GRADE)
             self.buttons["hint"].enabled = False
             self.persist()
         elif name == "blocks":
@@ -1468,10 +1470,10 @@ class Game:
                 self.set_bubble(
                     f"New expedition in {ma.WORLDS[location.grade]['name']}: {location.name}! "
                     f"Your {location.collectible} is ready. Find it in Expeditions.",
-                    speak=session.grade <= 1)
+                    speak=session.grade <= AUTO_NARRATION_MAX_GRADE)
             else:
                 self.set_bubble(f"{random.choice(world['cheers'])} {session.story_line} {session.diagnostic_notice}",
-                                speak=session.grade <= 1)
+                                speak=session.grade <= AUTO_NARRATION_MAX_GRADE)
             self.feedback = "correct"
         else:
             button.state = "wrong"
@@ -1482,7 +1484,7 @@ class Game:
             if result == "retry":
                 self.set_bubble(f"{random.choice(world['encourages'])} {session.question.hint_for(button.label)} "
                                 f"{session.diagnostic_notice}",
-                                speak=session.grade <= 1)
+                                speak=session.grade <= AUTO_NARRATION_MAX_GRADE)
                 self.buttons["hint"].enabled = False
             else:
                 for other in self.answer_buttons:
@@ -1492,7 +1494,7 @@ class Game:
                              else "You'll get the next one!")
                 self.set_bubble(f"That's okay, {ma.PLAYER_NAME}! The answer is {session.question.answer}. "
                                 f"{follow_up} {session.diagnostic_notice}",
-                                speak=session.grade <= 1)
+                                speak=session.grade <= AUTO_NARRATION_MAX_GRADE)
                 self.feedback = "reveal"
         if session.solved:
             if "blocks" in self.buttons:

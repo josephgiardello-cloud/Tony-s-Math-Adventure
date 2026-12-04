@@ -26,8 +26,10 @@ QUICK TEST
    Do not send learner names, progress files, passwords or classroom secrets.
 
 Sound and bundled pictures work offline. Read-aloud uses the installed Windows
-voice by default. Online neural voice is optional, requires consent/internet and
-sends the spoken text to Microsoft. It is not required for gameplay.
+voice by default. Story questions are read automatically through Grade 4; use
+the speaker button or R to read a question in any grade. Online neural voice is
+optional, requires consent/internet and sends spoken text to Microsoft. It is
+not required for gameplay.
 
 KNOWN ALPHA LIMITS
 Instructional scope, gameplay and accessibility are still in development.

@@ -25,7 +25,8 @@ try {
         -ArgumentList @('--smoke-test', ('"'+$report+'"')) -WorkingDirectory $env:SystemRoot -Wait -PassThru
     if ($process.ExitCode -ne 0 -or -not (Test-Path $report)) { throw 'Frozen game smoke check failed' }
     $result = Get-Content -Raw $report | ConvertFrom-Json
-    if ($result.status -ne 'passed' -or $result.version -ne $version -or $result.story_worlds_opened -ne 9) {
+    if ($result.status -ne 'passed' -or $result.version -ne $version -or
+        $result.story_worlds_opened -ne 9 -or $result.narration_grades_checked -ne 9) {
         throw 'Invalid frozen smoke report'
     }
     & $compiler "/DAppVersion=$version" "/DBundleDir=$bundle" "/DReleaseDir=$release" 'packaging\windows\alpha.iss'

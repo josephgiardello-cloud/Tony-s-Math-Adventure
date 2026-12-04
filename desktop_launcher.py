@@ -40,15 +40,26 @@ def _run(directory: Path, report: Path | None = None) -> None:
 
         game.draw()
         game.present()
+        spoken = []
+        original_say = game.speaker.say
+        game.speaker.say = spoken.append
         for grade in range(9):
+            spoken.clear()
             game.open_world(grade)
             if game.state != "intro" or game.session is None or game.session.grade != grade:
                 raise RuntimeError(f"Could not open the story world for grade {grade}")
+            if bool(spoken) != (grade <= 4):
+                raise RuntimeError(f"Unexpected intro narration for grade {grade}")
+            spoken.clear()
+            game.go("play")
+            if bool(spoken) != (grade <= 4):
+                raise RuntimeError(f"Unexpected question narration for grade {grade}")
             game.go("select")
             session = ma.MathSession(grade=grade, seed=41)
             session.submit(session.question.answer)
             if session.story_progress != 1:
                 raise RuntimeError(f"Story did not advance for grade {grade}")
+        game.speaker.say = original_say
         checked = 0
         for lesson in game.course_lessons:
             if binding_for(lesson) is not None:
@@ -79,6 +90,7 @@ def _run(directory: Path, report: Path | None = None) -> None:
             "version": ALPHA_VERSION, "status": "passed",
             "worlds": len(ma.WORLDS), "lessons": len(game.course_lessons),
             "story_worlds_opened": 9,
+            "narration_grades_checked": 9,
             "fresh_generators_checked": checked,
             "assets_loaded": 19, "save_round_trip": True,
         }, indent=2) + "\n", encoding="utf-8")
